@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observatorio de Bitácora</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --quiet:#6b6b66; --line:#d8d8d2;
+          --leader:#2563eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --paused:#7c3aed; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161615; --card:#1f1f1d; --ink:#ecece8; --quiet:#a3a39c; --line:#3a3a36; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  .muted { color:var(--quiet); }
+  main { display:grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap:16px; padding:16px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:16px; }
+  h2 { font-size:14px; margin:0 0 8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:stretch; }
+  .replica { border:1px solid var(--line); border-radius:8px; padding:8px; min-width:170px; flex:1; }
+  .replica.leader { border:2px solid var(--leader); }
+  .replica.outisr { border-style:dashed; }
+  .state-viva { color:var(--ok); } .state-pausada { color:var(--paused); font-weight:600; }
+  .state-muerta { color:var(--bad); font-weight:600; } .state-desconocida { color:var(--quiet); }
+  .bar { height:6px; background:var(--line); border-radius:3px; position:relative; margin:4px 0; }
+  .bar > i { position:absolute; left:0; top:0; bottom:0; background:var(--leader); border-radius:3px; }
+  button { font:inherit; font-size:12px; padding:2px 8px; border:1px solid var(--line); border-radius:6px;
+           background:var(--bg); color:var(--ink); cursor:pointer; }
+  button.danger { color:var(--bad); }
+  input, select { font:inherit; font-size:12px; padding:2px 4px; background:var(--bg); color:var(--ink);
+                  border:1px solid var(--line); border-radius:4px; width:auto; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  td, th { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align:top; }
+  .partition { margin-bottom:10px; }
+  #events { font:12px/1.35 ui-monospace, monospace; max-height:520px; overflow:auto; }
+  #events div { padding:2px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  .src-tú { color:var(--leader); } .src-observado { color:var(--warn); } .src-prototipo { color:var(--ok); }
+  #msg { font-size:12px; }
+  details summary { cursor:pointer; font-weight:600; }
+  .scenario { margin:6px 0 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Observatorio de Bitácora</h1>
+  <span class="muted" id="conn">conectando…</span>
+  <span id="msg" class="muted"></span>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>Acciones</h2>
+      <div class="row" style="gap:16px">
+        <div>Tema <input id="t-name" value="pedidos" size="8"> particiones <input id="t-parts" value="2" size="2">
+          RF <input id="t-rf" value="3" size="2"> <button onclick="createTopic()">crear</button></div>
+        <div>Productor en <input id="p-topic" value="pedidos" size="8"> / <input id="p-part" value="0" size="2">
+          acks <select id="p-acks"><option>all</option><option>leader</option><option>none</option></select>
+          <input id="p-rate" value="5" size="2">/s <button onclick="startProducer()">lanzar</button></div>
+        <div>Consumidor del grupo <input id="c-group" value="g1" size="4"> en <input id="c-topic" value="pedidos" size="8">
+          <button onclick="startConsumer()">lanzar</button></div>
+      </div>
+    </section>
+    <section>
+      <h2>Procesos de control</h2>
+      <div id="control" class="row"></div>
+    </section>
+    <section>
+      <h2>Temas, particiones y réplicas</h2>
+      <div id="topics" class="muted">sin temas todavía</div>
+    </section>
+    <section>
+      <h2>Productores</h2>
+      <div id="producers" class="muted">ninguno</div>
+    </section>
+    <section>
+      <h2>Consumidores y grupos</h2>
+      <div id="consumers" class="muted">ninguno</div>
+      <div id="groups"></div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>Línea de tiempo <span class="muted">(lo más reciente arriba)</span></h2>
+      <div id="events"></div>
+    </section>
+    <section>
+      <h2>Escenarios guiados</h2>
+      <div id="scenarios"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(action, body) {
+  const r = await fetch("/api/" + action, {method: "POST", body: JSON.stringify(body)});
+  const j = await r.json();
+  $("msg").textContent = j.message;
+}
+const createTopic = () => api("create_topic", {topic: $("t-name").value, partitions: $("t-parts").value, replication_factor: $("t-rf").value});
+const startProducer = () => api("start_producer", {topic: $("p-topic").value, partition: $("p-part").value, acks: $("p-acks").value, rate: $("p-rate").value});
+const startConsumer = () => api("start_consumer", {group: $("c-group").value, topic: $("c-topic").value});
+const sig = (key, op) => api("signal", {key, op});
+const client = (name, op) => api("client", {name, op});
+
+function procButtons(key, state) {
+  if (state === "pausada") return `<button onclick="sig('${key}','resume')">reanudar</button>`;
+  return `<button class="danger" onclick="sig('${key}','kill')">kill -9</button>
+          <button onclick="sig('${key}','pause')">pausar</button>`;
+}
+const stateTag = st => `<span class="state-${esc(st)}">${esc(st === "desconocida" ? "no creado / sin datos" : st)}</span>`;
+
+function renderControl(s) {
+  const items = [
+    {name: "Gateway", sub: s.endpoint, ...s.gateway},
+    {name: "Controller", sub: "metadatos, líderes, ISR", ...s.controller},
+    ...s.coordinators.map(c => ({name: `Coordinador ${c.shard}`,
+      sub: c.metrics ? `latidos ${c.metrics.heartbeats} · commits ${c.metrics.commits} · expulsados ${c.metrics.expelled}` : "", ...c})),
+  ];
+  let html = items.map(i => `<div class="replica"><b>${esc(i.name)}</b> ${stateTag(i.state)}
+      <div class="muted">${esc(i.sub || "")} ${i.pid ? "· pid " + i.pid : ""}</div>
+      ${i.pid ? procButtons(i.key, i.state) : ""}
+      ${i.key === "gateway" && i.state !== "viva" && i.state !== "pausada" ? `<button onclick="api('restart_gateway',{})">relanzar</button>` : ""}</div>`).join("");
+  $("control").innerHTML = html;
+}
+
+function renderTopics(s) {
+  if (!s.topics.length) { $("topics").innerHTML = '<span class="muted">sin temas todavía: crea uno arriba</span>'; return; }
+  $("topics").innerHTML = s.topics.map(t => `<div><b>${esc(t.name)}</b>` + t.partitions.map(p => {
+    const maxLeo = Math.max(1, ...p.replicas.map(r => r.leo ?? 0));
+    return `<div class="partition"><div class="muted">partición ${p.partition} · líder según el Controller: <b>${esc(p.leader)}</b> · ISR: ${esc(p.isr.join(", "))}</div>
+      <div class="row">` + p.replicas.map(r => {
+        const inIsr = p.isr.includes(r.node);
+        const cls = ["replica", r.role === "leader" ? "leader" : "", inIsr ? "" : "outisr"].join(" ");
+        return `<div class="${cls}">
+          <b>${esc(r.node)}</b> ${r.role ? esc(r.role === "leader" ? "líder" : "seguidora") : '<span class="muted">sin respuesta</span>'}
+          ${inIsr ? "" : '<span style="color:var(--warn)">fuera del ISR</span>'}<br>
+          ${stateTag(r.state)} <span class="muted">pid ${r.pid ?? "?"}</span>
+          <div class="muted">LEO ${r.leo ?? "?"} · HW ${r.hw ?? "?"}</div>
+          <div class="bar" title="LEO"><i style="width:${100 * (r.leo ?? 0) / maxLeo}%"></i></div>
+          ${r.pid ? procButtons(r.key, r.state) : ""}</div>`;
+      }).join("") + `</div></div>`;
+  }).join("") + `</div>`).join("");
+}
+
+function renderClients(s) {
+  $("producers").innerHTML = s.producers.length ? `<table><tr><th>nombre</th><th>destino</th><th>estado</th><th>enviadas</th><th>ok</th><th>fail</th><th>indet.</th><th>último offset</th><th>ms</th><th>último error</th><th></th></tr>` +
+    s.producers.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.topic)}/${p.partition} acks=${esc(p.acks)}</td><td>${esc(p.mode)}</td>
+      <td>${p.sent}</td><td>${p.ok}</td><td>${p.fail}</td><td>${p.indeterminate}</td><td>${p.last_offset ?? ""}</td><td>${p.last_latency_ms ?? ""}</td>
+      <td>${esc(p.last_error)}</td><td>${clientButtons(p)}</td></tr>`).join("") + `</table>` : '<span class="muted">ninguno</span>';
+  $("consumers").innerHTML = s.consumers.length ? `<table><tr><th>nombre</th><th>grupo</th><th>estado</th><th>época</th><th>particiones</th><th>pendientes</th><th>posiciones</th><th>leídos</th><th>último error</th><th></th></tr>` +
+    s.consumers.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.group)}</td><td>${esc(c.mode)}</td><td>${c.epoch}</td>
+      <td>${esc(c.owned.join(", "))}</td><td>${esc(c.pending.join(", "))}</td><td>${esc(JSON.stringify(c.positions))}</td>
+      <td>${c.consumed}</td><td>${esc(c.last_error)}</td><td>${clientButtons(c, true)}</td></tr>`).join("") + `</table>` : '<span class="muted">ninguno</span>';
+  const groups = Object.entries(s.groups_on_disk || {});
+  $("groups").innerHTML = groups.map(([id, g]) => `<p><b>Grupo ${esc(id)}</b> (estado guardado por el coordinador) · época ${g.group_epoch}<br>` +
+    Object.entries(g.members || {}).map(([m, v]) => `<span class="muted">${esc(m)}</span>: época ${v.member_epoch}, tiene ${esc(JSON.stringify(v.current))}${v.revoking.length ? ", soltando " + esc(JSON.stringify(v.revoking)) : ""}`).join("<br>") +
+    `<br><span class="muted">commits: ${esc(JSON.stringify(g.offsets))}</span></p>`).join("");
+}
+function clientButtons(c, isConsumer) {
+  if (!["en marcha", "pausado"].includes(c.mode)) return "";
+  const pause = c.mode === "pausado" ? `<button onclick="client('${c.name}','resume')">reanudar</button>` : `<button onclick="client('${c.name}','pause')">pausar</button>`;
+  return pause + ` <button onclick="client('${c.name}','stop')">${isConsumer ? "salir" : "parar"}</button>` +
+    (isConsumer ? ` <button class="danger" onclick="client('${c.name}','crash')">caída</button>` : "");
+}
+function renderEvents(s) {
+  $("events").innerHTML = s.events.slice().reverse().map(e =>
+    `<div class="src-${esc(e.source)}">${new Date(e.t * 1000).toLocaleTimeString()} <b>${esc(e.source)}</b> ${esc(e.text)}</div>`).join("");
+}
+
+const SCENARIOS = [
+  ["B2 · Caída de la líder", "Crea el tema y lanza un productor con acks=all. Pulsa kill -9 en la réplica líder de la partición 0.",
+   "Unos 2 s sin ok; las escrituras en curso salen indeterminate; el Controller promueve otra réplica (leader_change); Ray reinicia la vieja como seguidora. Nada confirmado se pierde."],
+  ["B1 · Caída de una seguidora", "Con el productor en marcha, kill -9 en una seguidora.",
+   "En ~2 s la líder la saca del ISR (isr_change, borde punteado); se sigue confirmando. Ray la reinicia y vuelve al ISR al ponerse al día."],
+  ["B3 · Seguidora lenta", "Pausa una seguidora durante 10 s y reanúdala.",
+   "Una escritura tarda ~2 s y la seguidora sale del ISR; al reanudarla se pone al día y vuelve."],
+  ["B4 · Líder pausada (L-01, nunca probado)", "Escribe antes tu predicción. Pausa la líder con el productor en marcha; espera la promoción; reanúdala.",
+   "¿La vieja sigue creyéndose líder? ¿Replica a las demás? ¿Aparece algún offset con dos valores? Es la prueba de épocas que falta."],
+  ["B5 · Dos réplicas caídas", "kill -9 a dos de las tres réplicas de una partición (rápido).",
+   "Con acks=all se sigue confirmando con una sola copia: el perfil básico no tiene mínimo de ISR."],
+  ["C2 · Líder caída con el Controller caído", "Pausa el Controller; kill -9 a la líder; espera; reanuda el Controller.",
+   "Nadie promueve mientras el Controller está pausado; al reanudarlo, promueve."],
+  ["C3 · Gateway caído", "kill -9 al gateway; luego «relanzar».",
+   "Los clientes ven errores gRPC (indeterminate); los actores siguen vivos; tras relanzar, todo continúa."],
+  ["D2 · Reequilibrio", "Con c1 en marcha, lanza otro consumidor del mismo grupo.",
+   "La época sube; c1 suelta una partición (soltando) antes de que c2 la reciba: nunca dos dueños."],
+  ["D4 · Consumidor caído", "Pulsa «caída» en un consumidor.",
+   "Tras 10 s (hasta 11, L-11) sale del grupo y sus particiones pasan a otro; lo leído sin commit se vuelve a leer."],
+  ["D7 · Consumidor que vuelve", "Pulsa «salir» en un consumidor y lanza uno nuevo del mismo grupo.",
+   "El nuevo empieza en la posición confirmada, no en 0."],
+  ["D8 · Coordinador caído", "kill -9 al coordinador del grupo con consumidores activos.",
+   "Ray lo reinicia, recupera el grupo de su archivo y las sesiones vuelven a contar."],
+];
+$("scenarios").innerHTML = SCENARIOS.map(([t, how, expect]) =>
+  `<details class="scenario"><summary>${esc(t)}</summary><div>${esc(how)}</div><div class="muted"><b>Qué esperar:</b> ${esc(expect)}</div></details>`).join("");
+
+const source = new EventSource("/events");
+source.onopen = () => $("conn").textContent = "en vivo";
+source.onerror = () => $("conn").textContent = "sin conexión con el observatorio";
+source.onmessage = ev => {
+  const s = JSON.parse(ev.data);
+  if (!s.topics) return;
+  renderControl(s); renderTopics(s); renderClients(s); renderEvents(s);
+};
+</script>
+</body>
+</html>
