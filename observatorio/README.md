@@ -36,7 +36,7 @@ Cada arranque usa una carpeta de datos nueva en `evidence/local/observatorio/`
   cambios que observa la web (*observado*) y los eventos que escribe el propio
   prototipo (*prototipo*: `leader_change`, `isr_change`, `member_joined`…).
 
-**Acciones**: crear tema; lanzar productores y consumidores; pausar, reanudar,
+**Acciones**: **Reset** (para los clientes, elimina todos los actores y empieza con una carpeta de datos nueva, `run-2`, `run-3`…; las anteriores se conservan); crear tema; lanzar productores y consumidores; pausar, reanudar,
 parar o hacer caer un cliente («caída» = deja de latir sin avisar); `kill -9`,
 pausar (`SIGSTOP`) y reanudar (`SIGCONT`) cualquier réplica, el `Controller`, un
 coordinador o el gateway; relanzar el gateway.
@@ -95,8 +95,8 @@ grande; o úsalo a propósito: un breakpoint en la líder es el escenario B4.
 | B1 | `kill -9` a una seguidora | Sale del ISR en ~2 s; se sigue confirmando; vuelve al ponerse al día | I-03 | parcial |
 | B2 | `kill -9` a la líder | ~2 s sin `ok`; escrituras en curso `indeterminate`; promoción | I-03, I-04 | ✅ EXP-002 |
 | B3 | Pausar una seguidora y reanudarla | Sale del ISR si hay escrituras; **si no hay tráfico, nadie lo nota** (L-06) | I-03 | ❌ |
-| B4 | **Pausar la líder, esperar la promoción, reanudarla** | ¿La vieja se cree líder? ¿Replica a las demás? Prueba de L-01: escribe la predicción antes | I-04 | ❌ |
-| B5 | Matar 2 de 3 réplicas | Con `acks=all` se confirma con una sola copia (sin mínimo de ISR) | I-03 | ❌ |
+| B4 | Pausar la líder 10 s y reanudarla | **No hay promoción**: el gateway solo avisa al `Controller` si la líder muere o contesta `NotLeader`, no si tarda; la partición queda sin escrituras toda la pausa. Al reanudarla sigue siendo líder | I-04, disponibilidad | ❌ |
+| B5 | Pausar las 2 seguidoras (matarlas no sirve: Ray las reinicia en ~1 s) | El ISR baja a la líder sola y `acks=all` se confirma con una única copia (sin mínimo de ISR) | I-03 | ❌ |
 | B6 | Matar las 3 réplicas | Sin líder hasta que Ray las reinicia y el `Controller` elige | I-03 | ❌ |
 | B7 | Matar una seguidora mientras se replica | Ninguna confirmación falsa | I-03 | parcial |
 | C1 | `kill -9` al `Controller` | Ray lo reinicia; recuerda los temas | — | ✅ |
@@ -124,3 +124,10 @@ partición **sin tráfico** no cambió el ISR (L-06); con un segundo consumidor,
 el primero soltó la partición antes de que el segundo la recibiera; un
 consumidor caído fue expulsado por `session_timeout` y el otro siguió desde el
 último commit.
+
+Recorrido completo de los 11 escenarios guiados por la API (28/11/2026): todos
+funcionan con los botones. Dos hallazgos que corrigieron los textos: en **B4**
+una líder colgada (no muerta) deja la partición sin servicio sin que nadie la
+sustituya, porque solo una muerte o un `NotLeader` llegan al `Controller`; y en
+**B5** matar réplicas no basta para ver «una sola copia», porque Ray las
+reinicia antes de que salgan del ISR.

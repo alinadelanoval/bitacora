@@ -119,6 +119,20 @@ class Observatory:
             return f"{a['name']}: {client.mode}"
         if action == "signal":
             return f"{a['op']} → {self.cluster.signal(a['key'], SIGNALS[a['op']])}"
+        if action == "reset":
+            clients = [*self.producers.values(), *self.consumers.values()]
+            for c in clients:                   # se cortan sin avisar: todo va a desaparecer
+                c.mode = "caído"
+            for c in clients:
+                c.join(timeout=10)
+            msg = self.cluster.reset()
+            with self._lock:
+                self.producers.clear()
+                self.consumers.clear()
+                self.events.clear()
+                self._prev = {}
+                self._file_pos = {}
+            return msg
         if action == "restart_gateway":
             if self.cluster.gateway and self.cluster.gateway.poll() is None:
                 return "el gateway sigue vivo: mátalo antes de relanzarlo"

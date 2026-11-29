@@ -45,6 +45,49 @@ def _topics(controller_self):
     return [controller_self.describe_topic(name) for name in controller_self.list_topics()]
 
 
+def _stat(pid) -> list[str] | None:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    except OSError:
+        return None
+
+
+def start_ticks(pid: int) -> int:
+    """Momento de arranque de un proceso (campo 22 de /proc/<pid>/stat)."""
+    fields = _stat(pid)
+    return int(fields[19]) if fields else 0
+
+
+def kill_orphan_agents(since_ticks: int) -> int:
+    """Ray deja agentes huérfanos (DashboardAgent, RuntimeEnvAgent) al apagarse;
+    algunos nacen incluso cuando el proceso ya ha salido. Se cierran solo los
+    que cumplen las dos condiciones: su padre no es un raylet (cuelgan de init)
+    y nacieron durante esta sesión del observatorio. El Ray de nadie más se toca."""
+    killed = 0
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            name = (proc / "cmdline").read_bytes().split(b"\0")[0].decode(errors="replace")
+        except OSError:
+            continue
+        if name not in ("ray::DashboardAgent", "ray::RuntimeEnvAgent"):
+            continue
+        fields = _stat(proc.name)
+        if not fields or int(fields[19]) < since_ticks:
+            continue
+        try:
+            parent = Path(f"/proc/{fields[1]}/cmdline").read_bytes()
+        except OSError:
+            parent = b""
+        if b"raylet" in parent:
+            continue
+        try:
+            os.kill(int(proc.name), signal.SIGKILL)
+            killed += 1
+        except OSError:
+            pass
+    return killed
+
+
 def process_state(pid: int | None) -> str:
     """viva | pausada | muerta | desconocida, leyendo /proc (solo Linux)."""
     if not pid:
@@ -60,10 +103,13 @@ def process_state(pid: int | None) -> str:
 class Cluster:
     """El nodo Ray, el gateway y la lectura periódica del estado."""
 
-    def __init__(self, data_dir: Path, replication_timeout_ms: int | None = None):
-        self.data_dir = data_dir
+    def __init__(self, base_dir: Path, replication_timeout_ms: int | None = None):
+        # Cada prueba usa su propia carpeta (run-1, run-2…): un reset no borra la anterior.
+        self.base_dir = base_dir
+        self.run = 1
+        self.data_dir = base_dir / "run-1"
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.env = {**os.environ, "BITACORA_DATA_DIR": str(data_dir), "PYTHONPATH": str(ROOT)}
+        self.env = {**os.environ, "BITACORA_DATA_DIR": str(self.data_dir), "PYTHONPATH": str(ROOT)}
         if replication_timeout_ms:
             self.env["BITACORA_REPLICATION_TIMEOUT_MS"] = str(replication_timeout_ms)
         self.gateway: subprocess.Popen | None = None
@@ -96,7 +142,7 @@ class Cluster:
                 break
         raise RuntimeError("el gateway no arrancó; mira gateway.log en la carpeta de datos")
 
-    def stop(self) -> None:
+    def _stop_gateway(self) -> None:
         if self.gateway and self.gateway.poll() is None:
             self.gateway.send_signal(signal.SIGCONT)
             self.gateway.terminate()
@@ -104,12 +150,53 @@ class Cluster:
                 self.gateway.wait(timeout=30)
             except subprocess.TimeoutExpired:
                 self.gateway.kill()
+                self.gateway.wait()
+
+    def _resume_all(self) -> None:
         for pid in self.pids.values():      # un actor pausado no se apagaría nunca
             try:
                 os.kill(pid, signal.SIGCONT)
             except OSError:
                 pass
+
+    def stop(self) -> None:
+        self._stop_gateway()
+        self._resume_all()
         ray.shutdown()
+        # Un limpiador independiente, porque algunos agentes nacen cuando este
+        # proceso ya ha salido: espera y cierra los huérfanos de esta sesión.
+        subprocess.Popen([sys.executable, "-m", "observatorio", "--limpiar-huerfanos",
+                          str(start_ticks(os.getpid()))], cwd=ROOT, start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def reset(self) -> str:
+        """Empieza de cero sin reiniciar Ray: para el gateway, elimina todos los
+        actores con nombre (sin que Ray los reinicie) y arranca un gateway nuevo
+        sobre una carpeta de datos nueva, que creará su Controller y sus
+        coordinadores desde cero."""
+        with self.lock:
+            self._resume_all()
+            self._stop_gateway()
+            names = ray.util.list_named_actors()
+            for name in names:
+                try:
+                    ray.kill(ray.get_actor(name, namespace=NAMESPACE), no_restart=True)
+                except ValueError:
+                    pass
+            deadline = time.monotonic() + 30
+            while ray.util.list_named_actors() and time.monotonic() < deadline:
+                time.sleep(0.2)
+            left = ray.util.list_named_actors()
+            self.pids.clear()
+            self.pending.clear()
+            self.topics = []
+            self.run += 1
+            self.data_dir = self.base_dir / f"run-{self.run}"
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            self.env["BITACORA_DATA_DIR"] = str(self.data_dir)
+            self.start_gateway()
+        note = f"; quedaron {len(left)} actores sin eliminar" if left else ""
+        return f"reset: {len(names)} actores eliminados{note}; datos nuevos en {self.data_dir}"
 
     # --- Actores --------------------------------------------------------------------
 

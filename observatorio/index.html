@@ -48,6 +48,7 @@
   <h1>Observatorio de Bitácora</h1>
   <span class="muted" id="conn">conectando…</span>
   <span id="msg" class="muted"></span>
+  <button class="danger" style="margin-left:auto" onclick="resetAll()">Reset: empezar de cero</button>
 </header>
 <main>
   <div>
@@ -105,6 +106,11 @@ const createTopic = () => api("create_topic", {topic: $("t-name").value, partiti
 const startProducer = () => api("start_producer", {topic: $("p-topic").value, partition: $("p-part").value, acks: $("p-acks").value, rate: $("p-rate").value});
 const startConsumer = () => api("start_consumer", {group: $("c-group").value, topic: $("c-topic").value});
 const sig = (key, op) => api("signal", {key, op});
+async function resetAll() {
+  if (!confirm("Se paran los clientes, se eliminan todos los actores y se empieza con datos nuevos. ¿Seguro?")) return;
+  $("msg").textContent = "reiniciando… (unos segundos)";
+  await api("reset", {});
+}
 const client = (name, op) => api("client", {name, op});
 
 function procButtons(key, state) {
@@ -179,10 +185,10 @@ const SCENARIOS = [
    "En ~2 s la líder la saca del ISR (isr_change, borde punteado); se sigue confirmando. Ray la reinicia y vuelve al ISR al ponerse al día."],
   ["B3 · Seguidora lenta", "Pausa una seguidora durante 10 s y reanúdala.",
    "Una escritura tarda ~2 s y la seguidora sale del ISR; al reanudarla se pone al día y vuelve."],
-  ["B4 · Líder pausada (L-01, nunca probado)", "Escribe antes tu predicción. Pausa la líder con el productor en marcha; espera la promoción; reanúdala.",
-   "¿La vieja sigue creyéndose líder? ¿Replica a las demás? ¿Aparece algún offset con dos valores? Es la prueba de épocas que falta."],
-  ["B5 · Dos réplicas caídas", "kill -9 a dos de las tres réplicas de una partición (rápido).",
-   "Con acks=all se sigue confirmando con una sola copia: el perfil básico no tiene mínimo de ISR."],
+  ["B4 · Líder pausada", "Con el productor en marcha, pausa la líder 10 s y reanúdala.",
+   "No hay promoción: el gateway solo avisa al Controller si la líder muere o contesta NotLeader, no si tarda. La partición se queda sin escrituras mientras dure la pausa (1 indeterminate y el productor bloqueado). Al reanudarla sigue siendo líder y ejecuta lo que tenía en cola."],
+  ["B5 · Una sola copia", "Con el productor en marcha, pausa las dos seguidoras 10 s y reanúdalas. (Si las matas, Ray las reinicia en ~1 s y no se llega a ver.)",
+   "El ISR baja a la líder sola y acks=all se sigue confirmando con una única copia: el perfil básico no tiene mínimo de ISR. Al reanudarlas vuelven al ISR."],
   ["C2 · Líder caída con el Controller caído", "Pausa el Controller; kill -9 a la líder; espera; reanuda el Controller.",
    "Nadie promueve mientras el Controller está pausado; al reanudarlo, promueve."],
   ["C3 · Gateway caído", "kill -9 al gateway; luego «relanzar».",
