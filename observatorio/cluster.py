@@ -232,6 +232,26 @@ class Cluster:
         os.kill(pid, sig)
         return f"{key} (pid {pid})"
 
+    def node_keys(self, node: str) -> list[str]:
+        """Procesos de un nodo lógico: sus réplicas, el Controller (vive en n1) y el
+        coordinador del fragmento que le corresponde (fragmento k en n(k+1))."""
+        keys = [f"replica/{info.name}/{p}/{node}"
+                for info in self.topics for p, nodes in info.assignment.items() if node in nodes]
+        if node == "n1":
+            keys.append("controller")
+        keys.append(f"coordinator/{int(node[1:]) - 1}")
+        return [k for k in keys if self.pids.get(k)]
+
+    def signal_node(self, node: str, sig: int) -> str:
+        """La misma señal a todos los procesos del nodo, seguidas: como perder la máquina."""
+        keys = self.node_keys(node)
+        for key in keys:
+            try:
+                os.kill(self.pids[key], sig)
+            except OSError:
+                pass
+        return f"nodo {node}: {len(keys)} procesos ({', '.join(k.replace('replica/', '') for k in keys)})"
+
     # --- Lectura del estado -----------------------------------------------------------
 
     def _ask(self, key: str, handle, call):

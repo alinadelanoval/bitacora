@@ -65,6 +65,17 @@
       </div>
     </section>
     <section>
+      <h2>Nodos lógicos <span class="muted">(todos sus procesos a la vez: como perder la máquina)</span></h2>
+      <div class="row">
+        <div class="replica"><b>n1</b> <span class="muted">réplicas + Controller + coordinador 0</span><br>
+          <button class="danger" onclick="node('n1','kill')">caída</button> <button onclick="node('n1','pause')">pausar</button> <button onclick="node('n1','resume')">reanudar</button></div>
+        <div class="replica"><b>n2</b> <span class="muted">réplicas + coordinador 1</span><br>
+          <button class="danger" onclick="node('n2','kill')">caída</button> <button onclick="node('n2','pause')">pausar</button> <button onclick="node('n2','resume')">reanudar</button></div>
+        <div class="replica"><b>n3</b> <span class="muted">réplicas + coordinador 2</span><br>
+          <button class="danger" onclick="node('n3','kill')">caída</button> <button onclick="node('n3','pause')">pausar</button> <button onclick="node('n3','resume')">reanudar</button></div>
+      </div>
+    </section>
+    <section>
       <h2>Procesos de control</h2>
       <div id="control" class="row"></div>
     </section>
@@ -112,6 +123,7 @@ async function resetAll() {
   await api("reset", {});
 }
 const client = (name, op) => api("client", {name, op});
+const node = (n, op) => api("signal_node", {node: n, op});
 
 function procButtons(key, state) {
   if (state === "pausada") return `<button onclick="sig('${key}','resume')">reanudar</button>`;
@@ -193,6 +205,10 @@ const SCENARIOS = [
    "Nadie promueve mientras el Controller está pausado; al reanudarlo, promueve."],
   ["C3 · Gateway caído", "kill -9 al gateway; luego «relanzar».",
    "Los clientes ven errores gRPC (indeterminate); los actores siguen vivos; tras relanzar, todo continúa."],
+  ["N1 · Caída de un nodo entero", "Crea un tema de 12 particiones y lanza un productor en varias. Pulsa «caída» en el nodo n2 (o en n1, que se lleva también el Controller).",
+   "Las particiones que lideraba vuelven a escribir en ~1,5 s (n2) o ~2,5 s (n1), a la vez, no escalonadas; las demás paran ~1–2 s porque el nodo estaba en todos los ISR. Nada confirmado se pierde."],
+  ["N2 · Grupo grande", "Con un tema de 12 particiones, lanza 6 consumidores del mismo grupo; luego pulsa «caída» en dos.",
+   "Converge en ~3 s, 2 particiones cada uno; tras la caída, ~11,5 s hasta repartir 3 a cada uno de los 4 que quedan. Nunca dos dueños."],
   ["D2 · Reequilibrio", "Con c1 en marcha, lanza otro consumidor del mismo grupo.",
    "La época sube; c1 suelta una partición (soltando) antes de que c2 la reciba: nunca dos dueños."],
   ["D4 · Consumidor caído", "Pulsa «caída» en un consumidor.",

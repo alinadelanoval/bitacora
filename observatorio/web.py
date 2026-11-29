@@ -117,6 +117,8 @@ class Observatory:
             client.mode = {"pause": "pausado", "resume": "en marcha", "stop": "parado",
                            "crash": "caído"}[a["op"]]
             return f"{a['name']}: {client.mode}"
+        if action == "signal_node":
+            return f"{a['op']} → {self.cluster.signal_node(a['node'], SIGNALS[a['op']])}"
         if action == "signal":
             return f"{a['op']} → {self.cluster.signal(a['key'], SIGNALS[a['op']])}"
         if action == "reset":

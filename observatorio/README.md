@@ -36,7 +36,7 @@ Cada arranque usa una carpeta de datos nueva en `evidence/local/observatorio/`
   cambios que observa la web (*observado*) y los eventos que escribe el propio
   prototipo (*prototipo*: `leader_change`, `isr_change`, `member_joined`…).
 
-**Acciones**: **Reset** (para los clientes, elimina todos los actores y empieza con una carpeta de datos nueva, `run-2`, `run-3`…; las anteriores se conservan); crear tema; lanzar productores y consumidores; pausar, reanudar,
+**Acciones**: **caída, pausa y reanudación de un nodo lógico entero** (todos sus procesos a la vez; ver `ESCALA.md`); **Reset** (para los clientes, elimina todos los actores y empieza con una carpeta de datos nueva, `run-2`, `run-3`…; las anteriores se conservan); crear tema; lanzar productores y consumidores; pausar, reanudar,
 parar o hacer caer un cliente («caída» = deja de latir sin avisar); `kill -9`,
 pausar (`SIGSTOP`) y reanudar (`SIGCONT`) cualquier réplica, el `Controller`, un
 coordinador o el gateway; relanzar el gateway.
