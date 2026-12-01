@@ -155,11 +155,11 @@ message Assignment {
 message HeartbeatRequest {
   string group_id = 1;
   string member_id = 2;
-  // 0: join or rejoin without partitions; -1: leave; positive: current member epoch.
+  // 0: entrar, o volver a entrar sin particiones; -1: salir; positivo: época vigente del miembro.
   int32 member_epoch = 3;
-  // Required when joining; empty otherwise means no change.
+  // Obligatorio al entrar; en otro caso, vacío significa que no cambia.
   repeated string topics = 4;
-  // Every partition the member owns at the time of the request.
+  // Todas las particiones que tiene el miembro en el momento de la petición.
   repeated TopicPartition owned_partitions = 5;
 }
 
@@ -167,9 +167,9 @@ message HeartbeatResponse {
   ErrorCode error = 1;
   int32 member_epoch = 2;
   int32 heartbeat_interval_ms = 3;
-  // Partitions the member may use now; it must release any other partition it owns.
+  // Particiones que el miembro puede usar ya; debe dejar cualquier otra que tenga.
   Assignment assignment = 4;
-  // Partitions assigned to the member that another member has not released yet.
+  // Particiones asignadas al miembro que otro miembro aún no ha dejado.
   Assignment pending = 5;
   int32 group_epoch = 6;
 }
