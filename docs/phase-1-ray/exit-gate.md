@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Alcance** | Cierre de la Fase 1 y paso a la implementación nativa |
-| **Estado** | Declaración redactada; pendiente de la revisión de las dos integrantes (C-06) |
+| **Estado** | Fase 1 cerrada el 30/11/2026; contrato congelado en `contract-v1.0` |
 | **Hito** | R0 |
 | **Documentos relacionados** | [`dependencies.md`](dependencies.md) · [`contract.md`](../contract.md) · [`requirements.md`](../requirements.md) |
 
@@ -20,7 +20,7 @@ sobre los resultados observados; no contiene respuestas anticipadas.
 | C-03 | Cada fila del mapa de dependencias tiene verificación asociada | [`dependencies.md`](dependencies.md) §5 | Cumplido: 14 de 14 filas |
 | C-04 | Se ha ejecutado al menos un experimento de fallo con la predicción versionada antes de ejecutar, y el estado de cada invariante evaluado (`verified`, `violated` o `not_evaluable`) | `evidence/phase-1-ray/` | Cumplido: `EXP-001` a `EXP-003`, predicción en `dddd910` |
 | C-05 | El contrato está completo para las operaciones del prototipo y sin cuestiones abiertas | [`contract.md`](../contract.md) | Cumplido: sin cuestiones abiertas; los experimentos no piden cambios en el contrato (L-14 es un defecto del prototipo) |
-| C-06 | La declaración de salida (§2) está respondida y revisada por las dos integrantes | Este documento | Pendiente: revisión cruzada |
+| C-06 | La declaración de salida (§2) está respondida y revisada por las dos integrantes | Este documento | Cumplido: redactada en el PR #36 y revisada y aprobada por las dos |
 
 ## 2. Declaración de salida
 
@@ -125,7 +125,7 @@ Con la declaración completada, el contrato se marca como versión estable.
 
 | Versión | Fecha | Referencia (commit o etiqueta) | Motivo |
 |---|---|---|---|
-| 1.0 | Pendiente | Pendiente | Cierre de la Fase 1 |
+| 1.0 | 30/11/2026 | Etiqueta `contract-v1.0` | Cierre de la Fase 1. La versión nativa de la Fase 2 responde a este mismo contrato |
 
 Los cambios posteriores se tramitan mediante un ADR que describa el motivo, el
 efecto sobre los clientes existentes y las pruebas de conformidad afectadas.
