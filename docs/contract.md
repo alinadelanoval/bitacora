@@ -23,15 +23,23 @@ especifica la semántica de sus operaciones.
 
 ## Versión
 
-- **Versión:** `1.0`, en revisión.
-- **Congelada en:** _por completar (commit / etiqueta)_. Tras la congelación,
-  cualquier cambio requiere un ADR que justifique el motivo, el efecto en los
-  clientes y las pruebas afectadas.
+- **Versión:** `1.0`, **congelada** el 30 de noviembre de 2026, al cerrar la
+  Fase 1.
+- **Referencia:** etiqueta `contract-v1.0`, sobre el commit de `main` que
+  integra la congelación.
+- **Alcance:** este documento, `proto/bitacora/v1/bitacora.proto` y las
+  decisiones que lo concretan. Es el contrato al que responden el prototipo
+  Ray y la versión nativa de la Fase 2: las dos deben superar la misma suite
+  `contracttest/`, sin relajar ninguna prueba.
+- **Cambios:** desde la congelación, cualquier cambio requiere un ADR que
+  justifique el motivo, el efecto en los clientes y las pruebas afectadas.
 - **Decisiones relacionadas:**
   [ADR-001](decisions/ADR-001-formato-de-lote-en-el-contrato.md), formato de
   lote;
   [ADR-002](decisions/ADR-002-reconciliacion-incremental-de-grupos.md),
-  reconciliación incremental de grupos.
+  reconciliación incremental de grupos;
+  [ADR-003](decisions/ADR-003-nombres-de-tema-y-de-grupo.md), nombres de tema
+  y de grupo.
 
 ## Perfiles de conformidad
 
