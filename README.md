@@ -26,33 +26,77 @@ source .venv/bin/activate
 python -m pip install --require-hashes -r requirements.lock
 ```
 
-Los comandos comunes están en el `Makefile`:
+Instalad Buf 1.75.0 con `make buf-install`, añadid `$(go env GOPATH)/bin` al
+`PATH` y generad los stubs gRPC, que no se versionan:
 
 ```sh
-make verify      # compilación, vet, pruebas Go con race y pytest
-make proto       # validar y generar los stubs desde proto/bitacora/v1
-make cluster     # arrancar tres procesos locales de prueba
-make stop        # detener solo los procesos iniciados por make cluster
+make buf-install
+export PATH="$PATH:$(go env GOPATH)/bin"
+make proto       # valida el contrato y genera los stubs en gen/
 ```
 
-Instalad Buf 1.75.0 con `make buf-install` y añadid `$(go env GOPATH)/bin` al
-`PATH` antes de ejecutar `make proto`.
+La generación de código y el prototipo requieren Linux (en Windows, WSL); el
+código Go también compila en Windows y macOS.
 
-El comando de clúster inicia tres procesos locales de prueba. Estos todavía no
-exponen la API ni implementan el servicio Bitácora. El arranque de esos procesos
-y la generación de código requieren Linux; el código Go también puede
-compilarse en Windows y macOS.
+## Cómo ejecutar el prototipo (Fase 1)
+
+Todo se lanza desde la raíz del repositorio, con el entorno virtual activado.
+
+**Comprobarlo todo** (lo mismo que la CI):
+
+```sh
+make verify      # compilación, go vet, pruebas Go con -race y pruebas del prototipo (~2–3 min)
+make contract    # arranca el gateway en un puerto libre y le pasa la suite contracttest/ (~1 min)
+```
+
+**Arrancarlo a mano.** El gateway arranca un nodo Ray local con tres nodos
+lógicos (`n1`, `n2`, `n3`) y atiende el contrato `bitacora.v1` por gRPC. Escribe
+`listening 127.0.0.1:9091` cuando está listo y se apaga, con su nodo Ray, con
+Ctrl+C:
+
+```sh
+python -m prototype.gateway --listen 127.0.0.1:9091
+```
+
+En otra terminal, cualquier cliente del contrato puede usarlo. Por ejemplo, una
+carga de escritura de 10 s, su verificación y la suite de contrato:
+
+```sh
+go run ./tools/loadgen -endpoint 127.0.0.1:9091 -workload tools/loadgen/workloads/w5.json \
+    -history history.ndjson -duration 10
+go run ./tools/checker -history history.ndjson
+BITACORA_ENDPOINTS=127.0.0.1:9091 BITACORA_PROFILE=basic go test -count=1 ./contracttest/...
+```
+
+**Repetir un experimento** de `evidence/phase-1-ray/` (cada ejecución arranca su
+propio gateway y su nodo Ray, y deja la evidencia en la carpeta indicada):
+
+```sh
+python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/prueba --acks all --kill-after 10
+```
+
+**Configuración**, por variables de entorno del gateway:
+
+| Variable | Por defecto | Qué controla |
+|---|---|---|
+| `BITACORA_DATA_DIR` | `data/ray/` | Carpeta de los archivos de réplicas, metadatos y grupos. Borrarla con el gateway parado empieza de cero |
+| `BITACORA_FSYNC` | `0` | `1` hace `fsync` tras cada lote |
+| `BITACORA_REPLICATION_TIMEOUT_MS` | `2000` | Cuánto espera la líder a una seguidora antes de sacarla del ISR |
+| `BITACORA_REPLICA_TASK_RETRIES` | `0` | `max_task_retries` de las réplicas; distinto de 0 solo para medir sus efectos (EXP-003) |
+
+`make cluster` y `make stop` arrancan y detienen el esqueleto de la versión Go
+(`cmd/bitacorad`), que todavía no implementa el servicio: no son el prototipo.
 
 ## Fases y entregas
 
-| Fase | Peso | Resultado esperado | Hito del plan |
-|---|---:|---|---|
-| 1. Prototipo con Ray | 15 % | Prototipo funcional, contrato, arquitectura, mapa real de dependencias, pruebas de conformidad y experimento inicial | R0 |
-| 2. Rediseño nativo en Go | 50 % | Mismo contrato observable sin Ray como dependencia de ejecución; decisiones justificadas y pruebas | R1 / R2 |
-| 3. Verificación y defensa | 35 % | Campaña reproducible, comparación Ray/Go, análisis de garantías e informe/defensa | R3 |
+| Fase | Peso | Resultado esperado | Entrega | Estado |
+|---|---:|---|---|---|
+| 1. Prototipo con Ray | 15 % | Prototipo funcional, contrato, arquitectura, mapa real de dependencias, pruebas de conformidad y experimento inicial | Implementación con Ray: 1/12/2026 | Cerrada; contrato congelado en `contract-v1.0` ([entrega](docs/phase-1-ray/README.md)) |
+| 2. Rediseño nativo en Go | 50 % | Mismo contrato observable sin Ray como dependencia de ejecución; decisiones justificadas y pruebas | Informe de arquitectura sin Ray: 1/1/2027 | En diseño |
+| 3. Verificación y defensa | 35 % | Campaña reproducible, comparación Ray/Go, análisis de garantías e informe/defensa | Examen final, según el calendario oficial | — |
 
-Las fechas y los criterios oficiales se mantienen en la planificación del
-equipo y deben contrastarse con el calendario oficial del curso.
+Las fechas y la forma de entrega oficiales están en la
+[metodología del proyecto](https://matcom.github.io/distributed-systems-2026/projects/methodology/).
 
 ## Estructura
 
@@ -82,6 +126,7 @@ historias y queden definidas sus interfaces.
 - [Requisitos y trazabilidad](docs/requirements.md)
 - [Contrato observable](docs/contract.md)
 - [Arquitectura nativa y protocolo interno](docs/architecture.md)
+- [Fase 1: entrega, qué se hizo y dónde está cada artefacto](docs/phase-1-ray/README.md)
 - [Fase 1: diagrama y mapa de dependencias de Ray](docs/phase-1-ray/dependencies.md)
 - [Fase 1: puerta de salida](docs/phase-1-ray/exit-gate.md)
 - [Registro de decisiones y ADR](docs/decisions/README.md)
