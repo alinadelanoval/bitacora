@@ -11,6 +11,8 @@ le entrega comandos y recibe los confirmados.
   término, solo para candidatos con el log al menos tan actualizado) y del
   pre-voto (antes de incrementar su término, un nodo pregunta si le votarían).
   Son funciones sin E/S.
+- `state.go`: término actual y voto en un archivo JSON con versión, sustituido
+  de forma atómica antes de responder o de enviar.
 
 ## Fuera de alcance por ahora
 
