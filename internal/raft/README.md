@@ -1,0 +1,18 @@
+# internal/raft
+
+Consenso del grupo de metadatos, implementado sin bibliotecas de consenso. El
+paquete trata las entradas del log como comandos opacos: el grupo de metadatos
+le entrega comandos y recibe los confirmados.
+
+## Alcance actual: elección de líder
+
+
+- `vote.go`: decisión de las peticiones de voto (un voto como máximo por
+  término, solo para candidatos con el log al menos tan actualizado) y del
+  pre-voto (antes de incrementar su término, un nodo pregunta si le votarían).
+  Son funciones sin E/S.
+
+## Fuera de alcance por ahora
+
+Replicación y persistencia del log, comprobación de quórum del líder,
+instantáneas y cambios de configuración.
