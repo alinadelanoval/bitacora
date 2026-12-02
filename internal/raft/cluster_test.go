@@ -1,0 +1,293 @@
+package raft
+
+import (
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+// cluster es un grupo de nodos sobre una red en memoria, con un observador
+// que comprueba que nunca hay dos líderes en el mismo término.
+type cluster struct {
+	t     *testing.T
+	net   *MemNetwork
+	ids   []NodeID
+	dirs  map[NodeID]string
+	cfg   func(id NodeID, peers []NodeID, dir string) Config
+	mu    sync.Mutex
+	nodes map[NodeID]*Node
+
+	leaders  map[uint64]NodeID // líder observado en cada término
+	violated string
+	stop     chan struct{}
+	done     chan struct{}
+}
+
+// newCluster arranca size nodos con la configuración que devuelve cfg.
+func newCluster(t *testing.T, size int, cfg func(id NodeID, peers []NodeID, dir string) Config) *cluster {
+	t.Helper()
+	return newClusterWith(t, size, cfg, nil)
+}
+
+// newClusterWith es newCluster con una función que ajusta cada nodo antes de
+// arrancarlo.
+func newClusterWith(t *testing.T, size int, cfg func(id NodeID, peers []NodeID, dir string) Config, tweak func(*Node)) *cluster {
+	t.Helper()
+	c := &cluster{
+		t: t, net: NewMemNetwork(), dirs: make(map[NodeID]string), cfg: cfg,
+		nodes: make(map[NodeID]*Node), leaders: make(map[uint64]NodeID),
+		stop: make(chan struct{}), done: make(chan struct{}),
+	}
+	c.net.SetDelay(time.Millisecond, 5*time.Millisecond)
+	for i := 1; i <= size; i++ {
+		c.ids = append(c.ids, NodeID(fmt.Sprintf("n%d", i)))
+	}
+	for _, id := range c.ids {
+		c.dirs[id] = t.TempDir()
+	}
+	for _, id := range c.ids {
+		c.startNode(id, tweak)
+	}
+	go c.observe()
+	t.Cleanup(c.shutdown)
+	return c
+}
+
+// startNode crea y arranca el nodo id sobre su directorio. Si tweak no es
+// nil, puede modificar el nodo antes de arrancarlo.
+func (c *cluster) startNode(id NodeID, tweak func(*Node)) *Node {
+	c.t.Helper()
+	var peers []NodeID
+	for _, p := range c.ids {
+		if p != id {
+			peers = append(peers, p)
+		}
+	}
+	cfg := c.cfg(id, peers, c.dirs[id])
+	node, err := NewNode(cfg, c.net.Transport(id), NewStateStore(cfg.Dir))
+	if err != nil {
+		c.t.Fatalf("NewNode(%s): %v", id, err)
+	}
+	c.net.Register(id, node)
+	if tweak != nil {
+		tweak(node)
+	}
+	node.Start()
+	c.mu.Lock()
+	c.nodes[id] = node
+	c.mu.Unlock()
+	return node
+}
+
+func (c *cluster) node(id NodeID) *Node {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.nodes[id]
+}
+
+func (c *cluster) statuses() []Status {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]Status, 0, len(c.nodes))
+	for _, id := range c.ids {
+		out = append(out, c.nodes[id].Status())
+	}
+	return out
+}
+
+// observe registra el líder de cada término cada pocos milisegundos y anota
+// si dos nodos distintos son líderes del mismo término.
+func (c *cluster) observe() {
+	defer close(c.done)
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-time.After(time.Millisecond):
+		}
+		for _, st := range c.statuses() {
+			if st.Role != Leader {
+				continue
+			}
+			c.mu.Lock()
+			if prev, ok := c.leaders[st.Term]; ok && prev != st.ID && c.violated == "" {
+				c.violated = fmt.Sprintf("término %d: líderes %s y %s", st.Term, prev, st.ID)
+			}
+			c.leaders[st.Term] = st.ID
+			c.mu.Unlock()
+		}
+	}
+}
+
+func (c *cluster) shutdown() {
+	close(c.stop)
+	<-c.done
+	c.mu.Lock()
+	nodes := make([]*Node, 0, len(c.nodes))
+	for _, n := range c.nodes {
+		nodes = append(nodes, n)
+	}
+	violated := c.violated
+	c.mu.Unlock()
+	for _, n := range nodes {
+		n.Stop()
+	}
+	if violated != "" {
+		c.t.Errorf("dos líderes en el mismo término: %s", violated)
+	}
+}
+
+// waitLeader espera hasta que todos los nodos de ids reconocen como líder, en
+// el mismo término, a uno de ellos, y lo devuelve.
+func (c *cluster) waitLeader(timeout time.Duration, ids ...NodeID) Status {
+	c.t.Helper()
+	if len(ids) == 0 {
+		ids = c.ids
+	}
+	var leader Status
+	waitFor(c.t, timeout, "un líder reconocido por "+fmt.Sprint(ids), func() bool {
+		var first *Status
+		for _, id := range ids {
+			st := c.node(id).Status()
+			if st.Leader == "" {
+				return false
+			}
+			if first == nil {
+				first = &st
+			} else if st.Leader != first.Leader || st.Term != first.Term {
+				return false
+			}
+		}
+		if !slices.Contains(ids, first.Leader) {
+			return false // todavía reconocen a un líder que no está en el grupo esperado
+		}
+		leader = c.node(first.Leader).Status()
+		return leader.Role == Leader && leader.Term == first.Term
+	})
+	return leader
+}
+
+func (c *cluster) others(id NodeID) []NodeID {
+	var out []NodeID
+	for _, p := range c.ids {
+		if p != id {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func TestCluster_Startup_ElectsOneLeaderWithinTwoSeconds(t *testing.T) {
+	c := newCluster(t, 5, func(id NodeID, peers []NodeID, dir string) Config {
+		cfg := DefaultConfig(id, peers, dir) // los plazos reales: [500 ms, 1000 ms) y 50 ms
+		cfg.Logger = discardLogger
+		return cfg
+	})
+	start := time.Now()
+	leader := c.waitLeader(2 * time.Second)
+	t.Logf("líder %s en el término %d tras %v", leader.ID, leader.Term, time.Since(start))
+}
+
+func TestCluster_LeaderIsolated_NewLeaderAndOldStepsDownOnReturn(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	old := c.waitLeader(time.Second)
+
+	c.net.Isolate(old.ID)
+	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
+	if next.ID == old.ID || next.Term <= old.Term {
+		t.Fatalf("nuevo líder %s en el término %d; quiero otro nodo con término mayor que %d", next.ID, next.Term, old.Term)
+	}
+	if st := c.node(old.ID).Status(); st.Role != Leader {
+		t.Logf("el líder aislado ya no se considera líder: %+v", st)
+	}
+
+	c.net.Heal()
+	waitFor(t, time.Second, "el líder antiguo pasa a seguidor", func() bool {
+		st := c.node(old.ID).Status()
+		return st.Role == Follower && st.Term >= next.Term
+	})
+}
+
+func TestCluster_LeaderStopped_NewLeaderElected(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	old := c.waitLeader(time.Second)
+	c.node(old.ID).Stop()
+	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
+	if next.Term <= old.Term {
+		t.Errorf("término del nuevo líder = %d; quiero mayor que %d", next.Term, old.Term)
+	}
+}
+
+func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
+	// Primer plazo idéntico en los cinco nodos: todos se presentan a la vez en
+	// el término 1, cada uno se vota a sí mismo y nadie reúne mayoría. Los
+	// plazos siguientes son aleatorios y deshacen el empate.
+	tie := func(n *Node) {
+		first := true
+		random := n.electionTimeout
+		n.electionTimeout = func() time.Duration {
+			if first {
+				first = false
+				return 50 * time.Millisecond
+			}
+			return random()
+		}
+	}
+	c := newClusterWith(t, 5, testConfig, tie)
+	leader := c.waitLeader(3 * time.Second)
+	if leader.Term < 2 {
+		t.Errorf("líder en el término %d; quiero al menos 2 tras el voto dividido", leader.Term)
+	}
+}
+
+func TestCluster_IsolatedFollowerRejoins_LeaderAndTermUnchanged(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	leader := c.waitLeader(time.Second)
+	var follower NodeID
+	for _, id := range c.others(leader.ID) {
+		follower = id
+		break
+	}
+
+	c.net.Isolate(follower)
+	time.Sleep(1500 * time.Millisecond) // muchos plazos de elección aislado
+	if st := c.node(follower).Status(); st.Term != leader.Term {
+		t.Errorf("término del seguidor aislado = %d; quiero %d (sin pre-voto ganado no se presenta)", st.Term, leader.Term)
+	}
+
+	c.net.Heal()
+	after := c.waitLeader(time.Second)
+	if after.ID != leader.ID || after.Term != leader.Term {
+		t.Errorf("tras reconectar: líder %s en el término %d; quiero %s en el %d", after.ID, after.Term, leader.ID, leader.Term)
+	}
+}
+
+func TestCluster_LossyNetwork_StillElectsLeader(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	c.net.SetDropRate(0.2)
+	c.waitLeader(3 * time.Second)
+}
+
+func TestCluster_IsolatedFollowerRejoinsWithoutPreVote_ForcesNewTerm(t *testing.T) {
+	// Contraste con la prueba anterior: sin pre-voto, el seguidor aislado
+	// infla su término y, al volver, obliga al grupo a una elección.
+	c := newCluster(t, 5, func(id NodeID, peers []NodeID, dir string) Config {
+		cfg := testConfig(id, peers, dir)
+		cfg.PreVote = false
+		return cfg
+	})
+	leader := c.waitLeader(time.Second)
+	follower := c.others(leader.ID)[0]
+
+	c.net.Isolate(follower)
+	waitFor(t, 2*time.Second, "el seguidor aislado infla su término", func() bool {
+		return c.node(follower).Status().Term >= leader.Term+3
+	})
+	c.net.Heal()
+	waitFor(t, 2*time.Second, "el grupo pasa a un término mayor", func() bool {
+		return c.node(leader.ID).Status().Term > leader.Term
+	})
+	c.waitLeader(2 * time.Second)
+}
