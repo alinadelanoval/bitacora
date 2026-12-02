@@ -1,0 +1,18 @@
+# EXP-004: elección de líder de internal/raft
+implementation: go
+package: internal/raft
+nodes: [n1, n2, n3, n4, n5]
+network: in-memory (internal/raft MemNetwork)
+network_delay_ms: [1, 5]   # por mensaje, uniforme, ida y vuelta por separado
+message_loss: 0
+election_timeout_ms: [500, 1000]   # T = 500; cada plazo uniforme en [T, 2T)
+heartbeat_interval_ms: 50
+rpc_timeout_ms: 100
+prevote: true   # salvo en rejoin con prevote=false
+runs_per_scenario: 30
+scenarios:
+  startup: tiempo hasta que los cinco nodos reconocen al mismo líder
+  failover: se detiene el líder tras 500 ms estables; tiempo hasta que los otros cuatro reconocen a otro con término mayor
+  rejoin: se aísla un seguidor 3 s, se reconecta y se observa 2 s; con y sin pre-voto
+seed: no fijada (math/rand/v2 global); la variabilidad se mide con 30 repeticiones
+command: go run ./tools/raftexp -out evidence/phase-2-native/EXP-004-raft-election -runs 30
