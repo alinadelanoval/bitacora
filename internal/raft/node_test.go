@@ -1,0 +1,182 @@
+package raft
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// discardLogger descarta los logs de los nodos en las pruebas.
+var discardLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+// fakePeer es un par simulado cuyas respuestas fija la prueba.
+type fakePeer struct {
+	term         uint64 // término con el que responde; 0 = el de la petición
+	grantPreVote bool
+	grantVote    bool
+	voteRequests atomic.Int64
+}
+
+func (p *fakePeer) respTerm(reqTerm uint64) uint64 {
+	if p.term != 0 {
+		return p.term
+	}
+	return reqTerm
+}
+
+func (p *fakePeer) HandleRequestVote(_ context.Context, req RequestVoteRequest) (RequestVoteResponse, error) {
+	p.voteRequests.Add(1)
+	return RequestVoteResponse{Term: p.respTerm(req.Term), VoteGranted: p.grantVote}, nil
+}
+
+func (p *fakePeer) HandlePreVote(_ context.Context, req PreVoteRequest) (PreVoteResponse, error) {
+	return PreVoteResponse{Term: p.respTerm(req.Term - 1), Granted: p.grantPreVote}, nil
+}
+
+func (p *fakePeer) HandleAppendEntries(_ context.Context, req AppendEntriesRequest) (AppendEntriesResponse, error) {
+	return AppendEntriesResponse{Term: p.respTerm(req.Term), Success: true}, nil
+}
+
+// testConfig devuelve una configuración con plazos cortos para las pruebas.
+func testConfig(id NodeID, peers []NodeID, dir string) Config {
+	cfg := DefaultConfig(id, peers, dir)
+	cfg.ElectionTimeout = 100 * time.Millisecond
+	cfg.HeartbeatInterval = 10 * time.Millisecond
+	cfg.RPCTimeout = 20 * time.Millisecond
+	cfg.Logger = discardLogger
+	return cfg
+}
+
+// startNode crea y arranca el nodo id en net y lo detiene al acabar la prueba.
+func startNode(t *testing.T, net *MemNetwork, cfg Config) *Node {
+	t.Helper()
+	node, err := NewNode(cfg, net.Transport(cfg.ID), NewStateStore(cfg.Dir))
+	if err != nil {
+		t.Fatalf("NewNode: %v", err)
+	}
+	net.Register(cfg.ID, node)
+	node.Start()
+	t.Cleanup(node.Stop)
+	return node
+}
+
+// waitFor espera hasta que cond se cumpla o pase timeout.
+func waitFor(t *testing.T, timeout time.Duration, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("no se cumplió en %v: %s", timeout, what)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+func TestNode_SingleNode_BecomesLeader(t *testing.T) {
+	node := startNode(t, NewMemNetwork(), testConfig("n1", nil, t.TempDir()))
+	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	if st := node.Status(); st.Term != 1 || st.Leader != "n1" {
+		t.Errorf("estado = %+v; quiero término 1 y líder n1", st)
+	}
+}
+
+func TestNode_NoHeartbeatsAndPreVoteGranted_BecomesLeader(t *testing.T) {
+	net := NewMemNetwork()
+	n2, n3 := &fakePeer{grantPreVote: true, grantVote: true}, &fakePeer{grantPreVote: true, grantVote: true}
+	net.Register("n2", n2)
+	net.Register("n3", n3)
+	node := startNode(t, net, testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir()))
+
+	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	if st := node.Status(); st.Term != 1 {
+		t.Errorf("término = %d; quiero 1", st.Term)
+	}
+}
+
+func TestNode_PreVoteDenied_NeverIncrementsTerm(t *testing.T) {
+	net := NewMemNetwork()
+	n2, n3 := &fakePeer{grantVote: true}, &fakePeer{grantVote: true}
+	net.Register("n2", n2)
+	net.Register("n3", n3)
+	node := startNode(t, net, testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir()))
+
+	time.Sleep(600 * time.Millisecond) // varios plazos de elección
+	if st := node.Status(); st.Term != 0 || st.Role == Leader {
+		t.Errorf("estado = %+v; quiero término 0 y sin liderazgo", st)
+	}
+	if got := n2.voteRequests.Load() + n3.voteRequests.Load(); got != 0 {
+		t.Errorf("se enviaron %d peticiones de voto; quiero 0", got)
+	}
+}
+
+func TestNode_LeaderSeesHigherTerm_StepsDown(t *testing.T) {
+	net := NewMemNetwork()
+	n2, n3 := &fakePeer{grantPreVote: true, grantVote: true}, &fakePeer{grantPreVote: true, grantVote: true}
+	net.Register("n2", n2)
+	net.Register("n3", n3)
+	node := startNode(t, net, testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir()))
+	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+
+	resp, err := node.HandleAppendEntries(context.Background(), AppendEntriesRequest{Term: 7, LeaderID: "n2"})
+	if err != nil || !resp.Success {
+		t.Fatalf("latido de n2: %+v, %v", resp, err)
+	}
+	if st := node.Status(); st.Role != Follower || st.Term != 7 || st.Leader != "n2" {
+		t.Errorf("estado = %+v; quiero seguidor de n2 en el término 7", st)
+	}
+}
+
+func TestNode_StaleHeartbeat_IsRejected(t *testing.T) {
+	net := NewMemNetwork()
+	cfg := testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir())
+	if err := NewStateStore(cfg.Dir).Save(PersistentState{CurrentTerm: 4}); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ElectionTimeout = 10 * time.Second
+	node := startNode(t, net, cfg)
+
+	resp, err := node.HandleAppendEntries(context.Background(), AppendEntriesRequest{Term: 3, LeaderID: "n2"})
+	if err != nil || resp != (AppendEntriesResponse{Term: 4}) {
+		t.Errorf("respuesta = %+v, %v; quiero {Term:4 Success:false}, nil", resp, err)
+	}
+}
+
+func TestNode_Restart_KeepsVoteOfTheTerm(t *testing.T) {
+	dir := t.TempDir()
+	cfg := testConfig("n1", []NodeID{"n2", "n3", "n4", "n5"}, dir)
+	cfg.ElectionTimeout = 10 * time.Second // que no se presente durante la prueba
+	ctx := context.Background()
+
+	node := startNode(t, NewMemNetwork(), cfg)
+	resp, err := node.HandleRequestVote(ctx, RequestVoteRequest{Term: 5, CandidateID: "n3"})
+	if err != nil || !resp.VoteGranted {
+		t.Fatalf("voto a n3: %+v, %v", resp, err)
+	}
+	node.Stop()
+
+	restarted := startNode(t, NewMemNetwork(), cfg)
+	if st := restarted.Status(); st.Term != 5 {
+		t.Errorf("término tras reiniciar = %d; quiero 5", st.Term)
+	}
+	resp, err = restarted.HandleRequestVote(ctx, RequestVoteRequest{Term: 5, CandidateID: "n5"})
+	if err != nil || resp.VoteGranted {
+		t.Errorf("voto a n5 en el mismo término: %+v, %v; quiero denegado", resp, err)
+	}
+	resp, err = restarted.HandleRequestVote(ctx, RequestVoteRequest{Term: 5, CandidateID: "n3"})
+	if err != nil || !resp.VoteGranted {
+		t.Errorf("petición repetida de n3: %+v, %v; quiero concedido", resp, err)
+	}
+}
+
+func TestNode_Stopped_ReturnsErrStopped(t *testing.T) {
+	cfg := testConfig("n1", nil, t.TempDir())
+	cfg.ElectionTimeout = 10 * time.Second
+	node := startNode(t, NewMemNetwork(), cfg)
+	node.Stop()
+	if _, err := node.HandlePreVote(context.Background(), PreVoteRequest{Term: 1}); err != ErrStopped {
+		t.Errorf("error = %v; quiero ErrStopped", err)
+	}
+}

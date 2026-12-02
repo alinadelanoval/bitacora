@@ -13,6 +13,9 @@ le entrega comandos y recibe los confirmados.
   Son funciones sin E/S.
 - `state.go`: término actual y voto en un archivo JSON con versión, sustituido
   de forma atómica antes de responder o de enviar.
+- `node.go`: el nodo. Una única goroutine posee su estado y atiende los
+  mensajes de uno en uno; ejecuta los papeles de seguidor, candidato y líder
+  con plazos de elección aleatorios y latidos.
 - `transport.go`, `memtransport.go`: la interfaz de envío, sin reintentos
   propios, y una red en memoria para pruebas que retrasa, pierde y parte la
   red.
