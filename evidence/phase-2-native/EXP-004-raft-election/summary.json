@@ -1,0 +1,37 @@
+[
+  {
+    "scenario": "startup",
+    "prevote": true,
+    "runs": 30,
+    "timed_out": 0,
+    "min_ms": 525.369,
+    "median_ms": 617.638,
+    "p95_ms": 723.386,
+    "max_ms": 727.82
+  },
+  {
+    "scenario": "failover",
+    "prevote": true,
+    "runs": 30,
+    "timed_out": 0,
+    "min_ms": 534.314,
+    "median_ms": 615.783,
+    "p95_ms": 823.54,
+    "max_ms": 1244.647
+  },
+  {
+    "scenario": "rejoin",
+    "prevote": true,
+    "runs": 30,
+    "timed_out": 0
+  },
+  {
+    "scenario": "rejoin",
+    "prevote": false,
+    "runs": 30,
+    "timed_out": 0,
+    "leader_changes": 27,
+    "term_increases": 30,
+    "max_term_delta": 5
+  }
+]

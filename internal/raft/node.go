@@ -1,0 +1,525 @@
+package raft
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"sync"
+	"time"
+)
+
+// Role es el papel de un nodo en el grupo.
+type Role int
+
+const (
+	Follower  Role = iota // sigue al líder y vota
+	Candidate             // busca votos para ser líder
+	Leader                // envía latidos y mantiene su autoridad
+)
+
+// String devuelve el nombre del papel, para los logs.
+func (r Role) String() string {
+	switch r {
+	case Follower:
+		return "follower"
+	case Candidate:
+		return "candidate"
+	case Leader:
+		return "leader"
+	}
+	return fmt.Sprintf("Role(%d)", int(r))
+}
+
+// Status es una instantánea del estado visible de un nodo.
+type Status struct {
+	ID     NodeID
+	Role   Role
+	Term   uint64
+	Leader NodeID // líder conocido en Term; vacío si no se conoce
+}
+
+// ErrStopped indica que el nodo está detenido y no atiende mensajes.
+var ErrStopped = errors.New("raft: nodo detenido")
+
+// Node es un miembro del grupo Raft. Elige líder con pre-voto y voto, y
+// mantiene la autoridad del líder con latidos.
+//
+// Todo el estado del algoritmo pertenece a una única goroutine, la del bucle
+// principal. Los mensajes que llegan por el Transport se le entregan por un
+// canal y se atienden de uno en uno, por lo que ninguna decisión ve un estado
+// a medio cambiar. Los métodos públicos son seguros para varias goroutines.
+type Node struct {
+	cfg    Config
+	trans  Transport
+	store  *StateStore
+	log    *slog.Logger
+	quorum int // votos necesarios: mayoría del grupo, contando al propio nodo
+
+	inbox   chan inboxMsg
+	stopCh  chan struct{}
+	doneCh  chan struct{}
+	stopped sync.Once
+
+	// Estado del algoritmo. Solo lo lee y escribe la goroutine de run.
+	role          Role
+	state         PersistentState
+	leader        NodeID
+	leaderContact time.Time // último mensaje válido del líder actual, con reloj monotónico
+	lastLogIndex  uint64    // última entrada del log; sin log todavía, siempre 0
+	lastLogTerm   uint64
+
+	// electionTimeout elige el siguiente plazo de elección. Las pruebas lo
+	// sustituyen para forzar plazos iguales.
+	electionTimeout func() time.Duration
+
+	mu     sync.Mutex // protege status
+	status Status
+}
+
+// inboxMsg es un mensaje recibido, junto con el canal por el que se devuelve
+// la respuesta. req es un RequestVoteRequest, un PreVoteRequest o un
+// AppendEntriesRequest.
+type inboxMsg struct {
+	req  any
+	resp chan inboxResp
+}
+
+// inboxResp es la respuesta a un inboxMsg.
+type inboxResp struct {
+	resp any
+	err  error
+}
+
+// NewNode crea un nodo con la configuración cfg, que envía por trans y guarda
+// su estado con store. Lee el estado guardado; el nodo no hace nada hasta
+// Start.
+func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	if trans == nil || store == nil {
+		return nil, errors.New("raft: NewNode necesita un Transport y un StateStore")
+	}
+	st, err := store.Load()
+	if err != nil {
+		return nil, err
+	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	n := &Node{
+		cfg:    cfg,
+		trans:  trans,
+		store:  store,
+		log:    logger.With("node", string(cfg.ID)),
+		quorum: (len(cfg.Peers)+1)/2 + 1,
+		inbox:  make(chan inboxMsg, 64),
+		stopCh: make(chan struct{}),
+		doneCh: make(chan struct{}),
+		role:   Follower,
+		state:  st,
+	}
+	n.electionTimeout = func() time.Duration {
+		t := cfg.ElectionTimeout
+		return t + rand.N(t)
+	}
+	n.publish()
+	return n, nil
+}
+
+// Start lanza la goroutine del nodo. Se llama una sola vez.
+func (n *Node) Start() {
+	go n.run()
+}
+
+// Stop detiene el nodo y espera a que su goroutine termine. Los mensajes que
+// lleguen después reciben ErrStopped. Es seguro llamarlo más de una vez.
+func (n *Node) Stop() {
+	n.stopped.Do(func() { close(n.stopCh) })
+	<-n.doneCh
+}
+
+// Status devuelve el estado visible del nodo.
+func (n *Node) Status() Status {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.status
+}
+
+// HandleRequestVote entrega una petición de voto a la goroutine del nodo y
+// espera la respuesta.
+func (n *Node) HandleRequestVote(ctx context.Context, req RequestVoteRequest) (RequestVoteResponse, error) {
+	return deliver[RequestVoteResponse](ctx, n, req)
+}
+
+// HandlePreVote entrega un pre-voto a la goroutine del nodo y espera la
+// respuesta.
+func (n *Node) HandlePreVote(ctx context.Context, req PreVoteRequest) (PreVoteResponse, error) {
+	return deliver[PreVoteResponse](ctx, n, req)
+}
+
+// HandleAppendEntries entrega un latido a la goroutine del nodo y espera la
+// respuesta.
+func (n *Node) HandleAppendEntries(ctx context.Context, req AppendEntriesRequest) (AppendEntriesResponse, error) {
+	return deliver[AppendEntriesResponse](ctx, n, req)
+}
+
+// deliver pone req en el buzón del nodo y espera la respuesta, hasta que ctx
+// venza o el nodo se detenga.
+func deliver[Resp any](ctx context.Context, n *Node, req any) (Resp, error) {
+	var zero Resp
+	m := inboxMsg{req: req, resp: make(chan inboxResp, 1)}
+	select {
+	case n.inbox <- m:
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-n.stopCh:
+		return zero, ErrStopped
+	}
+	select {
+	case r := <-m.resp:
+		if r.err != nil {
+			return zero, r.err
+		}
+		return r.resp.(Resp), nil
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-n.stopCh:
+		return zero, ErrStopped
+	}
+}
+
+// run es el bucle principal: ejecuta el bucle del papel actual hasta que el
+// nodo se detiene.
+func (n *Node) run() {
+	defer close(n.doneCh)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel() // corta los envíos en curso al detenerse
+	for {
+		select {
+		case <-n.stopCh:
+			return
+		default:
+		}
+		switch n.role {
+		case Follower:
+			n.runFollower()
+		case Candidate:
+			n.runCandidate(ctx)
+		case Leader:
+			n.runLeader(ctx)
+		}
+	}
+}
+
+// runFollower atiende mensajes hasta que vence el plazo de elección sin
+// recibir un latido del líder actual ni conceder un voto.
+func (n *Node) runFollower() {
+	timer := time.NewTimer(n.electionTimeout())
+	defer timer.Stop()
+	for n.role == Follower {
+		select {
+		case m := <-n.inbox:
+			if n.handle(m) {
+				timer.Reset(n.electionTimeout())
+			}
+		case <-timer.C:
+			n.log.Info("plazo de elección vencido", "term", n.state.CurrentTerm, "leader", string(n.leader))
+			n.leader = ""
+			n.setRole(Candidate)
+		case <-n.stopCh:
+			return
+		}
+	}
+}
+
+// runCandidate hace una ronda de pre-voto y, si una mayoría concedería el
+// voto, una elección. Si vence el plazo sin resultado, vuelve a empezar con
+// otra ronda de pre-voto. Con el pre-voto desactivado, empieza directamente
+// por la elección.
+func (n *Node) runCandidate(ctx context.Context) {
+	timer := time.NewTimer(n.electionTimeout())
+	defer timer.Stop()
+
+	granted := 1 // el propio nodo
+	var preVotes <-chan PreVoteResponse
+	var votes <-chan RequestVoteResponse
+	if n.cfg.PreVote && granted < n.quorum {
+		preVotes = n.requestPreVotes(ctx)
+	} else {
+		// Sin pre-voto, o en un grupo de un solo nodo, la elección empieza ya.
+		if votes = n.startElection(ctx); votes == nil {
+			return
+		}
+	}
+
+	for n.role == Candidate {
+		select {
+		case m := <-n.inbox:
+			n.handle(m)
+		case r := <-preVotes:
+			if n.stepDownIfNewer(r.Term) {
+				return
+			}
+			if r.Granted {
+				granted++
+			}
+			if granted == n.quorum {
+				// Pre-voto ganado: empieza la elección real.
+				preVotes = nil
+				votes = n.startElection(ctx)
+				granted = 1
+				if votes == nil {
+					return
+				}
+			}
+		case r := <-votes:
+			if n.stepDownIfNewer(r.Term) {
+				return
+			}
+			if r.VoteGranted {
+				granted++
+			}
+			if granted == n.quorum {
+				n.leader = n.cfg.ID
+				n.setRole(Leader)
+				return
+			}
+		case <-timer.C:
+			return // otra ronda: run vuelve a llamar a runCandidate
+		case <-n.stopCh:
+			return
+		}
+	}
+}
+
+// requestPreVotes envía un pre-voto a cada par y devuelve el canal por el que
+// llegan las respuestas. No cambia el estado del nodo.
+func (n *Node) requestPreVotes(ctx context.Context) <-chan PreVoteResponse {
+	req := PreVoteRequest{
+		Term:         n.state.CurrentTerm + 1,
+		CandidateID:  n.cfg.ID,
+		LastLogIndex: n.lastLogIndex,
+		LastLogTerm:  n.lastLogTerm,
+	}
+	out := make(chan PreVoteResponse, len(n.cfg.Peers))
+	for _, peer := range n.cfg.Peers {
+		go func() {
+			rctx, cancel := context.WithTimeout(ctx, n.cfg.RPCTimeout)
+			defer cancel()
+			if resp, err := n.trans.PreVote(rctx, peer, req); err == nil {
+				out <- resp
+			}
+		}()
+	}
+	return out
+}
+
+// startElection incrementa el término, se vota a sí mismo, guarda ambos en
+// disco y pide el voto a cada par. Devuelve el canal por el que llegan los
+// votos, o nil si no pudo guardar el estado.
+func (n *Node) startElection(ctx context.Context) <-chan RequestVoteResponse {
+	next := PersistentState{CurrentTerm: n.state.CurrentTerm + 1, VotedFor: n.cfg.ID}
+	if err := n.persist(next); err != nil {
+		n.setRole(Follower)
+		return nil
+	}
+	n.log.Info("elección iniciada", "term", n.state.CurrentTerm)
+	n.publish()
+	if n.quorum == 1 {
+		// Grupo de un solo nodo: su propio voto es la mayoría.
+		n.leader = n.cfg.ID
+		n.setRole(Leader)
+		return nil
+	}
+	req := RequestVoteRequest{
+		Term:         n.state.CurrentTerm,
+		CandidateID:  n.cfg.ID,
+		LastLogIndex: n.lastLogIndex,
+		LastLogTerm:  n.lastLogTerm,
+	}
+	out := make(chan RequestVoteResponse, len(n.cfg.Peers))
+	for _, peer := range n.cfg.Peers {
+		go func() {
+			rctx, cancel := context.WithTimeout(ctx, n.cfg.RPCTimeout)
+			defer cancel()
+			if resp, err := n.trans.RequestVote(rctx, peer, req); err == nil {
+				out <- resp
+			}
+		}()
+	}
+	return out
+}
+
+// runLeader envía latidos periódicos y atiende mensajes hasta que ve un
+// término mayor.
+func (n *Node) runLeader(ctx context.Context) {
+	ticker := time.NewTicker(n.cfg.HeartbeatInterval)
+	defer ticker.Stop()
+	acks := n.sendHeartbeats(ctx)
+	for n.role == Leader {
+		select {
+		case m := <-n.inbox:
+			n.handle(m)
+		case r := <-acks:
+			n.stepDownIfNewer(r.Term)
+		case <-ticker.C:
+			acks = n.sendHeartbeats(ctx)
+		case <-n.stopCh:
+			return
+		}
+	}
+}
+
+// sendHeartbeats envía un latido a cada par y devuelve el canal por el que
+// llegan las respuestas.
+func (n *Node) sendHeartbeats(ctx context.Context) <-chan AppendEntriesResponse {
+	req := AppendEntriesRequest{Term: n.state.CurrentTerm, LeaderID: n.cfg.ID}
+	out := make(chan AppendEntriesResponse, len(n.cfg.Peers))
+	for _, peer := range n.cfg.Peers {
+		go func() {
+			rctx, cancel := context.WithTimeout(ctx, n.cfg.RPCTimeout)
+			defer cancel()
+			if resp, err := n.trans.AppendEntries(rctx, peer, req); err == nil {
+				out <- resp
+			}
+		}()
+	}
+	return out
+}
+
+// handle atiende un mensaje recibido y envía la respuesta. Devuelve true si el
+// mensaje debe reiniciar el plazo de elección: un latido del líder actual o un
+// voto concedido.
+func (n *Node) handle(m inboxMsg) bool {
+	var (
+		resp  any
+		err   error
+		reset bool
+	)
+	switch req := m.req.(type) {
+	case RequestVoteRequest:
+		var r RequestVoteResponse
+		r, err = n.handleRequestVote(req)
+		resp, reset = r, err == nil && r.VoteGranted
+	case PreVoteRequest:
+		resp = n.handlePreVote(req)
+	case AppendEntriesRequest:
+		var r AppendEntriesResponse
+		r, err = n.handleAppendEntries(req)
+		resp, reset = r, err == nil && r.Success
+	default:
+		err = fmt.Errorf("raft: mensaje de tipo %T no admitido", m.req)
+	}
+	m.resp <- inboxResp{resp: resp, err: err}
+	return reset
+}
+
+// handleRequestVote decide una petición de voto. Si el estado cambia, lo
+// guarda antes de responder; si no puede guardarlo, no concede el voto.
+func (n *Node) handleRequestVote(req RequestVoteRequest) (RequestVoteResponse, error) {
+	cur := n.voterState()
+	next, resp := decideVote(cur, req)
+	if next.CurrentTerm != cur.CurrentTerm || next.VotedFor != cur.VotedFor {
+		newTerm := next.CurrentTerm > cur.CurrentTerm
+		if err := n.persist(PersistentState{CurrentTerm: next.CurrentTerm, VotedFor: next.VotedFor}); err != nil {
+			return RequestVoteResponse{}, err
+		}
+		if newTerm {
+			n.leader = ""
+			n.setRole(Follower)
+		}
+		n.publish()
+	}
+	if resp.VoteGranted {
+		n.log.Info("voto concedido", "term", resp.Term, "candidate", string(req.CandidateID))
+	}
+	return resp, nil
+}
+
+// handlePreVote decide un pre-voto sin cambiar el estado.
+func (n *Node) handlePreVote(req PreVoteRequest) PreVoteResponse {
+	heard := n.role == Leader ||
+		(n.leader != "" && time.Since(n.leaderContact) < n.cfg.ElectionTimeout)
+	return decidePreVote(n.voterState(), req, heard)
+}
+
+// handleAppendEntries atiende un latido. Uno de un término anterior se
+// rechaza; uno del término actual o posterior reconoce al emisor como líder.
+func (n *Node) handleAppendEntries(req AppendEntriesRequest) (AppendEntriesResponse, error) {
+	if req.Term < n.state.CurrentTerm {
+		return AppendEntriesResponse{Term: n.state.CurrentTerm}, nil
+	}
+	if req.Term > n.state.CurrentTerm {
+		if err := n.persist(PersistentState{CurrentTerm: req.Term}); err != nil {
+			return AppendEntriesResponse{}, err
+		}
+	}
+	if n.role != Follower {
+		n.setRole(Follower)
+	}
+	if n.leader != req.LeaderID {
+		n.leader = req.LeaderID
+		n.log.Info("líder reconocido", "term", req.Term, "leader", string(req.LeaderID))
+	}
+	n.leaderContact = time.Now()
+	n.publish()
+	return AppendEntriesResponse{Term: n.state.CurrentTerm, Success: true}, nil
+}
+
+// stepDownIfNewer adopta term y pasa a seguidor si term es mayor que el
+// término actual. Devuelve true si lo hizo.
+func (n *Node) stepDownIfNewer(term uint64) bool {
+	if term <= n.state.CurrentTerm {
+		return false
+	}
+	if err := n.persist(PersistentState{CurrentTerm: term}); err != nil {
+		// Sin poder guardar el término, el nodo deja de actuar como líder o
+		// candidato igualmente: no puede afirmar una autoridad que no tiene.
+		n.log.Error("no se pudo guardar el término", "term", term, "err", err)
+	}
+	n.leader = ""
+	n.setRole(Follower)
+	n.publish()
+	return true
+}
+
+// persist guarda st en disco y, solo si lo consigue, lo adopta en memoria.
+func (n *Node) persist(st PersistentState) error {
+	if err := n.store.Save(st); err != nil {
+		n.log.Error("no se pudo guardar el estado", "term", st.CurrentTerm, "err", err)
+		return err
+	}
+	n.state = st
+	return nil
+}
+
+// voterState reúne lo que necesitan las decisiones de voto.
+func (n *Node) voterState() VoterState {
+	return VoterState{
+		CurrentTerm:  n.state.CurrentTerm,
+		VotedFor:     n.state.VotedFor,
+		LastLogIndex: n.lastLogIndex,
+		LastLogTerm:  n.lastLogTerm,
+	}
+}
+
+// setRole cambia el papel del nodo y lo registra.
+func (n *Node) setRole(r Role) {
+	if n.role == r {
+		return
+	}
+	n.log.Info("cambio de papel", "from", n.role.String(), "to", r.String(), "term", n.state.CurrentTerm)
+	n.role = r
+	n.publish()
+}
+
+// publish actualiza la instantánea que devuelve Status.
+func (n *Node) publish() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.status = Status{ID: n.cfg.ID, Role: n.role, Term: n.state.CurrentTerm, Leader: n.leader}
+}

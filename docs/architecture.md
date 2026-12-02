@@ -45,8 +45,8 @@ La versión nativa organiza el sistema en dos planos coordinados:
 - **Plano de datos:** recibe, almacena, replica y entrega registros de cada
   partición.
 
-El plano de control utiliza la biblioteca `hashicorp/raft` para mantener el
-estado de coordinación. La replicación de los datos de las particiones es
+El plano de control mantiene el estado de coordinación con una implementación
+propia de Raft (`internal/raft`, [ADR-004](decisions/ADR-004-raft-propio-para-los-metadatos.md)). La replicación de los datos de las particiones es
 independiente de ese consenso: cada partición tiene un líder y réplicas
 seguidoras que solicitan los registros pendientes. El mecanismo de consenso no
 sustituye la replicación del log de datos.
@@ -173,7 +173,7 @@ una propuesta de diseño, no una garantía.
 | AI-03 | Una réplica solo cuenta para la confirmación si posee el prefijo requerido del log. | Conjunto de réplicas sincronizadas | I-03, I-04 | ADR: confirmación y réplicas sincronizadas | Propuesta | Réplica retrasada y reingreso al conjunto |
 | AI-04 | Un consumidor solo lee hasta el límite de visibilidad: nunca lee un registro que luego desaparece. | Límite de visibilidad (high watermark) | I-03, I-02 | ADR: visibilidad de lecturas | Propuesta | Lecturas durante cambios de líder frente a la lectura final |
 | AI-05 | Un seguidor elimina los registros no confirmados del líder anterior antes de replicar. | Truncamiento por época | I-03, I-04 | ADR: reconciliación tras cambio de líder | Propuesta | Cadena de dos caídas seguidas |
-| AI-06 | El estado de metadatos confirmado no diverge entre nodos. Se heredan *Election Safety* y *State-Machine Safety* de la librería de consenso; no se reverifican. | Replicación mediante Raft | I-07 | ADR: consenso para metadatos | Propuesta | Caídas y recuperación de miembros del clúster |
+| AI-06 | El estado de metadatos confirmado no diverge entre nodos. *Election Safety* y *State-Machine Safety* las garantiza la implementación propia de Raft y se verifican con pruebas y experimentos. | Replicación mediante Raft | I-07 | ADR: consenso para metadatos | Propuesta | Caídas y recuperación de miembros del clúster |
 | AI-07 | Un miembro con generación obsoleta no puede confirmar offsets. | Generación de grupo | I-07 | ADR: coordinación de grupos | Propuesta | Consumidor pausado más que la sesión |
 | AI-08 | Los offsets confirmados de un grupo no retroceden, salvo reinicio explícito con el grupo vacío. | Validación en el coordinador | I-06 | ADR: offsets de grupo | Propuesta | Secuencia de commits por grupo y partición |
 | AI-09 | Para cada clave, el orden de lectura coincide con el orden de confirmación. | Partición por clave | I-02 | ADR: partición por clave | Propuesta | Comparación por clave, un productor por clave |
