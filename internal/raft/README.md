@@ -13,6 +13,9 @@ le entrega comandos y recibe los confirmados.
   Son funciones sin E/S.
 - `state.go`: término actual y voto en un archivo JSON con versión, sustituido
   de forma atómica antes de responder o de enviar.
+- `transport.go`, `memtransport.go`: la interfaz de envío, sin reintentos
+  propios, y una red en memoria para pruebas que retrasa, pierde y parte la
+  red.
 
 ## Fuera de alcance por ahora
 
