@@ -20,6 +20,9 @@ le entrega comandos y recibe los confirmados.
   propios, y una red en memoria para pruebas que retrasa, pierde y parte la
   red.
 
+Decisiones en [ADR-004](../../docs/decisions/ADR-004-raft-propio-para-los-metadatos.md)
+y [ADR-005](../../docs/decisions/ADR-005-cinco-nodos-en-el-grupo-de-metadatos.md).
+
 ## Fuera de alcance por ahora
 
 Replicación y persistencia del log, comprobación de quórum del líder,
