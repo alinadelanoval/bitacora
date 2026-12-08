@@ -2,20 +2,36 @@
 
 Consenso del grupo de metadatos, implementado sin bibliotecas de consenso. El
 paquete trata las entradas del log como comandos opacos: el grupo de metadatos
-le entrega comandos y recibe los confirmados.
+le entrega comandos con `Propose` y una máquina de estados (`FSM`) los ejecuta
+cuando están confirmados.
 
-## Alcance actual: elección de líder
-
+## Alcance actual: elección, replicación y confirmación
 
 - `vote.go`: decisión de las peticiones de voto (un voto como máximo por
   término, solo para candidatos con el log al menos tan actualizado) y del
-  pre-voto (antes de incrementar su término, un nodo pregunta si le votarían).
-  Son funciones sin E/S.
+  pre-voto (antes de incrementar su término, un nodo pregunta si le
+  votarían). Son funciones sin E/S.
 - `state.go`: término actual y voto en un archivo JSON con versión, sustituido
   de forma atómica antes de responder o de enviar.
+- `log.go`: la entrada del log y la interfaz `logStore` con las seis
+  operaciones que usa el algoritmo; `memLogStore` la implementa en memoria.
+- `replication.go`: las reglas de la replicación sin E/S de red: qué hace el
+  receptor de un `AppendEntries` (comprobar la entrada anterior, borrar el
+  sufijo en conflicto, añadir y subir el índice confirmado), desde dónde
+  reintenta el líder tras un rechazo y qué índice confirma el líder (mayoría y
+  término actual).
 - `node.go`: el nodo. Una única goroutine posee su estado y atiende los
-  mensajes de uno en uno; ejecuta los papeles de seguidor, candidato y líder
-  con plazos de elección aleatorios y latidos.
+  mensajes de uno en uno; ejecuta los papeles de seguidor, candidato y líder.
+- `leader.go`: el papel de líder. Añade una entrada vacía al empezar su
+  término, envía `AppendEntries` a cada seguidor en cada latido y en cuanto hay
+  entradas nuevas, con un solo envío sin responder por seguidor, y se retira
+  si pasa un plazo de elección sin respuesta de una mayoría.
+- `apply.go`: el aplicador, una goroutine aparte que entrega a la `FSM` las
+  entradas confirmadas, una vez y en orden de índice. La goroutine del nodo le
+  pasa el trabajo por una cola con aviso y nunca le espera.
+- `propose.go`: `Propose`, que espera al resultado de la `FSM`;
+  `NotLeaderError` con el líder conocido; `ErrResultUnknown` cuando el nodo
+  deja de ser líder antes de aplicar; y el canal de avisos de liderazgo.
 - `transport.go`, `memtransport.go`: la interfaz de envío, sin reintentos
   propios, y una red en memoria para pruebas que retrasa, pierde y parte la
   red.
@@ -23,7 +39,29 @@ le entrega comandos y recibe los confirmados.
 Decisiones en [ADR-004](../../docs/decisions/ADR-004-raft-propio-para-los-metadatos.md)
 y [ADR-005](../../docs/decisions/ADR-005-cinco-nodos-en-el-grupo-de-metadatos.md).
 
+## Invariantes por escenario
+
+Todas las pruebas de grupo usan cinco nodos sobre la red en memoria (retraso
+de 1 a 5 ms por mensaje), plazo de elección de 100 ms y latido cada 10 ms, y
+se ejecutan con `-race`. En todas, dos observadores fallan en el momento en
+que ven dos líderes en un mismo término, o dos nodos que aplican comandos
+distintos en el mismo índice, o un nodo que aplica un índice dos veces o
+fuera de orden.
+
+| Escenario | Prueba | Seguridad | Progreso |
+|---|---|---|---|
+| 100 comandos concurrentes | `TestCluster_HundredConcurrentCommands_AllNodesApplyOnceInSameOrder` | Los cinco aplican la misma secuencia, cada comando una vez | Los 100 se confirman y se aplican en todos |
+| Tres nodos aislados | `TestCluster_ThreeNodesIsolated_CommitsNothingNew` | Ningún nodo sube su índice confirmado | `Propose` devuelve `ErrResultUnknown`, no se queda esperando |
+| Seguidor atrasado | `TestCluster_LaggingFollower_CatchesUpWithLeaderLog` | El seguidor aplica la misma secuencia que el líder | Se pone al día en varios envíos de 8 entradas |
+| Sufijo sin confirmar en conflicto | `TestCluster_OldLeaderWithUncommittedSuffix_ReplacedByNewLeaderLog` | Las entradas del líder aislado no se aplican en ningún nodo; su log pasa a ser el del líder nuevo | Las propuestas al líder aislado devuelven `ErrResultUnknown` |
+| Líder en la minoría de una partición | `TestCluster_LeaderInMinority_StepsDownAfterElectionTimeout`, `TestCluster_PartitionHealed_MajorityCommitsKept` | La minoría no confirma nada; tras reparar, todos aplican lo confirmado por la mayoría | El líder de la minoría se retira en un plazo de elección (unos 105 ms medidos) y la mayoría elige otro |
+| Entradas de un término anterior | `TestCommitIndexFor_MajorityAndTermRule`, `TestCluster_NewLeader_CommitsNoopOnAllNodes` | Una entrada de un término anterior en mayoría no se confirma por recuento | La entrada vacía del nuevo líder se confirma sin propuestas |
+| Líder detenido con carga | `TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost` | Todo comando confirmado está en lo aplicado tras el cambio de líder | Las propuestas en vuelo devuelven su resultado o `ErrResultUnknown`, nunca un rechazo |
+| Máquina de estados lenta | `TestCluster_SlowStateMachine_LeaderKeepsTerm` | — | Con cada `Apply` más lento que el plazo de elección, el líder y su término no cambian |
+| Logs divergentes | `TestAcceptEntries_DivergentFollowers_EndWithLeaderLog` | Seis seguidores con entradas de menos, de más o en conflicto acaban con el log del líder | Un seguidor atrasado se repara en dos envíos |
+
 ## Fuera de alcance por ahora
 
-Replicación y persistencia del log, comprobación de quórum del líder,
-instantáneas y cambios de configuración.
+Persistencia del log (hoy vive en memoria y se pierde al reiniciar el
+proceso, así que un nodo no debe reiniciarse con su estado de voto y sin su
+log), transporte de red, instantáneas y cambios de configuración.

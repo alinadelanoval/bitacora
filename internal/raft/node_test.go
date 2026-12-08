@@ -2,6 +2,7 @@ package raft
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -44,15 +45,69 @@ func (p *fakePeer) HandleAppendEntries(_ context.Context, req AppendEntriesReque
 // recordFSM es una máquina de estados de prueba que guarda lo que aplica y
 // devuelve el comando como respuesta.
 type recordFSM struct {
+	node  NodeID
+	obs   *applyObserver // si no es nil, recibe cada aplicación
+	delay time.Duration  // espera en cada Apply, para simular una máquina lenta
+
 	mu      sync.Mutex
 	applied []CommittedEntry
 }
 
 func (f *recordFSM) Apply(e CommittedEntry) any {
+	if f.delay > 0 {
+		time.Sleep(f.delay)
+	}
+	if f.obs != nil {
+		f.obs.applied(f.node, e)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.applied = append(f.applied, e)
 	return string(e.Command)
+}
+
+// applyObserver comprueba, en el momento de cada aplicación, que ningún nodo
+// aplica en un índice un comando distinto del que aplicó otro, y que cada
+// nodo aplica una sola vez y en orden de índice. Guarda la primera violación.
+type applyObserver struct {
+	mu       sync.Mutex
+	byIndex  map[uint64]appliedBy // primer comando aplicado en cada índice
+	last     map[NodeID]uint64    // último índice aplicado por cada nodo
+	violated string
+}
+
+type appliedBy struct {
+	node NodeID
+	cmd  string
+}
+
+func newApplyObserver() *applyObserver {
+	return &applyObserver{byIndex: make(map[uint64]appliedBy), last: make(map[NodeID]uint64)}
+}
+
+func (o *applyObserver) applied(node NodeID, e CommittedEntry) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.violated != "" {
+		return
+	}
+	if prev := o.last[node]; e.Index <= prev {
+		o.violated = fmt.Sprintf("%s aplicó el índice %d después del %d", node, e.Index, prev)
+		return
+	}
+	o.last[node] = e.Index
+	cmd := string(e.Command)
+	if first, ok := o.byIndex[e.Index]; ok && first.cmd != cmd {
+		o.violated = fmt.Sprintf("índice %d: %s aplicó %q y %s aplicó %q", e.Index, first.node, first.cmd, node, cmd)
+		return
+	}
+	o.byIndex[e.Index] = appliedBy{node: node, cmd: cmd}
+}
+
+func (o *applyObserver) violation() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.violated
 }
 
 // commands devuelve los comandos aplicados, en orden.

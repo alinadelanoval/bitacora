@@ -61,6 +61,13 @@ type proposeAccepted struct {
 // ErrResultUnknown: el comando puede aplicarse o no. Si ctx vence antes de
 // que el nodo reciba la propuesta, devuelve el error de ctx.
 func (n *Node) Propose(ctx context.Context, cmd []byte) (Result, error) {
+	select {
+	case <-n.stopCh:
+		// Sin esta comprobación, el select de abajo podría dejar la propuesta
+		// en el buzón de un nodo ya detenido.
+		return Result{}, ErrStopped
+	default:
+	}
 	m := inboxMsg{req: proposeRequest{cmd: cmd}, resp: make(chan inboxResp, 1)}
 	select {
 	case n.inbox <- m:
