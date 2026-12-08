@@ -229,10 +229,17 @@ func TestCluster_LeaderStopped_NewLeaderElected(t *testing.T) {
 }
 
 func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
-	// Primer plazo idéntico en los cinco nodos: todos se presentan a la vez en
-	// el término 1, cada uno se vota a sí mismo y nadie reúne mayoría. Los
-	// plazos siguientes son aleatorios y deshacen el empate.
-	tie := func(n *Node) {
+	// Un plazo igual no basta para empatar: los nodos arrancan uno tras otro y
+	// la red tarda entre 1 y 5 ms, así que la petición de voto del primero
+	// puede llegar a otro antes de que este se presente, y entonces gana el
+	// término 1. Para que el empate sea seguro, los cinco empiezan aislados:
+	// al vencer su primer plazo, igual en todos, cada uno se presenta en el
+	// término 1 y se vota a sí mismo sin oír a nadie. Va sin pre-voto, porque
+	// un nodo aislado nunca lo ganaría. Al reconectar, el término 1 ya no
+	// puede tener líder; los plazos siguientes son aleatorios y deshacen el
+	// empate.
+	tieIsolated := func(n *Node) {
+		n.trans.(*memTransport).net.Isolate(n.cfg.ID)
 		first := true
 		random := n.electionTimeout
 		n.electionTimeout = func() time.Duration {
@@ -240,10 +247,25 @@ func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
 				first = false
 				return 50 * time.Millisecond
 			}
-			return random()
+			return random() // al menos 100 ms más: margen para reconectar
 		}
 	}
-	c := newClusterWith(t, 5, testConfig, tie)
+	noPreVote := func(id NodeID, peers []NodeID, dir string) Config {
+		cfg := testConfig(id, peers, dir)
+		cfg.PreVote = false
+		return cfg
+	}
+	c := newClusterWith(t, 5, noPreVote, tieIsolated)
+	waitFor(t, time.Second, "los cinco se presentan en el término 1", func() bool {
+		for _, st := range c.statuses() {
+			if st.Term != 1 || st.Role != Candidate {
+				return false
+			}
+		}
+		return true
+	})
+	c.net.Heal()
+
 	leader := c.waitLeader(3 * time.Second)
 	if leader.Term < 2 {
 		t.Errorf("líder en el término %d; quiero al menos 2 tras el voto dividido", leader.Term)
