@@ -291,3 +291,30 @@ func TestCluster_IsolatedFollowerRejoinsWithoutPreVote_ForcesNewTerm(t *testing.
 	})
 	c.waitLeader(2 * time.Second)
 }
+
+// waitCommit espera hasta que todos los nodos de ids tienen confirmado al
+// menos el índice index.
+func (c *cluster) waitCommit(timeout time.Duration, index uint64, ids ...NodeID) {
+	c.t.Helper()
+	if len(ids) == 0 {
+		ids = c.ids
+	}
+	waitFor(c.t, timeout, fmt.Sprintf("índice %d confirmado en %v", index, ids), func() bool {
+		for _, id := range ids {
+			if c.node(id).Status().CommitIndex < index {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func TestCluster_NewLeader_CommitsNoopOnAllNodes(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	leader := c.waitLeader(time.Second)
+	st := c.node(leader.ID).Status()
+	if st.LastIndex == 0 {
+		t.Fatalf("el líder no añadió su entrada vacía: %+v", st)
+	}
+	c.waitCommit(time.Second, st.LastIndex)
+}

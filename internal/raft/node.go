@@ -46,8 +46,9 @@ type Status struct {
 // ErrStopped indica que el nodo está detenido y no atiende mensajes.
 var ErrStopped = errors.New("raft: nodo detenido")
 
-// Node es un miembro del grupo Raft. Elige líder con pre-voto y voto, y
-// mantiene la autoridad del líder con latidos.
+// Node es un miembro del grupo Raft. Elige líder con pre-voto y voto; como
+// líder, replica su log a los demás nodos y confirma las entradas que tiene una
+// mayoría.
 //
 // Todo el estado del algoritmo pertenece a una única goroutine, la del bucle
 // principal. Los mensajes que llegan por el Transport se le entregan por un
@@ -71,7 +72,8 @@ type Node struct {
 	leader        NodeID
 	leaderContact time.Time // último mensaje válido del líder actual, con reloj monotónico
 	raftLog       logStore
-	commitIndex   uint64 // última entrada confirmada que conoce el nodo
+	commitIndex   uint64       // última entrada confirmada que conoce el nodo
+	lead          *leaderState // estado del líder; nil si el nodo no lo es
 
 	// electionTimeout elige el siguiente plazo de elección. Las pruebas lo
 	// sustituyen para forzar plazos iguales.
@@ -358,43 +360,6 @@ func (n *Node) startElection(ctx context.Context) <-chan RequestVoteResponse {
 	return out
 }
 
-// runLeader envía latidos periódicos y atiende mensajes hasta que ve un
-// término mayor.
-func (n *Node) runLeader(ctx context.Context) {
-	ticker := time.NewTicker(n.cfg.HeartbeatInterval)
-	defer ticker.Stop()
-	acks := n.sendHeartbeats(ctx)
-	for n.role == Leader {
-		select {
-		case m := <-n.inbox:
-			n.handle(m)
-		case r := <-acks:
-			n.stepDownIfNewer(r.Term)
-		case <-ticker.C:
-			acks = n.sendHeartbeats(ctx)
-		case <-n.stopCh:
-			return
-		}
-	}
-}
-
-// sendHeartbeats envía un latido a cada par y devuelve el canal por el que
-// llegan las respuestas.
-func (n *Node) sendHeartbeats(ctx context.Context) <-chan AppendEntriesResponse {
-	req := AppendEntriesRequest{Term: n.state.CurrentTerm, LeaderID: n.cfg.ID}
-	out := make(chan AppendEntriesResponse, len(n.cfg.Peers))
-	for _, peer := range n.cfg.Peers {
-		go func() {
-			rctx, cancel := context.WithTimeout(ctx, n.cfg.RPCTimeout)
-			defer cancel()
-			if resp, err := n.trans.AppendEntries(rctx, peer, req); err == nil {
-				out <- resp
-			}
-		}()
-	}
-	return out
-}
-
 // handle atiende un mensaje recibido y envía la respuesta. Devuelve true si el
 // mensaje debe reiniciar el plazo de elección: un latido del líder actual o un
 // voto concedido.
@@ -490,6 +455,7 @@ func (n *Node) commitTo(index uint64) {
 		return
 	}
 	n.commitIndex = index
+	n.publish()
 }
 
 // stepDownIfNewer adopta term y pasa a seguidor si term es mayor que el
