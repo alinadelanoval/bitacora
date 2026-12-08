@@ -37,7 +37,8 @@ type appendResult struct {
 // runLeader ejecuta el papel de líder: añade la entrada vacía del término,
 // replica el log a los seguidores en cada intervalo de latido y en cuanto hay
 // entradas nuevas, y confirma lo que tiene una mayoría. Vuelve cuando el nodo
-// deja de ser líder o se detiene.
+// deja de ser líder o se detiene. Deja de serlo al ver un término mayor o si
+// pasa un plazo de elección sin respuesta de una mayoría.
 func (n *Node) runLeader(ctx context.Context) {
 	now := time.Now()
 	n.lead = &leaderState{
@@ -70,6 +71,15 @@ func (n *Node) runLeader(ctx context.Context) {
 		case r := <-n.lead.results:
 			n.handleAppendResult(r)
 		case <-ticker.C:
+			if !n.hasQuorumContact() {
+				// Sin mayoría no puede confirmar nada: retirarse permite a
+				// quien espera reintentar en otro nodo.
+				n.log.Info("sin respuesta de una mayoría durante un plazo de elección; deja de ser líder",
+					"term", n.state.CurrentTerm)
+				n.leader = ""
+				n.setRole(Follower)
+				return
+			}
 			n.replicateAll()
 		case <-n.stopCh:
 			return
@@ -164,4 +174,19 @@ func (n *Node) advanceCommit() {
 		match = append(match, p.match)
 	}
 	n.commitTo(commitIndexFor(match, n.quorum, n.commitIndex, n.state.CurrentTerm, n.raftLog))
+}
+
+// hasQuorumContact indica si una mayoría del grupo, contando al líder, ha
+// respondido en el último plazo de elección. Cualquier respuesta del término
+// actual cuenta, también un rechazo: demuestra que el seguidor está vivo y
+// reconoce a este líder.
+func (n *Node) hasQuorumContact() bool {
+	now := time.Now()
+	count := 1
+	for _, p := range n.lead.progress {
+		if now.Sub(p.lastContact) < n.cfg.ElectionTimeout {
+			count++
+		}
+	}
+	return count >= n.quorum
 }

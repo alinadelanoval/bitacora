@@ -321,3 +321,23 @@ func TestCluster_NewLeader_CommitsNoopOnAllNodes(t *testing.T) {
 	}
 	c.waitCommit(time.Second, st.LastIndex)
 }
+
+func TestCluster_LeaderInMinority_StepsDownAfterElectionTimeout(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	leader := c.waitLeader(time.Second)
+	follower := c.others(leader.ID)[0]
+	c.net.Partition([]NodeID{leader.ID, follower})
+
+	start := time.Now()
+	waitFor(t, time.Second, "el líder en minoría deja de serlo", func() bool {
+		return c.node(leader.ID).Status().Role != Leader
+	})
+	took := time.Since(start)
+	t.Logf("se retiró tras %v (plazo de elección de 100 ms)", took)
+	if took < 90*time.Millisecond {
+		t.Errorf("se retiró tras %v; quiero al menos un plazo de elección", took)
+	}
+	if st := c.node(leader.ID).Status(); st.Term != leader.Term {
+		t.Errorf("término tras retirarse = %d; quiero el mismo, %d", st.Term, leader.Term)
+	}
+}
