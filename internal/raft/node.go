@@ -38,6 +38,9 @@ type Status struct {
 	Role   Role
 	Term   uint64
 	Leader NodeID // líder conocido en Term; vacío si no se conoce
+
+	LastIndex   uint64 // última entrada del log
+	CommitIndex uint64 // última entrada que el nodo sabe confirmada
 }
 
 // ErrStopped indica que el nodo está detenido y no atiende mensajes.
@@ -67,8 +70,8 @@ type Node struct {
 	state         PersistentState
 	leader        NodeID
 	leaderContact time.Time // último mensaje válido del líder actual, con reloj monotónico
-	lastLogIndex  uint64    // última entrada del log; sin log todavía, siempre 0
-	lastLogTerm   uint64
+	raftLog       logStore
+	commitIndex   uint64 // última entrada confirmada que conoce el nodo
 
 	// electionTimeout elige el siguiente plazo de elección. Las pruebas lo
 	// sustituyen para forzar plazos iguales.
@@ -111,16 +114,17 @@ func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
 		logger = slog.Default()
 	}
 	n := &Node{
-		cfg:    cfg,
-		trans:  trans,
-		store:  store,
-		log:    logger.With("node", string(cfg.ID)),
-		quorum: (len(cfg.Peers)+1)/2 + 1,
-		inbox:  make(chan inboxMsg, 64),
-		stopCh: make(chan struct{}),
-		doneCh: make(chan struct{}),
-		role:   Follower,
-		state:  st,
+		cfg:     cfg,
+		trans:   trans,
+		store:   store,
+		log:     logger.With("node", string(cfg.ID)),
+		quorum:  (len(cfg.Peers)+1)/2 + 1,
+		inbox:   make(chan inboxMsg, 64),
+		stopCh:  make(chan struct{}),
+		doneCh:  make(chan struct{}),
+		role:    Follower,
+		state:   st,
+		raftLog: newMemLogStore(),
 	}
 	n.electionTimeout = func() time.Duration {
 		t := cfg.ElectionTimeout
@@ -302,8 +306,8 @@ func (n *Node) requestPreVotes(ctx context.Context) <-chan PreVoteResponse {
 	req := PreVoteRequest{
 		Term:         n.state.CurrentTerm + 1,
 		CandidateID:  n.cfg.ID,
-		LastLogIndex: n.lastLogIndex,
-		LastLogTerm:  n.lastLogTerm,
+		LastLogIndex: n.raftLog.LastIndex(),
+		LastLogTerm:  n.raftLog.LastTerm(),
 	}
 	out := make(chan PreVoteResponse, len(n.cfg.Peers))
 	for _, peer := range n.cfg.Peers {
@@ -338,8 +342,8 @@ func (n *Node) startElection(ctx context.Context) <-chan RequestVoteResponse {
 	req := RequestVoteRequest{
 		Term:         n.state.CurrentTerm,
 		CandidateID:  n.cfg.ID,
-		LastLogIndex: n.lastLogIndex,
-		LastLogTerm:  n.lastLogTerm,
+		LastLogIndex: n.raftLog.LastIndex(),
+		LastLogTerm:  n.raftLog.LastTerm(),
 	}
 	out := make(chan RequestVoteResponse, len(n.cfg.Peers))
 	for _, peer := range n.cfg.Peers {
@@ -408,9 +412,7 @@ func (n *Node) handle(m inboxMsg) bool {
 	case PreVoteRequest:
 		resp = n.handlePreVote(req)
 	case AppendEntriesRequest:
-		var r AppendEntriesResponse
-		r, err = n.handleAppendEntries(req)
-		resp, reset = r, err == nil && r.Success
+		resp, reset, err = n.handleAppendEntries(req)
 	default:
 		err = fmt.Errorf("raft: mensaje de tipo %T no admitido", m.req)
 	}
@@ -447,15 +449,18 @@ func (n *Node) handlePreVote(req PreVoteRequest) PreVoteResponse {
 	return decidePreVote(n.voterState(), req, heard)
 }
 
-// handleAppendEntries atiende un latido. Uno de un término anterior se
-// rechaza; uno del término actual o posterior reconoce al emisor como líder.
-func (n *Node) handleAppendEntries(req AppendEntriesRequest) (AppendEntriesResponse, error) {
+// handleAppendEntries atiende un AppendEntries. Uno de un término anterior se
+// rechaza; uno del término actual o posterior reconoce al emisor como líder y
+// se aplica al log. fromLeader indica si el mensaje venía del líder del
+// término actual, aunque su log no coincidiera: en ese caso el plazo de
+// elección vuelve a empezar.
+func (n *Node) handleAppendEntries(req AppendEntriesRequest) (resp AppendEntriesResponse, fromLeader bool, err error) {
 	if req.Term < n.state.CurrentTerm {
-		return AppendEntriesResponse{Term: n.state.CurrentTerm}, nil
+		return AppendEntriesResponse{Term: n.state.CurrentTerm, LastLog: n.raftLog.LastIndex()}, false, nil
 	}
 	if req.Term > n.state.CurrentTerm {
 		if err := n.persist(PersistentState{CurrentTerm: req.Term}); err != nil {
-			return AppendEntriesResponse{}, err
+			return AppendEntriesResponse{}, false, err
 		}
 	}
 	if n.role != Follower {
@@ -466,8 +471,25 @@ func (n *Node) handleAppendEntries(req AppendEntriesRequest) (AppendEntriesRespo
 		n.log.Info("líder reconocido", "term", req.Term, "leader", string(req.LeaderID))
 	}
 	n.leaderContact = time.Now()
+
+	commit, ok, err := acceptEntries(n.raftLog, n.commitIndex, req)
+	if err != nil {
+		n.log.Error("no se pudo aplicar AppendEntries", "term", req.Term, "leader", string(req.LeaderID), "err", err)
+		n.publish()
+		return AppendEntriesResponse{}, true, err
+	}
+	n.commitTo(commit)
 	n.publish()
-	return AppendEntriesResponse{Term: n.state.CurrentTerm, Success: true}, nil
+	return AppendEntriesResponse{Term: n.state.CurrentTerm, Success: ok, LastLog: n.raftLog.LastIndex()}, true, nil
+}
+
+// commitTo sube el índice confirmado del nodo hasta index. No hace nada si
+// index no es mayor que el actual.
+func (n *Node) commitTo(index uint64) {
+	if index <= n.commitIndex {
+		return
+	}
+	n.commitIndex = index
 }
 
 // stepDownIfNewer adopta term y pasa a seguidor si term es mayor que el
@@ -502,8 +524,8 @@ func (n *Node) voterState() VoterState {
 	return VoterState{
 		CurrentTerm:  n.state.CurrentTerm,
 		VotedFor:     n.state.VotedFor,
-		LastLogIndex: n.lastLogIndex,
-		LastLogTerm:  n.lastLogTerm,
+		LastLogIndex: n.raftLog.LastIndex(),
+		LastLogTerm:  n.raftLog.LastTerm(),
 	}
 }
 
@@ -521,5 +543,8 @@ func (n *Node) setRole(r Role) {
 func (n *Node) publish() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.status = Status{ID: n.cfg.ID, Role: n.role, Term: n.state.CurrentTerm, Leader: n.leader}
+	n.status = Status{
+		ID: n.cfg.ID, Role: n.role, Term: n.state.CurrentTerm, Leader: n.leader,
+		LastIndex: n.raftLog.LastIndex(), CommitIndex: n.commitIndex,
+	}
 }

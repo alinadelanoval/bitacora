@@ -180,3 +180,45 @@ func TestNode_Stopped_ReturnsErrStopped(t *testing.T) {
 		t.Errorf("error = %v; quiero ErrStopped", err)
 	}
 }
+
+func TestNode_AppendEntries_StoresEntriesAndCommit(t *testing.T) {
+	cfg := testConfig("n2", []NodeID{"n1", "n3"}, t.TempDir())
+	cfg.ElectionTimeout = 10 * time.Second
+	node := startNode(t, NewMemNetwork(), cfg)
+	ctx := context.Background()
+
+	entries := []Entry{{Index: 1, Term: 1, Type: EntryNoop}, {Index: 2, Term: 1, Command: []byte("a")}}
+	resp, err := node.HandleAppendEntries(ctx, AppendEntriesRequest{Term: 1, LeaderID: "n1", Entries: entries, LeaderCommit: 1})
+	if err != nil || !resp.Success || resp.LastLog != 2 {
+		t.Fatalf("respuesta = %+v, %v; quiero éxito con LastLog 2", resp, err)
+	}
+	if st := node.Status(); st.LastIndex != 2 || st.CommitIndex != 1 {
+		t.Errorf("estado = %+v; quiero último índice 2 y confirmado 1", st)
+	}
+
+	// Un envío que no encaja con el log se rechaza y dice dónde acaba el log.
+	resp, err = node.HandleAppendEntries(ctx, AppendEntriesRequest{Term: 1, LeaderID: "n1", PrevLogIndex: 7, PrevLogTerm: 1})
+	if err != nil || resp.Success || resp.LastLog != 2 {
+		t.Errorf("respuesta = %+v, %v; quiero rechazo con LastLog 2", resp, err)
+	}
+}
+
+func TestNode_CandidateWithShorterLog_VoteDenied(t *testing.T) {
+	cfg := testConfig("n2", []NodeID{"n1", "n3"}, t.TempDir())
+	cfg.ElectionTimeout = 10 * time.Second
+	node := startNode(t, NewMemNetwork(), cfg)
+	ctx := context.Background()
+
+	entries := []Entry{{Index: 1, Term: 1}, {Index: 2, Term: 2}}
+	if _, err := node.HandleAppendEntries(ctx, AppendEntriesRequest{Term: 2, LeaderID: "n1", Entries: entries}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := node.HandleRequestVote(ctx, RequestVoteRequest{Term: 3, CandidateID: "n3", LastLogIndex: 5, LastLogTerm: 1})
+	if err != nil || resp.VoteGranted {
+		t.Errorf("voto a un candidato con último término 1: %+v, %v; quiero denegado", resp, err)
+	}
+	resp, err = node.HandleRequestVote(ctx, RequestVoteRequest{Term: 3, CandidateID: "n3", LastLogIndex: 2, LastLogTerm: 2})
+	if err != nil || !resp.VoteGranted {
+		t.Errorf("voto a un candidato con el mismo log: %+v, %v; quiero concedido", resp, err)
+	}
+}
