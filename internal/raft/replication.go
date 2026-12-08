@@ -1,6 +1,9 @@
 package raft
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // acceptEntries aplica al log l un AppendEntries de un líder cuyo término el
 // receptor ya ha aceptado, y devuelve el nuevo índice confirmado del receptor.
@@ -59,4 +62,30 @@ func acceptEntries(l logStore, commitIndex uint64, req AppendEntriesRequest) (ne
 // que el líder no tiene retrocede de una en una. Nunca baja de 1.
 func nextAfterReject(next, lastLog uint64) uint64 {
 	return max(min(next-1, lastLog+1), 1)
+}
+
+// commitIndexFor devuelve el índice confirmado del líder tras conocer los
+// índices replicados matchIndex, uno por nodo del grupo e incluido el propio
+// líder (su último índice). quorum es el tamaño de una mayoría.
+//
+// Un índice N se confirma si una mayoría tiene el log hasta N y la entrada N
+// es del término actual del líder. La segunda condición impide confirmar por
+// recuento una entrada de un término anterior: un nodo que no la tiene podría
+// ganar una elección y sobrescribirla. Esas entradas se confirman después, de
+// forma indirecta, al confirmarse una posterior del término actual. El
+// resultado nunca es menor que commitIndex.
+func commitIndexFor(matchIndex []uint64, quorum int, commitIndex, currentTerm uint64, l logStore) uint64 {
+	if quorum < 1 || len(matchIndex) < quorum {
+		return commitIndex
+	}
+	sorted := slices.Sorted(slices.Values(matchIndex))
+	slices.Reverse(sorted)
+	n := sorted[quorum-1] // el mayor índice que tienen al menos quorum nodos
+	if n <= commitIndex {
+		return commitIndex
+	}
+	if term, ok := l.Term(n); !ok || term != currentTerm {
+		return commitIndex
+	}
+	return n
 }
