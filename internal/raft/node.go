@@ -41,6 +41,7 @@ type Status struct {
 
 	LastIndex   uint64 // última entrada del log
 	CommitIndex uint64 // última entrada que el nodo sabe confirmada
+	LastApplied uint64 // última entrada entregada a la FSM
 }
 
 // ErrStopped indica que el nodo está detenido y no atiende mensajes.
@@ -56,15 +57,20 @@ var ErrStopped = errors.New("raft: nodo detenido")
 // a medio cambiar. Los métodos públicos son seguros para varias goroutines.
 type Node struct {
 	cfg    Config
+	fsm    FSM
 	trans  Transport
 	store  *StateStore
 	log    *slog.Logger
 	quorum int // votos necesarios: mayoría del grupo, contando al propio nodo
 
-	inbox   chan inboxMsg
-	stopCh  chan struct{}
-	doneCh  chan struct{}
-	stopped sync.Once
+	inbox       chan inboxMsg
+	stopCh      chan struct{}
+	doneCh      chan struct{}
+	applierDone chan struct{}
+	stopped     sync.Once
+
+	applyQ   *applyQueue       // entradas confirmadas camino del aplicador
+	leaderCh chan LeaderChange // avisos de liderazgo, con hueco para uno
 
 	// Estado del algoritmo. Solo lo lee y escribe la goroutine de run.
 	role          Role
@@ -72,8 +78,10 @@ type Node struct {
 	leader        NodeID
 	leaderContact time.Time // último mensaje válido del líder actual, con reloj monotónico
 	raftLog       logStore
-	commitIndex   uint64       // última entrada confirmada que conoce el nodo
-	lead          *leaderState // estado del líder; nil si el nodo no lo es
+	commitIndex   uint64                        // última entrada confirmada que conoce el nodo
+	lead          *leaderState                  // estado del líder; nil si el nodo no lo es
+	pending       map[uint64]chan proposeResult // propuestas de este líder que esperan, por índice
+	lastNotice    LeaderChange                  // último aviso de liderazgo enviado
 
 	// electionTimeout elige el siguiente plazo de elección. Las pruebas lo
 	// sustituyen para forzar plazos iguales.
@@ -84,8 +92,8 @@ type Node struct {
 }
 
 // inboxMsg es un mensaje recibido, junto con el canal por el que se devuelve
-// la respuesta. req es un RequestVoteRequest, un PreVoteRequest o un
-// AppendEntriesRequest.
+// la respuesta. req es un RequestVoteRequest, un PreVoteRequest, un
+// AppendEntriesRequest o un proposeRequest.
 type inboxMsg struct {
 	req  any
 	resp chan inboxResp
@@ -97,15 +105,15 @@ type inboxResp struct {
 	err  error
 }
 
-// NewNode crea un nodo con la configuración cfg, que envía por trans y guarda
-// su estado con store. Lee el estado guardado; el nodo no hace nada hasta
-// Start.
-func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
+// NewNode crea un nodo con la configuración cfg, que aplica las entradas
+// confirmadas a fsm, envía por trans y guarda su estado con store. Lee el
+// estado guardado; el nodo no hace nada hasta Start.
+func NewNode(cfg Config, fsm FSM, trans Transport, store *StateStore) (*Node, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	if trans == nil || store == nil {
-		return nil, errors.New("raft: NewNode necesita un Transport y un StateStore")
+	if fsm == nil || trans == nil || store == nil {
+		return nil, errors.New("raft: NewNode necesita una FSM, un Transport y un StateStore")
 	}
 	st, err := store.Load()
 	if err != nil {
@@ -116,17 +124,22 @@ func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
 		logger = slog.Default()
 	}
 	n := &Node{
-		cfg:     cfg,
-		trans:   trans,
-		store:   store,
-		log:     logger.With("node", string(cfg.ID)),
-		quorum:  (len(cfg.Peers)+1)/2 + 1,
-		inbox:   make(chan inboxMsg, 64),
-		stopCh:  make(chan struct{}),
-		doneCh:  make(chan struct{}),
-		role:    Follower,
-		state:   st,
-		raftLog: newMemLogStore(),
+		cfg:         cfg,
+		fsm:         fsm,
+		trans:       trans,
+		store:       store,
+		log:         logger.With("node", string(cfg.ID)),
+		quorum:      (len(cfg.Peers)+1)/2 + 1,
+		inbox:       make(chan inboxMsg, 64),
+		stopCh:      make(chan struct{}),
+		doneCh:      make(chan struct{}),
+		applierDone: make(chan struct{}),
+		applyQ:      newApplyQueue(),
+		leaderCh:    make(chan LeaderChange, 1),
+		pending:     make(map[uint64]chan proposeResult),
+		role:        Follower,
+		state:       st,
+		raftLog:     newMemLogStore(),
 	}
 	n.electionTimeout = func() time.Duration {
 		t := cfg.ElectionTimeout
@@ -136,16 +149,19 @@ func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
 	return n, nil
 }
 
-// Start lanza la goroutine del nodo. Se llama una sola vez.
+// Start lanza las goroutines del nodo: la que posee su estado y el
+// aplicador. Se llama una sola vez.
 func (n *Node) Start() {
 	go n.run()
+	go n.runApplier()
 }
 
-// Stop detiene el nodo y espera a que su goroutine termine. Los mensajes que
-// lleguen después reciben ErrStopped. Es seguro llamarlo más de una vez.
+// Stop detiene el nodo y espera a que sus goroutines terminen. Los mensajes
+// que lleguen después reciben ErrStopped. Es seguro llamarlo más de una vez.
 func (n *Node) Stop() {
 	n.stopped.Do(func() { close(n.stopCh) })
 	<-n.doneCh
+	<-n.applierDone
 }
 
 // Status devuelve el estado visible del nodo.
@@ -378,6 +394,8 @@ func (n *Node) handle(m inboxMsg) bool {
 		resp = n.handlePreVote(req)
 	case AppendEntriesRequest:
 		resp, reset, err = n.handleAppendEntries(req)
+	case proposeRequest:
+		resp, err = n.handlePropose(req)
 	default:
 		err = fmt.Errorf("raft: mensaje de tipo %T no admitido", m.req)
 	}
@@ -454,7 +472,17 @@ func (n *Node) commitTo(index uint64) {
 	if index <= n.commitIndex {
 		return
 	}
+	entries := n.raftLog.Entries(n.commitIndex+1, index)
+	items := make([]applyItem, len(entries))
+	for i, e := range entries {
+		items[i].entry = e
+		if done, ok := n.pending[e.Index]; ok {
+			items[i].done = done
+			delete(n.pending, e.Index)
+		}
+	}
 	n.commitIndex = index
+	n.applyQ.push(items)
 	n.publish()
 }
 
@@ -501,6 +529,9 @@ func (n *Node) setRole(r Role) {
 		return
 	}
 	n.log.Info("cambio de papel", "from", n.role.String(), "to", r.String(), "term", n.state.CurrentTerm)
+	if n.role == Leader {
+		n.failPending()
+	}
 	n.role = r
 	n.publish()
 }
@@ -512,5 +543,7 @@ func (n *Node) publish() {
 	n.status = Status{
 		ID: n.cfg.ID, Role: n.role, Term: n.state.CurrentTerm, Leader: n.leader,
 		LastIndex: n.raftLog.LastIndex(), CommitIndex: n.commitIndex,
+		LastApplied: n.status.LastApplied, // lo actualiza el aplicador
 	}
+	n.notifyLeader()
 }

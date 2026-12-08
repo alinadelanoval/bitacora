@@ -108,7 +108,7 @@ func newGroup(prevote bool) (*group, error) {
 		cfg := raft.DefaultConfig(id, others(g.ids, id), dir)
 		cfg.PreVote = prevote
 		cfg.Logger = quiet
-		n, err := raft.NewNode(cfg, g.net.Transport(id), raft.NewStateStore(dir))
+		n, err := raft.NewNode(cfg, discardFSM{}, g.net.Transport(id), raft.NewStateStore(dir))
 		if err != nil {
 			return nil, err
 		}
@@ -120,6 +120,12 @@ func newGroup(prevote bool) (*group, error) {
 	}
 	return g, nil
 }
+
+// discardFSM es una máquina de estados que no hace nada: el experimento solo
+// mide elecciones.
+type discardFSM struct{}
+
+func (discardFSM) Apply(raft.CommittedEntry) any { return nil }
 
 func (g *group) close() {
 	for _, n := range g.nodes {

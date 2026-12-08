@@ -18,6 +18,7 @@ type cluster struct {
 	cfg   func(id NodeID, peers []NodeID, dir string) Config
 	mu    sync.Mutex
 	nodes map[NodeID]*Node
+	fsms  map[NodeID]*recordFSM
 
 	leaders  map[uint64]NodeID // líder observado en cada término
 	violated string
@@ -37,7 +38,7 @@ func newClusterWith(t *testing.T, size int, cfg func(id NodeID, peers []NodeID, 
 	t.Helper()
 	c := &cluster{
 		t: t, net: NewMemNetwork(), dirs: make(map[NodeID]string), cfg: cfg,
-		nodes: make(map[NodeID]*Node), leaders: make(map[uint64]NodeID),
+		nodes: make(map[NodeID]*Node), fsms: make(map[NodeID]*recordFSM), leaders: make(map[uint64]NodeID),
 		stop: make(chan struct{}), done: make(chan struct{}),
 	}
 	c.net.SetDelay(time.Millisecond, 5*time.Millisecond)
@@ -66,7 +67,8 @@ func (c *cluster) startNode(id NodeID, tweak func(*Node)) *Node {
 		}
 	}
 	cfg := c.cfg(id, peers, c.dirs[id])
-	node, err := NewNode(cfg, c.net.Transport(id), NewStateStore(cfg.Dir))
+	fsm := &recordFSM{}
+	node, err := NewNode(cfg, fsm, c.net.Transport(id), NewStateStore(cfg.Dir))
 	if err != nil {
 		c.t.Fatalf("NewNode(%s): %v", id, err)
 	}
@@ -77,6 +79,7 @@ func (c *cluster) startNode(id NodeID, tweak func(*Node)) *Node {
 	node.Start()
 	c.mu.Lock()
 	c.nodes[id] = node
+	c.fsms[id] = fsm
 	c.mu.Unlock()
 	return node
 }

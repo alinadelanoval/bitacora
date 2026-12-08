@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,6 +41,31 @@ func (p *fakePeer) HandleAppendEntries(_ context.Context, req AppendEntriesReque
 	return AppendEntriesResponse{Term: p.respTerm(req.Term), Success: true}, nil
 }
 
+// recordFSM es una máquina de estados de prueba que guarda lo que aplica y
+// devuelve el comando como respuesta.
+type recordFSM struct {
+	mu      sync.Mutex
+	applied []CommittedEntry
+}
+
+func (f *recordFSM) Apply(e CommittedEntry) any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applied = append(f.applied, e)
+	return string(e.Command)
+}
+
+// commands devuelve los comandos aplicados, en orden.
+func (f *recordFSM) commands() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.applied))
+	for i, e := range f.applied {
+		out[i] = string(e.Command)
+	}
+	return out
+}
+
 // testConfig devuelve una configuración con plazos cortos para las pruebas.
 func testConfig(id NodeID, peers []NodeID, dir string) Config {
 	cfg := DefaultConfig(id, peers, dir)
@@ -53,7 +79,7 @@ func testConfig(id NodeID, peers []NodeID, dir string) Config {
 // startNode crea y arranca el nodo id en net y lo detiene al acabar la prueba.
 func startNode(t *testing.T, net *MemNetwork, cfg Config) *Node {
 	t.Helper()
-	node, err := NewNode(cfg, net.Transport(cfg.ID), NewStateStore(cfg.Dir))
+	node, err := NewNode(cfg, &recordFSM{}, net.Transport(cfg.ID), NewStateStore(cfg.Dir))
 	if err != nil {
 		t.Fatalf("NewNode: %v", err)
 	}
