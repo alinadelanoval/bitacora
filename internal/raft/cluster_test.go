@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// cluster es un grupo de nodos sobre una red en memoria, con un observador
-// que comprueba que nunca hay dos líderes en el mismo término.
+// cluster es un grupo de nodos sobre una red en memoria, con dos
+// observadores: uno comprueba que nunca hay dos líderes en el mismo término y
+// otro, que ningún par de nodos aplica comandos distintos en el mismo índice.
 type cluster struct {
 	t     *testing.T
 	net   *MemNetwork
@@ -18,6 +19,8 @@ type cluster struct {
 	cfg   func(id NodeID, peers []NodeID, dir string) Config
 	mu    sync.Mutex
 	nodes map[NodeID]*Node
+	fsms  map[NodeID]*recordFSM
+	obs   *applyObserver
 
 	leaders  map[uint64]NodeID // líder observado en cada término
 	violated string
@@ -37,7 +40,7 @@ func newClusterWith(t *testing.T, size int, cfg func(id NodeID, peers []NodeID, 
 	t.Helper()
 	c := &cluster{
 		t: t, net: NewMemNetwork(), dirs: make(map[NodeID]string), cfg: cfg,
-		nodes: make(map[NodeID]*Node), leaders: make(map[uint64]NodeID),
+		nodes: make(map[NodeID]*Node), fsms: make(map[NodeID]*recordFSM), obs: newApplyObserver(), leaders: make(map[uint64]NodeID),
 		stop: make(chan struct{}), done: make(chan struct{}),
 	}
 	c.net.SetDelay(time.Millisecond, 5*time.Millisecond)
@@ -66,7 +69,8 @@ func (c *cluster) startNode(id NodeID, tweak func(*Node)) *Node {
 		}
 	}
 	cfg := c.cfg(id, peers, c.dirs[id])
-	node, err := NewNode(cfg, c.net.Transport(id), NewStateStore(cfg.Dir))
+	fsm := &recordFSM{node: id, obs: c.obs}
+	node, err := NewNode(cfg, fsm, c.net.Transport(id), NewStateStore(cfg.Dir))
 	if err != nil {
 		c.t.Fatalf("NewNode(%s): %v", id, err)
 	}
@@ -77,6 +81,7 @@ func (c *cluster) startNode(id NodeID, tweak func(*Node)) *Node {
 	node.Start()
 	c.mu.Lock()
 	c.nodes[id] = node
+	c.fsms[id] = fsm
 	c.mu.Unlock()
 	return node
 }
@@ -136,6 +141,9 @@ func (c *cluster) shutdown() {
 	}
 	if violated != "" {
 		c.t.Errorf("dos líderes en el mismo término: %s", violated)
+	}
+	if v := c.obs.violation(); v != "" {
+		c.t.Errorf("aplicación incoherente: %s", v)
 	}
 }
 
@@ -221,10 +229,17 @@ func TestCluster_LeaderStopped_NewLeaderElected(t *testing.T) {
 }
 
 func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
-	// Primer plazo idéntico en los cinco nodos: todos se presentan a la vez en
-	// el término 1, cada uno se vota a sí mismo y nadie reúne mayoría. Los
-	// plazos siguientes son aleatorios y deshacen el empate.
-	tie := func(n *Node) {
+	// Un plazo igual no basta para empatar: los nodos arrancan uno tras otro y
+	// la red tarda entre 1 y 5 ms, así que la petición de voto del primero
+	// puede llegar a otro antes de que este se presente, y entonces gana el
+	// término 1. Para que el empate sea seguro, los cinco empiezan aislados:
+	// al vencer su primer plazo, igual en todos, cada uno se presenta en el
+	// término 1 y se vota a sí mismo sin oír a nadie. Va sin pre-voto, porque
+	// un nodo aislado nunca lo ganaría. Al reconectar, el término 1 ya no
+	// puede tener líder; los plazos siguientes son aleatorios y deshacen el
+	// empate.
+	tieIsolated := func(n *Node) {
+		n.trans.(*memTransport).net.Isolate(n.cfg.ID)
 		first := true
 		random := n.electionTimeout
 		n.electionTimeout = func() time.Duration {
@@ -232,10 +247,25 @@ func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
 				first = false
 				return 50 * time.Millisecond
 			}
-			return random()
+			return random() // al menos 100 ms más: margen para reconectar
 		}
 	}
-	c := newClusterWith(t, 5, testConfig, tie)
+	noPreVote := func(id NodeID, peers []NodeID, dir string) Config {
+		cfg := testConfig(id, peers, dir)
+		cfg.PreVote = false
+		return cfg
+	}
+	c := newClusterWith(t, 5, noPreVote, tieIsolated)
+	waitFor(t, time.Second, "los cinco se presentan en el término 1", func() bool {
+		for _, st := range c.statuses() {
+			if st.Term != 1 || st.Role != Candidate {
+				return false
+			}
+		}
+		return true
+	})
+	c.net.Heal()
+
 	leader := c.waitLeader(3 * time.Second)
 	if leader.Term < 2 {
 		t.Errorf("líder en el término %d; quiero al menos 2 tras el voto dividido", leader.Term)
@@ -290,4 +320,51 @@ func TestCluster_IsolatedFollowerRejoinsWithoutPreVote_ForcesNewTerm(t *testing.
 		return c.node(leader.ID).Status().Term > leader.Term
 	})
 	c.waitLeader(2 * time.Second)
+}
+
+// waitCommit espera hasta que todos los nodos de ids tienen confirmado al
+// menos el índice index.
+func (c *cluster) waitCommit(timeout time.Duration, index uint64, ids ...NodeID) {
+	c.t.Helper()
+	if len(ids) == 0 {
+		ids = c.ids
+	}
+	waitFor(c.t, timeout, fmt.Sprintf("índice %d confirmado en %v", index, ids), func() bool {
+		for _, id := range ids {
+			if c.node(id).Status().CommitIndex < index {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func TestCluster_NewLeader_CommitsNoopOnAllNodes(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	leader := c.waitLeader(time.Second)
+	st := c.node(leader.ID).Status()
+	if st.LastIndex == 0 {
+		t.Fatalf("el líder no añadió su entrada vacía: %+v", st)
+	}
+	c.waitCommit(time.Second, st.LastIndex)
+}
+
+func TestCluster_LeaderInMinority_StepsDownAfterElectionTimeout(t *testing.T) {
+	c := newCluster(t, 5, testConfig)
+	leader := c.waitLeader(time.Second)
+	follower := c.others(leader.ID)[0]
+	c.net.Partition([]NodeID{leader.ID, follower})
+
+	start := time.Now()
+	waitFor(t, time.Second, "el líder en minoría deja de serlo", func() bool {
+		return c.node(leader.ID).Status().Role != Leader
+	})
+	took := time.Since(start)
+	t.Logf("se retiró tras %v (plazo de elección de 100 ms)", took)
+	if took < 90*time.Millisecond {
+		t.Errorf("se retiró tras %v; quiero al menos un plazo de elección", took)
+	}
+	if st := c.node(leader.ID).Status(); st.Term != leader.Term {
+		t.Errorf("término tras retirarse = %d; quiero el mismo, %d", st.Term, leader.Term)
+	}
 }

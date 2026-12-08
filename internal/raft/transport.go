@@ -5,17 +5,26 @@ import (
 	"errors"
 )
 
-// AppendEntriesRequest es el mensaje periódico con el que el líder afirma su
-// autoridad. En esta versión no lleva entradas: solo sirve de latido.
+// AppendEntriesRequest es el mensaje con el que el líder replica su log y
+// afirma su autoridad. Sin entradas sirve de latido.
+//
+// El receptor solo acepta Entries si su log tiene en PrevLogIndex una entrada
+// del término PrevLogTerm. Si es así, su log coincide con el del líder hasta
+// ese índice.
 type AppendEntriesRequest struct {
-	Term     uint64 // término del líder
-	LeaderID NodeID // líder que envía el latido
+	Term         uint64  // término del líder
+	LeaderID     NodeID  // líder que envía
+	PrevLogIndex uint64  // índice de la entrada que precede a Entries
+	PrevLogTerm  uint64  // término de la entrada PrevLogIndex
+	Entries      []Entry // entradas a partir de PrevLogIndex+1; vacío en un latido
+	LeaderCommit uint64  // índice confirmado del líder
 }
 
 // AppendEntriesResponse es la respuesta a un AppendEntriesRequest.
 type AppendEntriesResponse struct {
 	Term    uint64 // término actual del receptor, para que un líder atrasado se retire
-	Success bool   // false si el receptor tiene un término mayor que el del líder
+	Success bool   // true si el receptor tiene ahora las entradas hasta PrevLogIndex+len(Entries)
+	LastLog uint64 // último índice del log del receptor; tras un rechazo, indica desde dónde reintentar
 }
 
 // ErrUnreachable indica que el mensaje no llegó a su destino o que la

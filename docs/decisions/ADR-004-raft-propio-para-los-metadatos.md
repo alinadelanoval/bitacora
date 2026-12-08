@@ -3,7 +3,7 @@
 - **Estado:** propuesta
 - **Fecha:** 2026-12-02
 - **Responsables:** equipo de Bitácora
-- **Requisitos / historias relacionados:** AI-06, BIT-03, BIT-40
+- **Requisitos / historias relacionados:** AI-06, BIT-03, BIT-04, BIT-40
 
 ## Contexto
 
@@ -35,6 +35,35 @@ entradas: el grupo de metadatos le entrega comandos y aplica los confirmados.
   configurables.
 - **Transporte:** interfaz `Transport` sin reintentos propios; en las pruebas,
   una red en memoria que retrasa, pierde y particiona mensajes.
+- **Log:** interfaz `logStore` con seis operaciones (último índice y término,
+  término de una entrada, leer un tramo, añadir y truncar un sufijo); de
+  momento, una implementación en memoria.
+- **Replicación:** el latido es un `AppendEntries` sin entradas. El líder
+  envía en cada latido y en cuanto recibe una propuesta, hasta 64 entradas por
+  mensaje, con un solo envío sin responder por seguidor; las entradas que
+  llegan mientras tanto van en el siguiente. `nextIndex` y `matchIndex` los
+  lleva la goroutine que posee el estado. Un rechazo incluye el último índice
+  del seguidor, y el líder reintenta desde ahí sin esperar al siguiente
+  latido.
+- **Confirmación:** un índice se confirma si una mayoría lo tiene y su entrada
+  es del término actual. Cada líder añade una entrada vacía al empezar su
+  término, de modo que las entradas heredadas se confirman sin esperar a una
+  propuesta.
+- **Aplicación:** una goroutine aparte, el aplicador, entrega las entradas
+  confirmadas a la `FSM` una vez y en orden. La goroutine del nodo le pasa el
+  trabajo por una cola protegida con un mutex y un aviso por un canal de un
+  hueco, y nunca le espera: una `FSM` lenta no retrasa latidos ni votos.
+- **Interfaz con el grupo de metadatos:** `Propose(ctx, cmd)` espera al
+  resultado de la `FSM`. En un seguidor devuelve `NotLeaderError` con el líder
+  conocido, sin tocar el log. Si el nodo deja de ser líder, se detiene o vence
+  `ctx` después de añadir el comando y antes de aplicarlo, devuelve
+  `ErrResultUnknown`: el comando puede acabar aplicado o descartado. Los
+  cambios de liderazgo se avisan por un canal que conserva solo el último
+  aviso sin leer, con su término.
+- **Comprobación de quórum:** el líder anota la hora de la última respuesta
+  de cada seguidor y, si pasa un plazo de elección sin respuesta de una
+  mayoría, pasa a seguidor del mismo término y responde `ErrResultUnknown` a
+  las propuestas pendientes.
 
 La implementación se construye en tres pasos: elección de líder (BIT-03),
 replicación del log y persistencia del log.
@@ -54,10 +83,16 @@ replicación del log y persistencia del log.
 - La seguridad del grupo de metadatos (un líder por término, logs que no
   divergen) deja de heredarse de una biblioteca: debe comprobarse con pruebas
   y experimentos propios.
-- Sin comprobación de quórum, un líder aislado sigue considerándose líder de
-  su término hasta que ve uno mayor. No puede confirmar nada sin mayoría, pero
-  responderá como líder a quien lo alcance. Se revisará al implementar la
-  replicación y las lecturas de metadatos.
+- Un líder aislado deja de serlo tras un plazo de elección sin respuesta de
+  una mayoría. Lo mide con su propio reloj: durante unos milisegundos puede
+  coexistir con un líder nuevo de un término mayor. No confirma nada en ese
+  tiempo, pero no sirve para lecturas que deban ser actuales.
+- `ErrResultUnknown` traslada al grupo de metadatos la ambigüedad de un
+  comando cuyo líder cae: reintentar sin más podría aplicarlo dos veces, por
+  lo que los comandos necesitan un identificador para descartar duplicados.
+- Mientras el log viva en memoria, un nodo reiniciado conserva su término y
+  su voto pero pierde el log, lo que no es seguro. La persistencia del log
+  debe llegar antes de que el grupo funcione fuera de las pruebas.
 - Sin cambios de configuración: el grupo es fijo y se define al arrancar.
 - Si cambiara la restricción sobre dependencias, una biblioteca madura
   reduciría el riesgo.
@@ -68,10 +103,17 @@ replicación del log y persistencia del log.
   persistido tras reinicio, cinco nodos en memoria (arranque, líder aislado y
   detenido, voto dividido, red con pérdidas, seguidor que vuelve con y sin
   pre-voto) y un observador que falla si hay dos líderes en un término.
+- Pruebas de replicación con `-race`: reglas del receptor con seis logs
+  divergentes, regla de confirmación, 100 comandos concurrentes, tres nodos
+  aislados, seguidor atrasado, sufijo en conflicto, líder en la minoría,
+  líder detenido con carga y máquina de estados lenta. Un segundo observador
+  falla si dos nodos aplican comandos distintos en el mismo índice. La tabla
+  de invariantes por escenario está en
+  [`internal/raft/README.md`](../../internal/raft/README.md#invariantes-por-escenario).
 - [EXP-004](../../evidence/phase-2-native/EXP-004-raft-election/record.md):
   tiempos de elección y efecto del pre-voto.
 
 ## Trazabilidad
 
-BIT-03 (#20); AI-06 en [`architecture.md`](../architecture.md#propiedades-de-arquitectura);
+BIT-03 (#20), BIT-04 (#40); AI-06 en [`architecture.md`](../architecture.md#propiedades-de-arquitectura);
 [`internal/raft`](../../internal/raft/README.md).

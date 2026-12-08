@@ -2,8 +2,10 @@ package raft
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,6 +42,85 @@ func (p *fakePeer) HandleAppendEntries(_ context.Context, req AppendEntriesReque
 	return AppendEntriesResponse{Term: p.respTerm(req.Term), Success: true}, nil
 }
 
+// recordFSM es una máquina de estados de prueba que guarda lo que aplica y
+// devuelve el comando como respuesta.
+type recordFSM struct {
+	node  NodeID
+	obs   *applyObserver // si no es nil, recibe cada aplicación
+	delay time.Duration  // espera en cada Apply, para simular una máquina lenta
+
+	mu      sync.Mutex
+	applied []CommittedEntry
+}
+
+func (f *recordFSM) Apply(e CommittedEntry) any {
+	if f.delay > 0 {
+		time.Sleep(f.delay)
+	}
+	if f.obs != nil {
+		f.obs.applied(f.node, e)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applied = append(f.applied, e)
+	return string(e.Command)
+}
+
+// applyObserver comprueba, en el momento de cada aplicación, que ningún nodo
+// aplica en un índice un comando distinto del que aplicó otro, y que cada
+// nodo aplica una sola vez y en orden de índice. Guarda la primera violación.
+type applyObserver struct {
+	mu       sync.Mutex
+	byIndex  map[uint64]appliedBy // primer comando aplicado en cada índice
+	last     map[NodeID]uint64    // último índice aplicado por cada nodo
+	violated string
+}
+
+type appliedBy struct {
+	node NodeID
+	cmd  string
+}
+
+func newApplyObserver() *applyObserver {
+	return &applyObserver{byIndex: make(map[uint64]appliedBy), last: make(map[NodeID]uint64)}
+}
+
+func (o *applyObserver) applied(node NodeID, e CommittedEntry) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.violated != "" {
+		return
+	}
+	if prev := o.last[node]; e.Index <= prev {
+		o.violated = fmt.Sprintf("%s aplicó el índice %d después del %d", node, e.Index, prev)
+		return
+	}
+	o.last[node] = e.Index
+	cmd := string(e.Command)
+	if first, ok := o.byIndex[e.Index]; ok && first.cmd != cmd {
+		o.violated = fmt.Sprintf("índice %d: %s aplicó %q y %s aplicó %q", e.Index, first.node, first.cmd, node, cmd)
+		return
+	}
+	o.byIndex[e.Index] = appliedBy{node: node, cmd: cmd}
+}
+
+func (o *applyObserver) violation() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.violated
+}
+
+// commands devuelve los comandos aplicados, en orden.
+func (f *recordFSM) commands() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.applied))
+	for i, e := range f.applied {
+		out[i] = string(e.Command)
+	}
+	return out
+}
+
 // testConfig devuelve una configuración con plazos cortos para las pruebas.
 func testConfig(id NodeID, peers []NodeID, dir string) Config {
 	cfg := DefaultConfig(id, peers, dir)
@@ -53,7 +134,7 @@ func testConfig(id NodeID, peers []NodeID, dir string) Config {
 // startNode crea y arranca el nodo id en net y lo detiene al acabar la prueba.
 func startNode(t *testing.T, net *MemNetwork, cfg Config) *Node {
 	t.Helper()
-	node, err := NewNode(cfg, net.Transport(cfg.ID), NewStateStore(cfg.Dir))
+	node, err := NewNode(cfg, &recordFSM{}, net.Transport(cfg.ID), NewStateStore(cfg.Dir))
 	if err != nil {
 		t.Fatalf("NewNode: %v", err)
 	}
@@ -178,5 +259,47 @@ func TestNode_Stopped_ReturnsErrStopped(t *testing.T) {
 	node.Stop()
 	if _, err := node.HandlePreVote(context.Background(), PreVoteRequest{Term: 1}); err != ErrStopped {
 		t.Errorf("error = %v; quiero ErrStopped", err)
+	}
+}
+
+func TestNode_AppendEntries_StoresEntriesAndCommit(t *testing.T) {
+	cfg := testConfig("n2", []NodeID{"n1", "n3"}, t.TempDir())
+	cfg.ElectionTimeout = 10 * time.Second
+	node := startNode(t, NewMemNetwork(), cfg)
+	ctx := context.Background()
+
+	entries := []Entry{{Index: 1, Term: 1, Type: EntryNoop}, {Index: 2, Term: 1, Command: []byte("a")}}
+	resp, err := node.HandleAppendEntries(ctx, AppendEntriesRequest{Term: 1, LeaderID: "n1", Entries: entries, LeaderCommit: 1})
+	if err != nil || !resp.Success || resp.LastLog != 2 {
+		t.Fatalf("respuesta = %+v, %v; quiero éxito con LastLog 2", resp, err)
+	}
+	if st := node.Status(); st.LastIndex != 2 || st.CommitIndex != 1 {
+		t.Errorf("estado = %+v; quiero último índice 2 y confirmado 1", st)
+	}
+
+	// Un envío que no encaja con el log se rechaza y dice dónde acaba el log.
+	resp, err = node.HandleAppendEntries(ctx, AppendEntriesRequest{Term: 1, LeaderID: "n1", PrevLogIndex: 7, PrevLogTerm: 1})
+	if err != nil || resp.Success || resp.LastLog != 2 {
+		t.Errorf("respuesta = %+v, %v; quiero rechazo con LastLog 2", resp, err)
+	}
+}
+
+func TestNode_CandidateWithShorterLog_VoteDenied(t *testing.T) {
+	cfg := testConfig("n2", []NodeID{"n1", "n3"}, t.TempDir())
+	cfg.ElectionTimeout = 10 * time.Second
+	node := startNode(t, NewMemNetwork(), cfg)
+	ctx := context.Background()
+
+	entries := []Entry{{Index: 1, Term: 1}, {Index: 2, Term: 2}}
+	if _, err := node.HandleAppendEntries(ctx, AppendEntriesRequest{Term: 2, LeaderID: "n1", Entries: entries}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := node.HandleRequestVote(ctx, RequestVoteRequest{Term: 3, CandidateID: "n3", LastLogIndex: 5, LastLogTerm: 1})
+	if err != nil || resp.VoteGranted {
+		t.Errorf("voto a un candidato con último término 1: %+v, %v; quiero denegado", resp, err)
+	}
+	resp, err = node.HandleRequestVote(ctx, RequestVoteRequest{Term: 3, CandidateID: "n3", LastLogIndex: 2, LastLogTerm: 2})
+	if err != nil || !resp.VoteGranted {
+		t.Errorf("voto a un candidato con el mismo log: %+v, %v; quiero concedido", resp, err)
 	}
 }

@@ -38,13 +38,18 @@ type Status struct {
 	Role   Role
 	Term   uint64
 	Leader NodeID // líder conocido en Term; vacío si no se conoce
+
+	LastIndex   uint64 // última entrada del log
+	CommitIndex uint64 // última entrada que el nodo sabe confirmada
+	LastApplied uint64 // última entrada entregada a la FSM
 }
 
 // ErrStopped indica que el nodo está detenido y no atiende mensajes.
 var ErrStopped = errors.New("raft: nodo detenido")
 
-// Node es un miembro del grupo Raft. Elige líder con pre-voto y voto, y
-// mantiene la autoridad del líder con latidos.
+// Node es un miembro del grupo Raft. Elige líder con pre-voto y voto; como
+// líder, replica su log a los demás nodos y confirma las entradas que tiene una
+// mayoría.
 //
 // Todo el estado del algoritmo pertenece a una única goroutine, la del bucle
 // principal. Los mensajes que llegan por el Transport se le entregan por un
@@ -52,23 +57,31 @@ var ErrStopped = errors.New("raft: nodo detenido")
 // a medio cambiar. Los métodos públicos son seguros para varias goroutines.
 type Node struct {
 	cfg    Config
+	fsm    FSM
 	trans  Transport
 	store  *StateStore
 	log    *slog.Logger
 	quorum int // votos necesarios: mayoría del grupo, contando al propio nodo
 
-	inbox   chan inboxMsg
-	stopCh  chan struct{}
-	doneCh  chan struct{}
-	stopped sync.Once
+	inbox       chan inboxMsg
+	stopCh      chan struct{}
+	doneCh      chan struct{}
+	applierDone chan struct{}
+	stopped     sync.Once
+
+	applyQ   *applyQueue       // entradas confirmadas camino del aplicador
+	leaderCh chan LeaderChange // avisos de liderazgo, con hueco para uno
 
 	// Estado del algoritmo. Solo lo lee y escribe la goroutine de run.
 	role          Role
 	state         PersistentState
 	leader        NodeID
 	leaderContact time.Time // último mensaje válido del líder actual, con reloj monotónico
-	lastLogIndex  uint64    // última entrada del log; sin log todavía, siempre 0
-	lastLogTerm   uint64
+	raftLog       logStore
+	commitIndex   uint64                        // última entrada confirmada que conoce el nodo
+	lead          *leaderState                  // estado del líder; nil si el nodo no lo es
+	pending       map[uint64]chan proposeResult // propuestas de este líder que esperan, por índice
+	lastNotice    LeaderChange                  // último aviso de liderazgo enviado
 
 	// electionTimeout elige el siguiente plazo de elección. Las pruebas lo
 	// sustituyen para forzar plazos iguales.
@@ -79,8 +92,8 @@ type Node struct {
 }
 
 // inboxMsg es un mensaje recibido, junto con el canal por el que se devuelve
-// la respuesta. req es un RequestVoteRequest, un PreVoteRequest o un
-// AppendEntriesRequest.
+// la respuesta. req es un RequestVoteRequest, un PreVoteRequest, un
+// AppendEntriesRequest o un proposeRequest.
 type inboxMsg struct {
 	req  any
 	resp chan inboxResp
@@ -92,15 +105,15 @@ type inboxResp struct {
 	err  error
 }
 
-// NewNode crea un nodo con la configuración cfg, que envía por trans y guarda
-// su estado con store. Lee el estado guardado; el nodo no hace nada hasta
-// Start.
-func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
+// NewNode crea un nodo con la configuración cfg, que aplica las entradas
+// confirmadas a fsm, envía por trans y guarda su estado con store. Lee el
+// estado guardado; el nodo no hace nada hasta Start.
+func NewNode(cfg Config, fsm FSM, trans Transport, store *StateStore) (*Node, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	if trans == nil || store == nil {
-		return nil, errors.New("raft: NewNode necesita un Transport y un StateStore")
+	if fsm == nil || trans == nil || store == nil {
+		return nil, errors.New("raft: NewNode necesita una FSM, un Transport y un StateStore")
 	}
 	st, err := store.Load()
 	if err != nil {
@@ -111,16 +124,22 @@ func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
 		logger = slog.Default()
 	}
 	n := &Node{
-		cfg:    cfg,
-		trans:  trans,
-		store:  store,
-		log:    logger.With("node", string(cfg.ID)),
-		quorum: (len(cfg.Peers)+1)/2 + 1,
-		inbox:  make(chan inboxMsg, 64),
-		stopCh: make(chan struct{}),
-		doneCh: make(chan struct{}),
-		role:   Follower,
-		state:  st,
+		cfg:         cfg,
+		fsm:         fsm,
+		trans:       trans,
+		store:       store,
+		log:         logger.With("node", string(cfg.ID)),
+		quorum:      (len(cfg.Peers)+1)/2 + 1,
+		inbox:       make(chan inboxMsg, 64),
+		stopCh:      make(chan struct{}),
+		doneCh:      make(chan struct{}),
+		applierDone: make(chan struct{}),
+		applyQ:      newApplyQueue(),
+		leaderCh:    make(chan LeaderChange, 1),
+		pending:     make(map[uint64]chan proposeResult),
+		role:        Follower,
+		state:       st,
+		raftLog:     newMemLogStore(),
 	}
 	n.electionTimeout = func() time.Duration {
 		t := cfg.ElectionTimeout
@@ -130,16 +149,19 @@ func NewNode(cfg Config, trans Transport, store *StateStore) (*Node, error) {
 	return n, nil
 }
 
-// Start lanza la goroutine del nodo. Se llama una sola vez.
+// Start lanza las goroutines del nodo: la que posee su estado y el
+// aplicador. Se llama una sola vez.
 func (n *Node) Start() {
 	go n.run()
+	go n.runApplier()
 }
 
-// Stop detiene el nodo y espera a que su goroutine termine. Los mensajes que
-// lleguen después reciben ErrStopped. Es seguro llamarlo más de una vez.
+// Stop detiene el nodo y espera a que sus goroutines terminen. Los mensajes
+// que lleguen después reciben ErrStopped. Es seguro llamarlo más de una vez.
 func (n *Node) Stop() {
 	n.stopped.Do(func() { close(n.stopCh) })
 	<-n.doneCh
+	<-n.applierDone
 }
 
 // Status devuelve el estado visible del nodo.
@@ -302,8 +324,8 @@ func (n *Node) requestPreVotes(ctx context.Context) <-chan PreVoteResponse {
 	req := PreVoteRequest{
 		Term:         n.state.CurrentTerm + 1,
 		CandidateID:  n.cfg.ID,
-		LastLogIndex: n.lastLogIndex,
-		LastLogTerm:  n.lastLogTerm,
+		LastLogIndex: n.raftLog.LastIndex(),
+		LastLogTerm:  n.raftLog.LastTerm(),
 	}
 	out := make(chan PreVoteResponse, len(n.cfg.Peers))
 	for _, peer := range n.cfg.Peers {
@@ -338,8 +360,8 @@ func (n *Node) startElection(ctx context.Context) <-chan RequestVoteResponse {
 	req := RequestVoteRequest{
 		Term:         n.state.CurrentTerm,
 		CandidateID:  n.cfg.ID,
-		LastLogIndex: n.lastLogIndex,
-		LastLogTerm:  n.lastLogTerm,
+		LastLogIndex: n.raftLog.LastIndex(),
+		LastLogTerm:  n.raftLog.LastTerm(),
 	}
 	out := make(chan RequestVoteResponse, len(n.cfg.Peers))
 	for _, peer := range n.cfg.Peers {
@@ -347,43 +369,6 @@ func (n *Node) startElection(ctx context.Context) <-chan RequestVoteResponse {
 			rctx, cancel := context.WithTimeout(ctx, n.cfg.RPCTimeout)
 			defer cancel()
 			if resp, err := n.trans.RequestVote(rctx, peer, req); err == nil {
-				out <- resp
-			}
-		}()
-	}
-	return out
-}
-
-// runLeader envía latidos periódicos y atiende mensajes hasta que ve un
-// término mayor.
-func (n *Node) runLeader(ctx context.Context) {
-	ticker := time.NewTicker(n.cfg.HeartbeatInterval)
-	defer ticker.Stop()
-	acks := n.sendHeartbeats(ctx)
-	for n.role == Leader {
-		select {
-		case m := <-n.inbox:
-			n.handle(m)
-		case r := <-acks:
-			n.stepDownIfNewer(r.Term)
-		case <-ticker.C:
-			acks = n.sendHeartbeats(ctx)
-		case <-n.stopCh:
-			return
-		}
-	}
-}
-
-// sendHeartbeats envía un latido a cada par y devuelve el canal por el que
-// llegan las respuestas.
-func (n *Node) sendHeartbeats(ctx context.Context) <-chan AppendEntriesResponse {
-	req := AppendEntriesRequest{Term: n.state.CurrentTerm, LeaderID: n.cfg.ID}
-	out := make(chan AppendEntriesResponse, len(n.cfg.Peers))
-	for _, peer := range n.cfg.Peers {
-		go func() {
-			rctx, cancel := context.WithTimeout(ctx, n.cfg.RPCTimeout)
-			defer cancel()
-			if resp, err := n.trans.AppendEntries(rctx, peer, req); err == nil {
 				out <- resp
 			}
 		}()
@@ -408,9 +393,9 @@ func (n *Node) handle(m inboxMsg) bool {
 	case PreVoteRequest:
 		resp = n.handlePreVote(req)
 	case AppendEntriesRequest:
-		var r AppendEntriesResponse
-		r, err = n.handleAppendEntries(req)
-		resp, reset = r, err == nil && r.Success
+		resp, reset, err = n.handleAppendEntries(req)
+	case proposeRequest:
+		resp, err = n.handlePropose(req)
 	default:
 		err = fmt.Errorf("raft: mensaje de tipo %T no admitido", m.req)
 	}
@@ -447,15 +432,18 @@ func (n *Node) handlePreVote(req PreVoteRequest) PreVoteResponse {
 	return decidePreVote(n.voterState(), req, heard)
 }
 
-// handleAppendEntries atiende un latido. Uno de un término anterior se
-// rechaza; uno del término actual o posterior reconoce al emisor como líder.
-func (n *Node) handleAppendEntries(req AppendEntriesRequest) (AppendEntriesResponse, error) {
+// handleAppendEntries atiende un AppendEntries. Uno de un término anterior se
+// rechaza; uno del término actual o posterior reconoce al emisor como líder y
+// se aplica al log. fromLeader indica si el mensaje venía del líder del
+// término actual, aunque su log no coincidiera: en ese caso el plazo de
+// elección vuelve a empezar.
+func (n *Node) handleAppendEntries(req AppendEntriesRequest) (resp AppendEntriesResponse, fromLeader bool, err error) {
 	if req.Term < n.state.CurrentTerm {
-		return AppendEntriesResponse{Term: n.state.CurrentTerm}, nil
+		return AppendEntriesResponse{Term: n.state.CurrentTerm, LastLog: n.raftLog.LastIndex()}, false, nil
 	}
 	if req.Term > n.state.CurrentTerm {
 		if err := n.persist(PersistentState{CurrentTerm: req.Term}); err != nil {
-			return AppendEntriesResponse{}, err
+			return AppendEntriesResponse{}, false, err
 		}
 	}
 	if n.role != Follower {
@@ -466,8 +454,36 @@ func (n *Node) handleAppendEntries(req AppendEntriesRequest) (AppendEntriesRespo
 		n.log.Info("líder reconocido", "term", req.Term, "leader", string(req.LeaderID))
 	}
 	n.leaderContact = time.Now()
+
+	commit, ok, err := acceptEntries(n.raftLog, n.commitIndex, req)
+	if err != nil {
+		n.log.Error("no se pudo aplicar AppendEntries", "term", req.Term, "leader", string(req.LeaderID), "err", err)
+		n.publish()
+		return AppendEntriesResponse{}, true, err
+	}
+	n.commitTo(commit)
 	n.publish()
-	return AppendEntriesResponse{Term: n.state.CurrentTerm, Success: true}, nil
+	return AppendEntriesResponse{Term: n.state.CurrentTerm, Success: ok, LastLog: n.raftLog.LastIndex()}, true, nil
+}
+
+// commitTo sube el índice confirmado del nodo hasta index. No hace nada si
+// index no es mayor que el actual.
+func (n *Node) commitTo(index uint64) {
+	if index <= n.commitIndex {
+		return
+	}
+	entries := n.raftLog.Entries(n.commitIndex+1, index)
+	items := make([]applyItem, len(entries))
+	for i, e := range entries {
+		items[i].entry = e
+		if done, ok := n.pending[e.Index]; ok {
+			items[i].done = done
+			delete(n.pending, e.Index)
+		}
+	}
+	n.commitIndex = index
+	n.applyQ.push(items)
+	n.publish()
 }
 
 // stepDownIfNewer adopta term y pasa a seguidor si term es mayor que el
@@ -502,8 +518,8 @@ func (n *Node) voterState() VoterState {
 	return VoterState{
 		CurrentTerm:  n.state.CurrentTerm,
 		VotedFor:     n.state.VotedFor,
-		LastLogIndex: n.lastLogIndex,
-		LastLogTerm:  n.lastLogTerm,
+		LastLogIndex: n.raftLog.LastIndex(),
+		LastLogTerm:  n.raftLog.LastTerm(),
 	}
 }
 
@@ -513,6 +529,9 @@ func (n *Node) setRole(r Role) {
 		return
 	}
 	n.log.Info("cambio de papel", "from", n.role.String(), "to", r.String(), "term", n.state.CurrentTerm)
+	if n.role == Leader {
+		n.failPending()
+	}
 	n.role = r
 	n.publish()
 }
@@ -521,5 +540,10 @@ func (n *Node) setRole(r Role) {
 func (n *Node) publish() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.status = Status{ID: n.cfg.ID, Role: n.role, Term: n.state.CurrentTerm, Leader: n.leader}
+	n.status = Status{
+		ID: n.cfg.ID, Role: n.role, Term: n.state.CurrentTerm, Leader: n.leader,
+		LastIndex: n.raftLog.LastIndex(), CommitIndex: n.commitIndex,
+		LastApplied: n.status.LastApplied, // lo actualiza el aplicador
+	}
+	n.notifyLeader()
 }
