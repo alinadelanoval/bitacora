@@ -27,15 +27,23 @@ en paralelo con implementaciones falsas:
   dígitos (`00000000000000000000.log`). Publica su tamaño después de cada
   escritura; si una escritura falla, devuelve el archivo a su tamaño anterior.
   Cada lote que se lee se valida (longitud, versión y CRC-32C).
+- `index.go`: el índice disperso de cada segmento, una entrada (offset
+  relativo, posición) cada `IndexIntervalBytes` de lotes como mínimo (4096
+  por defecto). Vive en memoria, publicado con `atomic.Pointer`, y se copia en
+  `00000000000000000000.index` para la recuperación.
 - `partition_log.go`: `PartitionLog`. Un único escritor por partición, una
   goroutine con una cola acotada (1024 por defecto): asigna los offsets,
-  escribe y publica el LEO con `atomic.Int64`. Los lectores no toman
+  escribe, indexa y publica el LEO con `atomic.Int64`. Los lectores no toman
   cerrojos. Con `SyncEachAppend`, hace `fsync` tras cada lote.
+
+Encontrar un offset es una búsqueda binaria en la lista de segmentos
+(ordenada por offset base) y otra en el índice del segmento; desde la entrada
+encontrada se leen como mucho ~4 KB de cabeceras hasta el lote. `Read`
+devuelve los lotes como bytes, sin decodificar sus registros.
 
 ## Alcance actual
 
-Un solo segmento, búsqueda lineal en `Read` y sin reabrir una carpeta con
-datos (`Open` lo rechaza con `ErrRecoveryNotImplemented`). Lo siguiente llega
-sin cambiar la interfaz: el índice disperso que hace logarítmica la búsqueda
-(BIT-21), la recuperación tras una caída (BIT-22) y la rotación de segmentos
-(BIT-23).
+Un solo segmento y sin reabrir una carpeta con datos (`Open` lo rechaza con
+`ErrRecoveryNotImplemented`). Lo siguiente llega sin cambiar la interfaz: la
+recuperación tras una caída (BIT-22), que podrá usar o reconstruir el archivo
+`.index`, y la rotación de segmentos (BIT-23).

@@ -30,19 +30,26 @@ type Segment struct {
 	base   int64
 	path   string
 	f      *os.File
+	index  *offsetIndex
 	size   atomic.Int64 // bytes escritos y visibles
 	broken bool         // solo lo toca el escritor
 }
 
-// createSegment crea un segmento vacío. Falla si el archivo ya existe:
-// reabrir un segmento con datos es la recuperación, que todavía no existe.
-func createSegment(dir string, base int64) (*Segment, error) {
+// createSegment crea un segmento vacío y su índice, con una entrada cada
+// indexInterval bytes. Falla si los archivos ya existen: reabrir un segmento
+// con datos es la recuperación, que todavía no existe.
+func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 	path := filepath.Join(dir, segmentFileName(base))
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	return &Segment{base: base, path: path, f: f}, nil
+	ix, err := createIndex(dir, base, indexInterval)
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &Segment{base: base, path: path, f: f, index: ix}, nil
 }
 
 // append escribe un lote al final y devuelve la posición donde empieza. Si la
@@ -64,18 +71,20 @@ func (s *Segment) append(batch []byte) (int64, error) {
 	return pos, nil
 }
 
-// truncate corta el archivo en pos, que debe ser el principio de un lote.
+// truncate corta el archivo en pos, que debe ser el principio de un lote, y
+// quita del índice los lotes que empezaban allí o después.
 func (s *Segment) truncate(pos int64) error {
 	if err := s.f.Truncate(pos); err != nil {
 		return err
 	}
 	s.size.Store(pos)
+	s.index.truncate(pos)
 	return nil
 }
 
 func (s *Segment) sync() error { return s.f.Sync() }
 
-func (s *Segment) close() error { return s.f.Close() }
+func (s *Segment) close() error { return errors.Join(s.f.Close(), s.index.close()) }
 
 // header lee la cabecera del lote que empieza en pos, sin comprobar su CRC.
 func (s *Segment) header(pos int64) (record.Header, error) {

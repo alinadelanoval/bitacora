@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -23,6 +24,10 @@ type Options struct {
 	// SyncEachAppend hace fsync tras cada lote antes de responder. Sin él, lo
 	// escrito sobrevive a la muerte del proceso pero no a la de la máquina.
 	SyncEachAppend bool
+	// IndexIntervalBytes es cada cuántos bytes de lotes, como mínimo, se añade
+	// una entrada al índice disperso. Por defecto, 4096: encontrar un offset
+	// cuesta una búsqueda binaria y leer como mucho ~4 KB de cabeceras.
+	IndexIntervalBytes int64
 }
 
 // ErrRecoveryNotImplemented: la carpeta ya tiene segmentos. Reabrirlos exige
@@ -37,19 +42,24 @@ var ErrRecoveryNotImplemented = errors.New("la carpeta ya tiene segmentos y la r
 // LEO o el HW publicados y, como el segmento solo crece, nunca ven un lote a
 // medio escribir.
 //
-// Alcance actual: un solo segmento, búsqueda lineal en Read y sin
-// recuperación al reabrir. El índice disperso, la recuperación y la rotación
-// de segmentos llegan después sin cambiar la interfaz.
+// Búsqueda: la lista de segmentos, ordenada por offset base, se publica con
+// atomic.Pointer; encontrar un offset es una búsqueda binaria en ella y otra
+// en el índice disperso del segmento.
+//
+// Alcance actual: un solo segmento y sin recuperación al reabrir. La
+// recuperación y la rotación de segmentos llegan después sin cambiar la
+// interfaz.
 type PartitionLog struct {
-	opts    Options
-	seg     *Segment
-	start   atomic.Int64
-	leo     atomic.Int64
-	hw      atomic.Int64
-	queue   chan writeReq
-	done    chan struct{} // se cierra cuando el escritor termina
-	closing chan struct{} // se cierra al empezar Close
-	once    sync.Once
+	opts     Options
+	segments atomic.Pointer[[]*Segment] // ordenados por base; el último es el activo
+	start    atomic.Int64
+	leo      atomic.Int64
+	hw       atomic.Int64
+	queue    chan writeReq
+	done     chan struct{} // se cierra cuando el escritor termina
+	closing  chan struct{} // se cierra al empezar Close
+	once     sync.Once
+	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
 }
 
 var _ Log = (*PartitionLog)(nil)
@@ -58,6 +68,9 @@ var _ Log = (*PartitionLog)(nil)
 func Open(opts Options) (*PartitionLog, error) {
 	if opts.QueueSize <= 0 {
 		opts.QueueSize = 1024
+	}
+	if opts.IndexIntervalBytes <= 0 {
+		opts.IndexIntervalBytes = 4096
 	}
 	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
 		return nil, err
@@ -69,14 +82,34 @@ func Open(opts Options) (*PartitionLog, error) {
 	if len(existing) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrRecoveryNotImplemented, opts.Dir)
 	}
-	seg, err := createSegment(opts.Dir, 0)
+	seg, err := createSegment(opts.Dir, 0, opts.IndexIntervalBytes)
 	if err != nil {
 		return nil, err
 	}
-	l := &PartitionLog{opts: opts, seg: seg, queue: make(chan writeReq, opts.QueueSize),
+	l := &PartitionLog{opts: opts, queue: make(chan writeReq, opts.QueueSize),
 		done: make(chan struct{}), closing: make(chan struct{})}
+	l.segments.Store(&[]*Segment{seg})
 	go l.writer()
 	return l, nil
+}
+
+// active es el segmento que recibe las escrituras.
+func (l *PartitionLog) active() *Segment {
+	segs := *l.segments.Load()
+	return segs[len(segs)-1]
+}
+
+// segmentFor devuelve el índice, en segs, del segmento que contiene offset:
+// el último cuyo offset base es menor o igual. Búsqueda binaria.
+func segmentFor(segs []*Segment, offset int64) int {
+	i := sort.Search(len(segs), func(i int) bool { return segs[i].base > offset })
+	return max(i-1, 0)
+}
+
+// header lee una cabecera para buscar un offset y la cuenta.
+func (l *PartitionLog) header(seg *Segment, pos int64) (record.Header, error) {
+	l.scanned.Add(1)
+	return seg.header(pos)
 }
 
 func (l *PartitionLog) LogStartOffset() int64 { return l.start.Load() }
@@ -244,11 +277,15 @@ func (l *PartitionLog) appendFollower(batches [][]byte) error {
 }
 
 func (l *PartitionLog) write(b []byte) error {
-	if _, err := l.seg.append(b); err != nil {
+	seg := l.active()
+	pos, err := seg.append(b)
+	if err != nil {
 		return err
 	}
+	h, _ := record.ParseHeader(b) // ya validado
+	seg.index.maybeAdd(h.BaseOffset, pos)
 	if l.opts.SyncEachAppend {
-		return l.seg.sync()
+		return seg.sync()
 	}
 	return nil
 }
@@ -262,9 +299,11 @@ func (l *PartitionLog) truncate(offset int64) error {
 	if offset >= l.leo.Load() {
 		return nil
 	}
-	pos, size := int64(0), l.seg.size.Load()
+	segs := *l.segments.Load()
+	seg := segs[segmentFor(segs, offset)]
+	pos, size := seg.index.lookup(offset), seg.size.Load()
 	for pos < size {
-		h, err := l.seg.header(pos)
+		h, err := l.header(seg, pos)
 		if err != nil {
 			return err
 		}
@@ -272,7 +311,7 @@ func (l *PartitionLog) truncate(offset int64) error {
 			if h.BaseOffset < l.hw.Load() {
 				return fmt.Errorf("%w: el lote %d contiene registros confirmados", ErrBelowHighWatermark, h.BaseOffset)
 			}
-			if err := l.seg.truncate(pos); err != nil {
+			if err := seg.truncate(pos); err != nil {
 				return err
 			}
 			l.leo.Store(h.BaseOffset)
@@ -317,31 +356,39 @@ func (l *PartitionLog) Read(ctx context.Context, offset int64, maxBytes int, iso
 	if iso == ReadUncommitted {
 		limit = res.LogEndOffset
 	}
-	size := l.seg.size.Load()
+	segs := *l.segments.Load()
 
-	// Búsqueda lineal del lote que contiene offset (el índice la hará logarítmica).
-	for pos := int64(0); pos < size; {
-		if err := ctx.Err(); err != nil {
-			return res, err
+	// Búsqueda binaria del segmento y, dentro, del índice; desde la entrada
+	// encontrada, como mucho IndexIntervalBytes de cabeceras hasta el lote.
+	first := segmentFor(segs, offset)
+	for i, seg := range segs[first:] {
+		pos, size := int64(0), seg.size.Load()
+		if i == 0 {
+			pos = seg.index.lookup(offset)
 		}
-		h, err := l.seg.header(pos)
-		if err != nil {
-			return res, err
-		}
-		if h.BaseOffset >= limit {
-			break
-		}
-		if h.NextOffset() > offset {
-			b, err := l.seg.batch(pos, h)
+		for pos < size {
+			if err := ctx.Err(); err != nil {
+				return res, err
+			}
+			h, err := l.header(seg, pos)
 			if err != nil {
 				return res, err
 			}
-			if len(res.Batches) > 0 && len(res.Batches)+len(b) > maxBytes {
-				break
+			if h.BaseOffset >= limit {
+				return res, nil
 			}
-			res.Batches = append(res.Batches, b...)
+			if h.NextOffset() > offset {
+				b, err := seg.batch(pos, h)
+				if err != nil {
+					return res, err
+				}
+				if len(res.Batches) > 0 && len(res.Batches)+len(b) > maxBytes {
+					return res, nil
+				}
+				res.Batches = append(res.Batches, b...)
+			}
+			pos = batchEnd(pos, h)
 		}
-		pos = batchEnd(pos, h)
 	}
 	return res, nil
 }
@@ -353,7 +400,9 @@ func (l *PartitionLog) Close() error {
 	l.once.Do(func() {
 		close(l.closing)
 		<-l.done
-		err = l.seg.close()
+		for _, seg := range *l.segments.Load() {
+			err = errors.Join(err, seg.close())
+		}
 	})
 	return err
 }
