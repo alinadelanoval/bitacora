@@ -1,0 +1,101 @@
+// Package storage es el log local de cada réplica de una partición: guarda
+// los lotes tal como llegan por la red (formato de internal/record), asigna
+// los offsets en la líder y los sirve a consumidores y seguidoras.
+//
+// Lo usan el gestor de réplicas (replicación, ISR y high watermark) y los
+// servicios gRPC (Produce, Fetch, ListOffsets). La interfaz se fija al empezar
+// la Fase 2 para que las dos cadenas avancen en paralelo: quien la use puede
+// programar contra una implementación falsa mientras se construye la real.
+package storage
+
+import (
+	"context"
+	"errors"
+)
+
+// Log es el log de una réplica de partición.
+//
+// Los offsets son contiguos y empiezan en LogStartOffset. Tres posiciones lo
+// describen, siempre con LogStartOffset ≤ HighWatermark ≤ LogEndOffset:
+//
+//   - LogStartOffset: el primer offset disponible (0 mientras no haya
+//     retención).
+//   - HighWatermark: el límite de lo visible para los consumidores. Lo
+//     calcula quien conoce el ISR (en la líder) o lo recibe de la líder (en
+//     una seguidora), y lo fija con SetHighWatermark.
+//   - LogEndOffset (LEO): el offset que recibirá el siguiente registro.
+//
+// Cada partición tiene un único escritor; las lecturas no bloquean a las
+// escrituras ni ven datos a medio escribir. Toda operación que espera
+// respeta la cancelación y el plazo de su contexto.
+type Log interface {
+	LogStartOffset() int64
+	LogEndOffset() int64
+	HighWatermark() int64
+
+	// AppendAsLeader añade un lote recibido de un productor: le asigna
+	// offsets desde el LEO, le pone la época de la líder y devuelve el offset
+	// de su primer registro. Valida el lote con record.Validate y, si no la
+	// supera, no escribe nada: record.ErrCorrupt (versión, longitud o CRC) o
+	// record.ErrInvalid (una regla de forma del contrato).
+	AppendAsLeader(ctx context.Context, batch []byte, leaderEpoch int32) (baseOffset int64, err error)
+
+	// AppendAsFollower añade lotes ya numerados por la líder, sin tocarlos.
+	// El primero debe empezar en el LEO (ErrNonContiguous si no) y los
+	// siguientes, cada uno donde termina el anterior.
+	AppendAsFollower(ctx context.Context, batches []byte) error
+
+	// Read devuelve lotes completos desde el que contiene offset, hasta
+	// maxBytes y sin pasar del límite que marca iso. El primer lote puede
+	// incluir registros anteriores a offset. Si el primer lote ocupa más que
+	// maxBytes, se devuelve igualmente entero, para que un lector nunca se
+	// atasque ante un lote grande. Un offset fuera de
+	// [LogStartOffset, LogEndOffset] devuelve ErrOffsetOutOfRange; un offset
+	// en el límite, un resultado vacío.
+	Read(ctx context.Context, offset int64, maxBytes int, iso Isolation) (FetchResult, error)
+
+	// SetHighWatermark fija el high watermark. Nunca retrocede ni pasa del
+	// LEO: un valor menor que el actual se ignora y uno mayor que el LEO
+	// devuelve ErrOffsetOutOfRange.
+	SetHighWatermark(hw int64) error
+
+	// TruncateTo descarta los registros desde offset (incluido). Lo usa una
+	// seguidora para borrar lo que la líder nueva no tiene. No puede borrar
+	// por debajo del high watermark: lo confirmado no se borra.
+	TruncateTo(ctx context.Context, offset int64) error
+
+	// Close detiene el escritor y cierra los archivos.
+	Close() error
+}
+
+// Isolation decide hasta dónde lee Read.
+type Isolation int
+
+const (
+	// ReadCommitted lee hasta el high watermark: lo que ven los consumidores.
+	ReadCommitted Isolation = iota
+	// ReadUncommitted lee hasta el LEO: lo que piden las seguidoras al replicar.
+	ReadUncommitted
+)
+
+// FetchResult es el resultado de Read.
+type FetchResult struct {
+	// Batches son lotes completos, concatenados tal como están en disco.
+	Batches []byte
+	// Las tres posiciones del log en el momento de la lectura.
+	LogStartOffset int64
+	HighWatermark  int64
+	LogEndOffset   int64
+}
+
+var (
+	// ErrOffsetOutOfRange: el offset está fuera de [LogStartOffset, LogEndOffset].
+	// Se traduce a ERROR_CODE_OFFSET_OUT_OF_RANGE.
+	ErrOffsetOutOfRange = errors.New("offset fuera de rango")
+	// ErrNonContiguous: un lote de una seguidora no empieza donde termina el log.
+	ErrNonContiguous = errors.New("lote no contiguo")
+	// ErrBelowHighWatermark: se pidió truncar registros ya confirmados.
+	ErrBelowHighWatermark = errors.New("truncado por debajo del high watermark")
+	// ErrClosed: el log está cerrado.
+	ErrClosed = errors.New("log cerrado")
+)
