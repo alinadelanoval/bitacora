@@ -216,6 +216,14 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 		wg        sync.WaitGroup
 	)
 	stop := make(chan struct{})
+	var stopOnce sync.Once
+	stopLoad := func() {
+		stopOnce.Do(func() { close(stop) })
+		wg.Wait()
+	}
+	// Si la prueba falla antes de parar la carga, las goroutines no deben
+	// seguir proponiendo durante las pruebas siguientes.
+	t.Cleanup(stopLoad)
 	for w := range 3 {
 		wg.Go(func() {
 			for i := 0; ; i++ {
@@ -246,6 +254,11 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 					t.Errorf("Propose(%s): %v; quiero éxito, ErrResultUnknown o NotLeaderError", cmd, err)
 				}
 				mu.Unlock()
+				if err != nil {
+					// Sin pausa, reintentar contra un líder parado o
+					// depuesto ocupa la CPU que necesita la elección.
+					time.Sleep(time.Millisecond)
+				}
 			}
 		})
 	}
@@ -255,8 +268,7 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 	survivors := c.others(first.ID)
 	next := c.waitLeader(2*time.Second, survivors...)
 	time.Sleep(200 * time.Millisecond) // carga con el nuevo líder
-	close(stop)
-	wg.Wait()
+	stopLoad()
 
 	c.waitApplied(2*time.Second, c.node(next.ID).Status().CommitIndex, survivors...)
 	applied := c.fsms[next.ID].commands()
