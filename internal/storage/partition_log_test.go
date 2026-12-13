@@ -96,15 +96,34 @@ func TestOpen_EmptyDir_CreatesFirstSegmentWithTwentyDigitName(t *testing.T) {
 	}
 }
 
-func TestOpen_DirWithSegments_RefusedUntilRecoveryExists(t *testing.T) {
+func TestOpen_AfterClose_KeepsRecordsHighWatermarkAndNextOffset(t *testing.T) {
 	dir := t.TempDir()
 	l, err := Open(Options{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.Close()
-	if _, err := Open(Options{Dir: dir}); !errors.Is(err, ErrRecoveryNotImplemented) {
-		t.Fatalf("Open sobre segmentos existentes = %v", err)
+	appendLeader(t, l, 1, "a", "b")
+	appendLeader(t, l, 1, "c")
+	if err := l.SetHighWatermark(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l, err = Open(Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("reabrir: %v", err)
+	}
+	defer l.Close()
+	if l.LogEndOffset() != 3 || l.HighWatermark() != 2 || l.opened.truncated != 0 {
+		t.Fatalf("tras reabrir: LEO %d, HW %d, truncados %d", l.LogEndOffset(), l.HighWatermark(), l.opened.truncated)
+	}
+	if base := appendLeader(t, l, 2, "d"); base != 3 {
+		t.Fatalf("la siguiente escritura empieza en %d", base)
+	}
+	got := readAll(t, l, ReadUncommitted)
+	if len(got) != 4 || got[2].value != "c" || got[3].value != "d" {
+		t.Fatalf("contenido: %+v", got)
 	}
 }
 

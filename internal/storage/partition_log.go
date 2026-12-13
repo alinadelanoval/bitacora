@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -30,9 +32,11 @@ type Options struct {
 	IndexIntervalBytes int64
 }
 
-// ErrRecoveryNotImplemented: la carpeta ya tiene segmentos. Reabrirlos exige
-// validar y truncar lo que quedó a medias, que llega con la recuperación.
-var ErrRecoveryNotImplemented = errors.New("la carpeta ya tiene segmentos y la recuperación aún no existe")
+// hwCheckpointFile guarda el high watermark al cerrar, para recuperarlo al
+// abrir. Tras una caída vale el último guardado, que nunca supera el real:
+// los consumidores pueden tardar un poco más en ver lo confirmado, pero nunca
+// ven algo sin confirmar.
+const hwCheckpointFile = "hw-checkpoint"
 
 // PartitionLog implementa Log sobre un segmento en disco.
 //
@@ -46,9 +50,12 @@ var ErrRecoveryNotImplemented = errors.New("la carpeta ya tiene segmentos y la r
 // atomic.Pointer; encontrar un offset es una búsqueda binaria en ella y otra
 // en el índice disperso del segmento.
 //
-// Alcance actual: un solo segmento y sin recuperación al reabrir. La
-// recuperación y la rotación de segmentos llegan después sin cambiar la
-// interfaz.
+// Recuperación: Open reabre una carpeta con datos. Comprueba el segmento
+// activo lote a lote y trunca en el primero inválido o incompleto, de modo
+// que lo que quedó a medio escribir en una caída nunca se entrega como válido.
+//
+// Alcance actual: un solo segmento activo; la rotación llega después sin
+// cambiar la interfaz.
 type PartitionLog struct {
 	opts     Options
 	segments atomic.Pointer[[]*Segment] // ordenados por base; el último es el activo
@@ -60,11 +67,13 @@ type PartitionLog struct {
 	closing  chan struct{} // se cierra al empezar Close
 	once     sync.Once
 	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
+	opened   recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
 }
 
 var _ Log = (*PartitionLog)(nil)
 
-// Open crea el log de una réplica en una carpeta sin segmentos.
+// Open abre el log de una réplica: lo crea si la carpeta no tiene segmentos
+// y, si los tiene, lo recupera.
 func Open(opts Options) (*PartitionLog, error) {
 	if opts.QueueSize <= 0 {
 		opts.QueueSize = 1024
@@ -75,22 +84,100 @@ func Open(opts Options) (*PartitionLog, error) {
 	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
 		return nil, err
 	}
-	existing, err := filepath.Glob(filepath.Join(opts.Dir, "*.log"))
-	if err != nil {
-		return nil, err
-	}
-	if len(existing) > 0 {
-		return nil, fmt.Errorf("%w: %s", ErrRecoveryNotImplemented, opts.Dir)
-	}
-	seg, err := createSegment(opts.Dir, 0, opts.IndexIntervalBytes)
-	if err != nil {
-		return nil, err
-	}
 	l := &PartitionLog{opts: opts, queue: make(chan writeReq, opts.QueueSize),
 		done: make(chan struct{}), closing: make(chan struct{})}
-	l.segments.Store(&[]*Segment{seg})
+	segs, err := l.recover()
+	if err != nil {
+		return nil, err
+	}
+	l.segments.Store(&segs)
 	go l.writer()
 	return l, nil
+}
+
+// recover abre los segmentos de la carpeta, o crea el primero si no hay.
+func (l *PartitionLog) recover() ([]*Segment, error) {
+	entries, err := os.ReadDir(l.opts.Dir)
+	if err != nil {
+		return nil, err
+	}
+	var bases []int64
+	for _, e := range entries {
+		if base, ok := parseSegmentFileName(e.Name()); ok && e.Type().IsRegular() {
+			bases = append(bases, base)
+		}
+	}
+	if len(bases) == 0 {
+		seg, err := createSegment(l.opts.Dir, 0, l.opts.IndexIntervalBytes)
+		if err != nil {
+			return nil, err
+		}
+		return []*Segment{seg}, nil
+	}
+	sort.Slice(bases, func(i, j int) bool { return bases[i] < bases[j] })
+
+	var segs []*Segment
+	fail := func(err error) ([]*Segment, error) {
+		for _, s := range segs {
+			s.close()
+		}
+		return nil, err
+	}
+	for i, base := range bases {
+		active := i == len(bases)-1
+		if i > 0 && base != l.leo.Load() {
+			return fail(fmt.Errorf("%w: el segmento %d no empieza donde termina el anterior (%d)",
+				record.ErrCorrupt, base, l.leo.Load()))
+		}
+		seg, rec, err := openSegment(l.opts.Dir, base, l.opts.IndexIntervalBytes, active)
+		if err != nil {
+			return fail(err)
+		}
+		segs = append(segs, seg)
+		l.leo.Store(rec.next)
+		if active {
+			l.opened = rec
+		}
+	}
+	l.start.Store(bases[0])
+	hw, err := readHighWatermark(l.opts.Dir)
+	if err != nil {
+		return fail(err)
+	}
+	l.hw.Store(min(max(hw, l.start.Load()), l.leo.Load()))
+	return segs, nil
+}
+
+func readHighWatermark(dir string) (int64, error) {
+	data, err := os.ReadFile(filepath.Join(dir, hwCheckpointFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	hw, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", hwCheckpointFile, err)
+	}
+	return hw, nil
+}
+
+// writeHighWatermark guarda el HW de forma atómica: archivo temporal,
+// fsync y rename. Una caída a mitad deja el valor anterior, nunca uno roto.
+func writeHighWatermark(dir string, hw int64) error {
+	tmp := filepath.Join(dir, hwCheckpointFile+".tmp")
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(f, "%d\n", hw)
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, hwCheckpointFile))
 }
 
 // active es el segmento que recibe las escrituras.
@@ -394,12 +481,13 @@ func (l *PartitionLog) Read(ctx context.Context, offset int64, maxBytes int, iso
 }
 
 // Close deja de aceptar escrituras, espera a que el escritor termine las que
-// ya tiene y cierra el segmento. Es idempotente.
+// ya tiene, guarda el HW y cierra los segmentos. Es idempotente.
 func (l *PartitionLog) Close() error {
 	var err error
 	l.once.Do(func() {
 		close(l.closing)
 		<-l.done
+		err = writeHighWatermark(l.opts.Dir, l.hw.Load())
 		for _, seg := range *l.segments.Load() {
 			err = errors.Join(err, seg.close())
 		}
