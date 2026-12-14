@@ -83,7 +83,8 @@ fuera de orden.
 
 ## Fuera de alcance por ahora
 
-El proceso `bitacorad` que une log en disco, identidad y transporte gRPC,
-instantáneas y cambios de configuración. `NewNode` usa un
+Instantáneas y cambios de configuración. El proceso que une log en disco,
+identidad y transporte gRPC es `cmd/bitacorad`, y sus pruebas con procesos
+reales están en `tests/faults/`. `NewNode` usa un
 log en memoria salvo con `WithLog`; un nodo con log en memoria no debe
 reiniciarse con su estado de voto y sin su log.
