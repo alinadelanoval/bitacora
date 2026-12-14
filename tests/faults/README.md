@@ -7,3 +7,20 @@ Escenarios de fallo controlado automatizados (`F1`, `F2`, `F5`, `F7`, `F8`,
   el experimento que lo registra en `evidence/`;
 - usa el Checker para decidir el resultado, no solo la ausencia de error;
 - espera por condición, nunca con pausas fijas.
+
+## Casos
+
+- `raft_test.go`: cinco procesos `bitacorad` reales en `127.0.0.1`, sobre sus
+  directorios de datos. Matan al líder con `SIGKILL` (`F1`, `F2`), a dos nodos
+  a la vez (`F2`) o a los cinco y los relanzan (`F15`), y comprueban con el
+  `applied.ndjson` de cada nodo que ningún comando confirmado se pierde, que
+  ninguno se aplica dos veces y que ningún índice tiene comandos distintos en
+  dos nodos (`AI-06`, `I-03`). También, que un directorio vacío sin `--init`
+  no arranca. Compilan `bitacorad` al empezar, con `-race` si la prueba lo
+  usa, y no necesitan red externa.
+- `exp005_test.go`: el arnés de `EXP-005`; solo se ejecuta con
+  `BITACORA_EXP005_OUT`.
+
+`BITACORA_FAULTS_DATA` sitúa los directorios de los nodos en otra carpeta; el
+temporal de la prueba puede estar en memoria, donde `fsync` no escribe en
+ningún disco.
