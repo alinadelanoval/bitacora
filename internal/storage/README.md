@@ -17,6 +17,11 @@ en paralelo con implementaciones falsas:
   LEO (`ReadUncommitted`, seguidoras), siempre con lotes completos y al menos
   uno aunque supere `maxBytes`;
 - `SetHighWatermark`, que nunca retrocede ni pasa del LEO;
+- `HighWatermarkAdvanced`, un canal que se cierra la próxima vez que avanza
+  el high watermark (o al cerrar el log), para que un `Fetch` espere datos
+  nuevos sin sondear. Cada avance cierra el canal vigente y publica otro, con
+  `atomic.Pointer` y `CompareAndSwap`: quien lo retira es el único que lo
+  cierra, y los lectores no toman cerrojos;
 - `TruncateTo`, que nunca borra por debajo del high watermark;
 - errores que se traducen a los `ErrorCode` del contrato: `ErrOffsetOutOfRange`,
   `record.ErrCorrupt` y `record.ErrInvalid`.

@@ -54,6 +54,12 @@ type Log interface {
 	// en el límite, un resultado vacío.
 	Read(ctx context.Context, offset int64, maxBytes int, iso Isolation) (FetchResult, error)
 
+	// HighWatermarkAdvanced devuelve un canal que se cierra la próxima vez
+	// que avance el high watermark, o al cerrar el log. Sirve para esperar
+	// datos nuevos sin sondear: quien espera pide el canal antes de leer, de
+	// modo que un avance ocurrido entre la lectura y la espera no se pierde.
+	HighWatermarkAdvanced() <-chan struct{}
+
 	// SetHighWatermark fija el high watermark. Nunca retrocede ni pasa del
 	// LEO: un valor menor que el actual se ignora y uno mayor que el LEO
 	// devuelve ErrOffsetOutOfRange.

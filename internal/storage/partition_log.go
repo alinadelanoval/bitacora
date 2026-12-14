@@ -85,6 +85,9 @@ type PartitionLog struct {
 	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
 	opened   recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
 	retired  []*Segment   // segmentos borrados por un truncado; se cierran en Close
+	// hwSignal es el canal que se cerrará en el próximo avance del HW. Tras
+	// Close, es un canal ya cerrado que no se sustituye.
+	hwSignal atomic.Pointer[chan struct{}]
 }
 
 var _ Log = (*PartitionLog)(nil)
@@ -120,6 +123,8 @@ func Open(opts Options) (*PartitionLog, error) {
 		return nil, err
 	}
 	l.segments.Store(&segs)
+	signal := make(chan struct{})
+	l.hwSignal.Store(&signal)
 	go l.writer()
 	return l, nil
 }
@@ -523,7 +528,33 @@ func (l *PartitionLog) SetHighWatermark(hw int64) error {
 			return fmt.Errorf("%w: HW %d con el LEO en %d", ErrOffsetOutOfRange, hw, l.leo.Load())
 		}
 		if l.hw.CompareAndSwap(cur, hw) {
+			l.signalHighWatermark(false)
 			return nil
+		}
+	}
+}
+
+func (l *PartitionLog) HighWatermarkAdvanced() <-chan struct{} { return *l.hwSignal.Load() }
+
+// signalHighWatermark despierta a quienes esperan un avance del HW: cierra el
+// canal vigente y publica uno nuevo, o uno ya cerrado si final (al cerrar el
+// log). Cada canal lo cierra solo quien lo retira con CompareAndSwap, así que
+// dos avances simultáneos nunca cierran el mismo dos veces.
+func (l *PartitionLog) signalHighWatermark(final bool) {
+	next := make(chan struct{})
+	if final {
+		close(next)
+	}
+	for {
+		cur := l.hwSignal.Load()
+		select {
+		case <-*cur:
+			return // el log ya se cerró: el canal vigente es el final
+		default:
+		}
+		if l.hwSignal.CompareAndSwap(cur, &next) {
+			close(*cur)
+			return
 		}
 	}
 }
@@ -588,6 +619,7 @@ func (l *PartitionLog) Close() error {
 	var err error
 	l.once.Do(func() {
 		close(l.closing)
+		l.signalHighWatermark(true) // quien espera datos nuevos se entera del cierre
 		<-l.done
 		err = writeHighWatermark(l.opts.Dir, l.hw.Load())
 		for _, seg := range append(*l.segments.Load(), l.retired...) {
