@@ -68,6 +68,7 @@ type node struct {
 type cluster struct {
 	t     *testing.T
 	nodes []*node
+	last  int // posición del último nodo que confirmó una propuesta
 }
 
 // freeAddrs reserva n puertos libres de 127.0.0.1. Se cierran antes de lanzar
@@ -174,12 +175,13 @@ func (c *cluster) kill(n *node) {
 }
 
 // propose envía cmd al grupo hasta que un líder lo confirma, siguiendo las
-// pistas de NOT_LEADER. Devuelve el nodo que lo confirmó, o "" si el
+// pistas de NOT_LEADER y empezando por el último líder conocido, como haría
+// un cliente real. Devuelve el nodo que lo confirmó, o "" si el
 // resultado quedó desconocido: ese comando puede aplicarse o no.
 func (c *cluster) propose(cmd string) string {
 	c.t.Helper()
 	deadline := time.Now().Add(waitLong)
-	target := 0
+	target := c.last
 	for time.Now().Before(deadline) {
 		n := c.nodes[target%len(c.nodes)]
 		target++
@@ -193,6 +195,7 @@ func (c *cluster) propose(cmd string) string {
 		case err != nil:
 			time.Sleep(50 * time.Millisecond) // nodo caído o arrancando
 		case resp.GetStatus() == raftv1.ProposeStatus_PROPOSE_STATUS_OK:
+			c.last = (target - 1) % len(c.nodes)
 			return n.id
 		case resp.GetStatus() == raftv1.ProposeStatus_PROPOSE_STATUS_RESULT_UNKNOWN:
 			return ""
