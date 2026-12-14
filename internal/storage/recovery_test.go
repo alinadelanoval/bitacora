@@ -226,7 +226,10 @@ func TestOpen_HighWatermarkCheckpointUnreadable_ReturnsError(t *testing.T) {
 
 // --- 100 kill -9 durante la escritura --------------------------------------------------
 
-const crashDirEnv = "BITACORA_STORAGE_CRASH_DIR"
+const (
+	crashDirEnv          = "BITACORA_STORAGE_CRASH_DIR"
+	crashSegmentBytesEnv = "BITACORA_STORAGE_CRASH_SEGMENT_BYTES"
+)
 
 // TestCrashWriterHelper no es una prueba por sí misma: es el proceso hijo de
 // TestRecovery_HundredKill9DuringWrites. Abre el log (recuperando lo que dejó
@@ -237,7 +240,8 @@ func TestCrashWriterHelper(t *testing.T) {
 	if dir == "" {
 		t.Skip("solo se ejecuta como proceso hijo de TestRecovery_HundredKill9DuringWrites")
 	}
-	l, err := Open(Options{Dir: dir})
+	segmentBytes, _ := strconv.ParseInt(os.Getenv(crashSegmentBytesEnv), 10, 64)
+	l, err := Open(Options{Dir: dir, SegmentBytes: segmentBytes})
 	if err != nil {
 		fmt.Printf("error al abrir: %v\n", err)
 		os.Exit(3)
@@ -265,13 +269,22 @@ func TestRecovery_HundredKill9DuringWrites_NoCorruptionAndAckedRecordsKept(t *te
 	if testing.Short() {
 		t.Skip("prueba larga")
 	}
-	dir := t.TempDir()
+	runCrashRounds(t, t.TempDir(), 100, 0)
+}
+
+// runCrashRounds mata con SIGKILL, rounds veces, a un proceso hijo que
+// escribe en dir con segmentos de segmentBytes (0: el valor por defecto), y
+// tras cada caída comprueba la recuperación. Devuelve las escrituras
+// confirmadas comprobadas.
+func runCrashRounds(t *testing.T, dir string, rounds int, segmentBytes int64) int {
+	t.Helper()
 	rng := rand.New(rand.NewPCG(42, 2026))
 	acked := map[int64]string{} // offset → valor, de todas las rondas
 	truncatedRounds := 0
-	for round := range 100 {
+	for round := range rounds {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCrashWriterHelper$", "-test.count=1")
-		cmd.Env = append(os.Environ(), crashDirEnv+"="+dir)
+		cmd.Env = append(os.Environ(), crashDirEnv+"="+dir,
+			fmt.Sprintf("%s=%d", crashSegmentBytesEnv, segmentBytes))
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -342,8 +355,9 @@ func TestRecovery_HundredKill9DuringWrites_NoCorruptionAndAckedRecordsKept(t *te
 	// Cada lote se escribe con un único pwrite, que un SIGKILL no corta: matar
 	// el proceso no deja lotes a medias (los deja un corte de luz, que cubre
 	// TestOpen_BatchCutAtEveryByte_AlwaysTruncatedToPreviousBatch).
-	t.Logf("100 caídas; %d escrituras confirmadas comprobadas; rondas con un lote a medias truncado: %d",
-		len(acked), truncatedRounds)
+	t.Logf("%d caídas; %d escrituras confirmadas comprobadas; rondas con un lote a medias truncado: %d",
+		rounds, len(acked), truncatedRounds)
+	return len(acked)
 }
 
 // Criterio del issue: arrancar con 1 GB de datos en menos de 2 s. Escribir

@@ -59,7 +59,27 @@ Cada lote se escribe con una sola llamada `pwrite`, que un `SIGKILL` no corta:
 matar el proceso no deja lotes a medias. Los deja una caída de la máquina, y
 eso lo cubren las pruebas que cortan un lote en cada byte posible.
 
+## Rotación
+
+El escritor empieza un segmento nuevo, con base en el LEO, cuando el siguiente
+lote no cabe en el activo (`SegmentBytes`, 64 MB por defecto) o cuando el
+activo ha cumplido `SegmentAge` (24 h por defecto, contada desde que se creó o
+se abrió). La comprobación se hace antes de escribir cada lote, así que un
+lote nunca se parte entre dos segmentos; uno mayor que `SegmentBytes` ocupa él
+solo un segmento. Antes de publicar el nuevo, el activo se cierra con `fsync`:
+la recuperación confía en que un segmento inactivo está completo en disco.
+
+La lista de segmentos se publica como una copia nueva con `atomic.Pointer`, de
+modo que un lector que ya tenía la anterior la termina de recorrer sin
+cerrojos, y una lectura cruza de un segmento al siguiente sin que el
+consumidor lo note.
+
+Un `TruncateTo` que cae en un segmento anterior al activo borra los
+posteriores, del último hacia atrás, para que una caída a mitad deje siempre
+un prefijo coherente. Sus descriptores siguen abiertos hasta `Close`, por si
+un lector los está usando.
+
 ## Alcance actual
 
-Un solo segmento activo; la rotación de segmentos (BIT-23) llega sin cambiar
-la interfaz.
+Los segmentos no se borran por antigüedad ni por tamaño total: la retención
+queda para más adelante, sin cambiar la interfaz.

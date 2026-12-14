@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/alinadelanoval/bitacora/internal/record"
 )
@@ -43,12 +44,13 @@ func parseSegmentFileName(name string) (int64, bool) {
 // los lectores leen hasta size, que se publica después de cada escritura, así
 // que nunca ven un lote a medio escribir.
 type Segment struct {
-	base   int64
-	path   string
-	f      *os.File
-	index  *offsetIndex
-	size   atomic.Int64 // bytes escritos y visibles
-	broken bool         // solo lo toca el escritor
+	base    int64
+	path    string
+	f       *os.File
+	index   *offsetIndex
+	size    atomic.Int64 // bytes escritos y visibles
+	broken  bool         // solo lo toca el escritor
+	created time.Time    // para la rotación por edad; solo lo toca el escritor
 }
 
 // createSegment crea un segmento vacío y su índice, con una entrada cada
@@ -210,6 +212,12 @@ func (s *Segment) truncate(pos int64) error {
 func (s *Segment) sync() error { return s.f.Sync() }
 
 func (s *Segment) close() error { return errors.Join(s.f.Close(), s.index.close()) }
+
+// remove borra los archivos del segmento y de su índice. Los descriptores
+// siguen abiertos: un lector que ya los tenga puede terminar su lectura.
+func (s *Segment) remove() error {
+	return errors.Join(os.Remove(s.path), os.Remove(filepath.Join(filepath.Dir(s.path), indexFileName(s.base))))
+}
 
 // header lee la cabecera del lote que empieza en pos, sin comprobar su CRC.
 func (s *Segment) header(pos int64) (record.Header, error) {

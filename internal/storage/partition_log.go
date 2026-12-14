@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/alinadelanoval/bitacora/internal/record"
 )
@@ -30,7 +32,19 @@ type Options struct {
 	// una entrada al índice disperso. Por defecto, 4096: encontrar un offset
 	// cuesta una búsqueda binaria y leer como mucho ~4 KB de cabeceras.
 	IndexIntervalBytes int64
+	// SegmentBytes es el tamaño a partir del cual se empieza un segmento
+	// nuevo (log.segment.bytes): un lote que no cabe en el activo va al
+	// siguiente. Por defecto, 64 MB; como máximo, 2 GB, porque el índice
+	// guarda las posiciones en 32 bits.
+	SegmentBytes int64
+	// SegmentAge es la edad a partir de la cual se empieza un segmento nuevo
+	// con la siguiente escritura (log.segment.ms). Por defecto, 24 h.
+	SegmentAge time.Duration
+
+	now func() time.Time // reloj; lo sustituyen las pruebas
 }
+
+const maxSegmentBytes = 1 << 31
 
 // hwCheckpointFile guarda el high watermark al cerrar, para recuperarlo al
 // abrir. Tras una caída vale el último guardado, que nunca supera el real:
@@ -54,8 +68,10 @@ const hwCheckpointFile = "hw-checkpoint"
 // activo lote a lote y trunca en el primero inválido o incompleto, de modo
 // que lo que quedó a medio escribir en una caída nunca se entrega como válido.
 //
-// Alcance actual: un solo segmento activo; la rotación llega después sin
-// cambiar la interfaz.
+// Rotación: cuando un lote no cabe en el segmento activo, o el activo tiene
+// más de SegmentAge, el escritor cierra el activo (fsync) y empieza otro con
+// base en el LEO. La lista de segmentos se sustituye por una copia ampliada:
+// un lector que tenga la anterior sigue leyendo sin problemas.
 type PartitionLog struct {
 	opts     Options
 	segments atomic.Pointer[[]*Segment] // ordenados por base; el último es el activo
@@ -68,6 +84,7 @@ type PartitionLog struct {
 	once     sync.Once
 	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
 	opened   recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
+	retired  []*Segment   // segmentos borrados por un truncado; se cierran en Close
 }
 
 var _ Log = (*PartitionLog)(nil)
@@ -80,6 +97,18 @@ func Open(opts Options) (*PartitionLog, error) {
 	}
 	if opts.IndexIntervalBytes <= 0 {
 		opts.IndexIntervalBytes = 4096
+	}
+	if opts.SegmentBytes <= 0 {
+		opts.SegmentBytes = 64 << 20
+	}
+	if opts.SegmentBytes > maxSegmentBytes {
+		return nil, fmt.Errorf("SegmentBytes %d supera el máximo de %d", opts.SegmentBytes, int64(maxSegmentBytes))
+	}
+	if opts.SegmentAge <= 0 {
+		opts.SegmentAge = 24 * time.Hour
+	}
+	if opts.now == nil {
+		opts.now = time.Now
 	}
 	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
 		return nil, err
@@ -112,6 +141,7 @@ func (l *PartitionLog) recover() ([]*Segment, error) {
 		if err != nil {
 			return nil, err
 		}
+		seg.created = l.opts.now()
 		return []*Segment{seg}, nil
 	}
 	sort.Slice(bases, func(i, j int) bool { return bases[i] < bases[j] })
@@ -136,6 +166,8 @@ func (l *PartitionLog) recover() ([]*Segment, error) {
 		segs = append(segs, seg)
 		l.leo.Store(rec.next)
 		if active {
+			// La edad de un segmento recuperado se cuenta desde que se reabre.
+			seg.created = l.opts.now()
 			l.opened = rec
 		}
 	}
@@ -365,6 +397,12 @@ func (l *PartitionLog) appendFollower(batches [][]byte) error {
 
 func (l *PartitionLog) write(b []byte) error {
 	seg := l.active()
+	if l.mustRoll(seg, len(b)) {
+		var err error
+		if seg, err = l.roll(); err != nil {
+			return err
+		}
+	}
 	pos, err := seg.append(b)
 	if err != nil {
 		return err
@@ -377,8 +415,39 @@ func (l *PartitionLog) write(b []byte) error {
 	return nil
 }
 
+// mustRoll dice si un lote de n bytes debe ir a un segmento nuevo: el activo
+// ya tiene lotes y, o el lote no cabe, o el activo ha cumplido SegmentAge. Un
+// lote mayor que SegmentBytes ocupa él solo un segmento.
+func (l *PartitionLog) mustRoll(seg *Segment, n int) bool {
+	size := seg.size.Load()
+	return size > 0 && (size+int64(n) > l.opts.SegmentBytes || l.opts.now().Sub(seg.created) >= l.opts.SegmentAge)
+}
+
+// roll cierra el segmento activo y empieza otro con base en el LEO. El fsync
+// va antes de publicar el nuevo: la recuperación confía en que un segmento
+// inactivo está completo en disco y solo comprueba sus cabeceras.
+func (l *PartitionLog) roll() (*Segment, error) {
+	old := l.active()
+	if err := old.sync(); err != nil {
+		return nil, err
+	}
+	seg, err := createSegment(l.opts.Dir, l.leo.Load(), l.opts.IndexIntervalBytes)
+	if err != nil {
+		return nil, err
+	}
+	seg.created = l.opts.now()
+	segs := *l.segments.Load()
+	next := append(segs[:len(segs):len(segs)], seg) // copia: la lista publicada no cambia
+	l.segments.Store(&next)
+	return seg, nil
+}
+
 // truncate descarta desde offset. Si offset cae dentro de un lote, se
-// descarta el lote entero: el log solo se corta entre lotes.
+// descarta el lote entero: el log solo se corta entre lotes. Si cae en un
+// segmento anterior al activo, los posteriores se borran enteros, del último
+// hacia atrás, de modo que una caída a mitad deja siempre un prefijo
+// coherente. Sus archivos siguen abiertos hasta Close, por si un lector los
+// está usando.
 func (l *PartitionLog) truncate(offset int64) error {
 	if offset < l.hw.Load() {
 		return fmt.Errorf("%w: %d con el HW en %d", ErrBelowHighWatermark, offset, l.hw.Load())
@@ -387,7 +456,8 @@ func (l *PartitionLog) truncate(offset int64) error {
 		return nil
 	}
 	segs := *l.segments.Load()
-	seg := segs[segmentFor(segs, offset)]
+	i := segmentFor(segs, offset)
+	seg := segs[i]
 	pos, size := seg.index.lookup(offset), seg.size.Load()
 	for pos < size {
 		h, err := l.header(seg, pos)
@@ -398,15 +468,47 @@ func (l *PartitionLog) truncate(offset int64) error {
 			if h.BaseOffset < l.hw.Load() {
 				return fmt.Errorf("%w: el lote %d contiene registros confirmados", ErrBelowHighWatermark, h.BaseOffset)
 			}
-			if err := seg.truncate(pos); err != nil {
-				return err
-			}
-			l.leo.Store(h.BaseOffset)
-			return nil
+			break
 		}
 		pos = batchEnd(pos, h)
 	}
+	for j := len(segs) - 1; j > i; j-- {
+		if err := segs[j].remove(); err != nil {
+			return err
+		}
+		l.retired = append(l.retired, segs[j])
+		kept := segs[:j:j]
+		l.segments.Store(&kept)
+	}
+	if pos < seg.size.Load() {
+		h, err := seg.header(pos)
+		if err != nil {
+			return err
+		}
+		if err := seg.truncate(pos); err != nil {
+			return err
+		}
+		l.leo.Store(h.BaseOffset)
+		return nil
+	}
+	l.leo.Store(nextOffsetOf(seg))
 	return nil
+}
+
+// nextOffsetOf es el offset siguiente al último lote de un segmento, o su
+// base si está vacío. Solo lo usa truncate, cuando el corte cae justo al
+// final de un segmento anterior.
+func nextOffsetOf(seg *Segment) int64 {
+	next := seg.base
+	for pos, size := seg.index.lookup(math.MaxInt64), seg.size.Load(); pos < size; {
+		h, err := seg.header(pos)
+		if err != nil {
+			return next
+		}
+		next = h.NextOffset()
+		pos = batchEnd(pos, h)
+	}
+	return next
 }
 
 // --- Lecturas: sin cerrojos ----------------------------------------------------------
@@ -488,7 +590,7 @@ func (l *PartitionLog) Close() error {
 		close(l.closing)
 		<-l.done
 		err = writeHighWatermark(l.opts.Dir, l.hw.Load())
-		for _, seg := range *l.segments.Load() {
+		for _, seg := range append(*l.segments.Load(), l.retired...) {
 			err = errors.Join(err, seg.close())
 		}
 	})
