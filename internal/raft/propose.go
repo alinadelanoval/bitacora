@@ -77,18 +77,24 @@ func (n *Node) Propose(ctx context.Context, cmd []byte) (Result, error) {
 		return Result{}, ErrStopped
 	}
 
-	var acc proposeAccepted
+	var r inboxResp
 	select {
-	case r := <-m.resp:
-		if r.err != nil {
-			return Result{}, r.err
-		}
-		acc = r.resp.(proposeAccepted)
+	case r = <-m.resp:
 	case <-ctx.Done():
 		return Result{}, ErrResultUnknown
 	case <-n.stopCh:
-		return Result{}, ErrResultUnknown
+		// Si el nodo se detuvo al atender esta propuesta, su respuesta ya está
+		// en el canal y dice por qué; si no, el resultado es desconocido.
+		select {
+		case r = <-m.resp:
+		default:
+			return Result{}, ErrResultUnknown
+		}
 	}
+	if r.err != nil {
+		return Result{}, r.err
+	}
+	acc := r.resp.(proposeAccepted)
 
 	select {
 	case r := <-acc.done:

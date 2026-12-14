@@ -2,6 +2,7 @@ package raft
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -92,8 +93,7 @@ func (n *Node) runLeader(ctx context.Context) {
 func (n *Node) appendLocal(typ EntryType, cmd []byte) (uint64, error) {
 	e := Entry{Index: n.raftLog.LastIndex() + 1, Term: n.state.CurrentTerm, Type: typ, Command: cmd}
 	if err := n.raftLog.Append(e); err != nil {
-		n.log.Error("no se pudo añadir al log", "term", e.Term, "index", e.Index, "err", err)
-		return 0, err
+		return 0, n.fatal(fmt.Errorf("añadir la entrada %d al log: %w", e.Index, err))
 	}
 	n.advanceCommit() // en un grupo de un solo nodo, la entrada ya tiene mayoría
 	n.publish()

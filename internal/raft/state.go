@@ -76,27 +76,7 @@ func (s *StateStore) Save(st PersistentState) error {
 	if err != nil {
 		return fmt.Errorf("raft: codificar el estado: %w", err)
 	}
-	tmp, err := os.CreateTemp(s.dir, stateFileName+".tmp-*")
-	if err != nil {
-		return fmt.Errorf("raft: crear el temporal: %w", err)
-	}
-	defer os.Remove(tmp.Name()) // sin efecto si el renombrado ya se hizo
-
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("raft: escribir el temporal: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return fmt.Errorf("raft: sincronizar el temporal: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("raft: cerrar el temporal: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), filepath.Join(s.dir, stateFileName)); err != nil {
-		return fmt.Errorf("raft: renombrar el temporal: %w", err)
-	}
-	return syncDir(s.dir)
+	return writeFileAtomic(s.dir, stateFileName, data)
 }
 
 // syncDir sincroniza el directorio dir para que los cambios de nombre hechos

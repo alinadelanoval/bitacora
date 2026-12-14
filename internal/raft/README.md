@@ -22,6 +22,9 @@ cuando están confirmados.
   sincroniza. Al abrir, una cola incompleta o rellena de ceros se recorta, y
   cualquier otro registro inválido impide abrir el log (`ErrCorrupt`). Tras un
   error de escritura, el log rechaza todo cambio posterior.
+- `identity.go`: `node.json` con el nodo y el grupo de cada directorio. Solo se
+  crea con una inicialización explícita y nunca sobre un estado existente; sin
+  él, o con otra identidad, el nodo no arranca (ADR-006).
 - `replication.go`: las reglas de la replicación sin E/S de red: qué hace el
   receptor de un `AppendEntries` (comprobar la entrada anterior, borrar el
   sufijo en conflicto, añadir y subir el índice confirmado), desde dónde
@@ -29,6 +32,8 @@ cuando están confirmados.
   término actual).
 - `node.go`: el nodo. Una única goroutine posee su estado y atiende los
   mensajes de uno en uno; ejecuta los papeles de seguidor, candidato y líder.
+  Si no puede escribir su log o su estado, se detiene: el mensaje en curso
+  recibe el error, `Done` se cierra y `Err` devuelve `ErrStorage`.
 - `leader.go`: el papel de líder. Añade una entrada vacía al empezar su
   término, envía `AppendEntries` a cada seguidor en cada latido y en cuanto hay
   entradas nuevas, con un solo envío sin responder por seguidor, y se retira
@@ -69,7 +74,6 @@ fuera de orden.
 
 ## Fuera de alcance por ahora
 
-Usar `FileLog` desde el nodo (hoy `NewNode` crea un log en memoria, que se
-pierde al reiniciar el proceso, así que un nodo no debe reiniciarse con su
-estado de voto y sin su log), transporte de red, instantáneas y cambios de
-configuración.
+Transporte de red, instantáneas y cambios de configuración. `NewNode` usa un
+log en memoria salvo con `WithLog`; un nodo con log en memoria no debe
+reiniciarse con su estado de voto y sin su log.
