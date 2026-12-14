@@ -121,6 +121,13 @@ func (f *recordFSM) commands() []string {
 	return out
 }
 
+// leaderWait es cuánto esperan las pruebas a que haya un líder o a que una
+// entrada se confirme cuando eso no es lo que se mide. Con plazos de elección
+// de 100 ms basta con mucho menos, pero con el detector de carreras y una
+// máquina compartida un margen corto convierte la lentitud en fallos. La
+// espera termina en cuanto se cumple la condición.
+const leaderWait = 5 * time.Second
+
 // testConfig devuelve una configuración con plazos cortos para las pruebas.
 func testConfig(id NodeID, peers []NodeID, dir string) Config {
 	cfg := DefaultConfig(id, peers, dir)
@@ -158,7 +165,7 @@ func waitFor(t *testing.T, timeout time.Duration, what string, cond func() bool)
 
 func TestNode_SingleNode_BecomesLeader(t *testing.T) {
 	node := startNode(t, NewMemNetwork(), testConfig("n1", nil, t.TempDir()))
-	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	waitFor(t, leaderWait, "n1 líder", func() bool { return node.Status().Role == Leader })
 	if st := node.Status(); st.Term != 1 || st.Leader != "n1" {
 		t.Errorf("estado = %+v; quiero término 1 y líder n1", st)
 	}
@@ -171,7 +178,7 @@ func TestNode_NoHeartbeatsAndPreVoteGranted_BecomesLeader(t *testing.T) {
 	net.Register("n3", n3)
 	node := startNode(t, net, testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir()))
 
-	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	waitFor(t, leaderWait, "n1 líder", func() bool { return node.Status().Role == Leader })
 	if st := node.Status(); st.Term != 1 {
 		t.Errorf("término = %d; quiero 1", st.Term)
 	}
@@ -199,7 +206,7 @@ func TestNode_LeaderSeesHigherTerm_StepsDown(t *testing.T) {
 	net.Register("n2", n2)
 	net.Register("n3", n3)
 	node := startNode(t, net, testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir()))
-	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	waitFor(t, leaderWait, "n1 líder", func() bool { return node.Status().Role == Leader })
 
 	resp, err := node.HandleAppendEntries(context.Background(), AppendEntriesRequest{Term: 7, LeaderID: "n2"})
 	if err != nil || !resp.Success {
