@@ -22,6 +22,15 @@ cuando están confirmados.
   sincroniza. Al abrir, una cola incompleta o rellena de ceros se recorta, y
   cualquier otro registro inválido impide abrir el log (`ErrCorrupt`). Tras un
   error de escritura, el log rechaza todo cambio posterior.
+- `grpctransport.go` y `grpcserver.go`: el transporte de red, sobre el
+  servicio interno `bitacora.raft.v1.Raft` (`proto/bitacora/raft/v1`), que no
+  forma parte del contrato público. `GRPCTransport` cumple `Transport` con una
+  conexión por par, sin reintentos configurables, sin configuración de
+  servicio del resolvedor, sin esperar a que la conexión esté lista y con cada
+  dirección usada tal cual; un fallo de red es `ErrUnreachable` y un plazo
+  vencido, el error de `ctx`. `GRPCServer` traduce cada petición al `Handler`
+  y `Propose` al nodo, con `NOT_LEADER` y `RESULT_UNKNOWN` como estados de la
+  respuesta.
 - `identity.go`: `node.json` con el nodo y el grupo de cada directorio. Solo se
   crea con una inicialización explícita y nunca sobre un estado existente; sin
   él, o con otra identidad, el nodo no arranca (ADR-006).
@@ -74,6 +83,7 @@ fuera de orden.
 
 ## Fuera de alcance por ahora
 
-Transporte de red, instantáneas y cambios de configuración. `NewNode` usa un
+El proceso `bitacorad` que une log en disco, identidad y transporte gRPC,
+instantáneas y cambios de configuración. `NewNode` usa un
 log en memoria salvo con `WithLog`; un nodo con log en memoria no debe
 reiniciarse con su estado de voto y sin su log.
