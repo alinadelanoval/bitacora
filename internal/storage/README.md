@@ -41,9 +41,25 @@ Encontrar un offset es una búsqueda binaria en la lista de segmentos
 encontrada se leen como mucho ~4 KB de cabeceras hasta el lote. `Read`
 devuelve los lotes como bytes, sin decodificar sus registros.
 
+## Recuperación
+
+`Open` reabre una carpeta con datos. Recorre los segmentos en orden de offset
+base y comprueba que cada uno empiece donde termina el anterior. El activo, el
+único que pudo quedar a medias, se recorre lote a lote comprobando longitud,
+versión, CRC-32C y que los offsets sigan siendo contiguos; el archivo se trunca
+en el primer lote que no lo cumpla o esté incompleto, así que lo que quedó a
+medio escribir nunca se entrega como válido. El índice se reconstruye en el
+mismo recorrido y el archivo `.index` se reescribe de una vez.
+
+El high watermark se guarda al cerrar en `hw-checkpoint` (archivo temporal,
+`fsync` y `rename`) y se recupera al abrir, sin pasar del LEO. Tras una caída
+vale el último guardado, que nunca supera el real.
+
+Cada lote se escribe con una sola llamada `pwrite`, que un `SIGKILL` no corta:
+matar el proceso no deja lotes a medias. Los deja una caída de la máquina, y
+eso lo cubren las pruebas que cortan un lote en cada byte posible.
+
 ## Alcance actual
 
-Un solo segmento y sin reabrir una carpeta con datos (`Open` lo rechaza con
-`ErrRecoveryNotImplemented`). Lo siguiente llega sin cambiar la interfaz: la
-recuperación tras una caída (BIT-22), que podrá usar o reconstruir el archivo
-`.index`, y la rotación de segmentos (BIT-23).
+Un solo segmento activo; la rotación de segmentos (BIT-23) llega sin cambiar
+la interfaz.

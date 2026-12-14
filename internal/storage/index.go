@@ -43,7 +43,17 @@ type offsetIndex struct {
 }
 
 func createIndex(dir string, base, interval int64) (*offsetIndex, error) {
-	f, err := os.OpenFile(filepath.Join(dir, indexFileName(base)), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
+	return newIndex(dir, base, interval, os.O_EXCL)
+}
+
+// rebuildIndex abre el índice de un segmento existente vacío, para
+// reconstruirlo desde el segmento: lo que hubiera en el archivo se descarta.
+func rebuildIndex(dir string, base, interval int64) (*offsetIndex, error) {
+	return newIndex(dir, base, interval, os.O_TRUNC)
+}
+
+func newIndex(dir string, base, interval int64, flag int) (*offsetIndex, error) {
+	f, err := os.OpenFile(filepath.Join(dir, indexFileName(base)), os.O_RDWR|os.O_CREATE|flag, 0o644)
 	if err != nil {
 		return nil, err
 	}
@@ -54,22 +64,45 @@ func createIndex(dir string, base, interval int64) (*offsetIndex, error) {
 }
 
 // maybeAdd indexa el lote que empieza en pos con offset base offset, si es el
-// primero o si desde la última entrada se han escrito al menos interval bytes.
+// primero o si desde la última entrada se han escrito al menos interval bytes,
+// y copia la entrada nueva en el archivo.
 func (ix *offsetIndex) maybeAdd(offset, pos int64) {
-	if ix.lastPos >= 0 && pos-ix.lastPos < ix.interval {
+	if !ix.add(offset, pos) || ix.fileErr != nil {
 		return
 	}
-	e := indexEntry{rel: uint32(offset - ix.base), pos: uint32(pos)}
-	ix.own = append(ix.own, e)
+	e := ix.own[len(ix.own)-1]
+	var buf [indexEntrySize]byte
+	binary.BigEndian.PutUint32(buf[0:], e.rel)
+	binary.BigEndian.PutUint32(buf[4:], e.pos)
+	_, ix.fileErr = ix.f.WriteAt(buf[:], int64(len(ix.own)-1)*indexEntrySize)
+}
+
+// add hace lo mismo solo en memoria y dice si añadió una entrada. La
+// recuperación lo usa para reconstruir el índice y escribe el archivo de una
+// vez al final, con writeAll.
+func (ix *offsetIndex) add(offset, pos int64) bool {
+	if ix.lastPos >= 0 && pos-ix.lastPos < ix.interval {
+		return false
+	}
+	ix.own = append(ix.own, indexEntry{rel: uint32(offset - ix.base), pos: uint32(pos)})
 	published := ix.own // copia de la cabecera: longitud y arreglo de este momento
 	ix.entries.Store(&published)
 	ix.lastPos = pos
-	if ix.fileErr == nil {
-		var buf [indexEntrySize]byte
-		binary.BigEndian.PutUint32(buf[0:], e.rel)
-		binary.BigEndian.PutUint32(buf[4:], e.pos)
-		_, ix.fileErr = ix.f.WriteAt(buf[:], int64(len(ix.own)-1)*indexEntrySize)
+	return true
+}
+
+// writeAll sustituye el contenido del archivo por las entradas en memoria.
+func (ix *offsetIndex) writeAll() error {
+	buf := make([]byte, len(ix.own)*indexEntrySize)
+	for i, e := range ix.own {
+		binary.BigEndian.PutUint32(buf[i*indexEntrySize:], e.rel)
+		binary.BigEndian.PutUint32(buf[i*indexEntrySize+4:], e.pos)
 	}
+	if err := ix.f.Truncate(0); err != nil {
+		return err
+	}
+	_, err := ix.f.WriteAt(buf, 0)
+	return err
 }
 
 // lookup devuelve la posición desde la que buscar el lote que contiene

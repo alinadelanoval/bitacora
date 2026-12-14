@@ -1,10 +1,15 @@
 package storage
 
 import (
+	"bufio"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"github.com/alinadelanoval/bitacora/internal/record"
@@ -22,6 +27,17 @@ var errBroken = errors.New("segmento inutilizable tras una escritura fallida")
 // 20 dígitos, para que ordenar los nombres sea ordenar los segmentos.
 func segmentFileName(base int64) string { return fmt.Sprintf("%020d.log", base) }
 
+// parseSegmentFileName devuelve el offset base de un nombre de segmento, o
+// false si el nombre no tiene esa forma (20 dígitos y .log).
+func parseSegmentFileName(name string) (int64, bool) {
+	digits, ok := strings.CutSuffix(name, ".log")
+	if !ok || len(digits) != 20 {
+		return 0, false
+	}
+	base, err := strconv.ParseInt(digits, 10, 64)
+	return base, err == nil && base >= 0
+}
+
 // Segment es un archivo de lotes completos, uno detrás de otro, tal como
 // llegan por la red. Solo se añade al final. Lo escribe un único escritor;
 // los lectores leen hasta size, que se publica después de cada escritura, así
@@ -36,8 +52,8 @@ type Segment struct {
 }
 
 // createSegment crea un segmento vacío y su índice, con una entrada cada
-// indexInterval bytes. Falla si los archivos ya existen: reabrir un segmento
-// con datos es la recuperación, que todavía no existe.
+// indexInterval bytes. Falla si el segmento ya existe: para eso está
+// openSegment.
 func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 	path := filepath.Join(dir, segmentFileName(base))
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
@@ -50,6 +66,115 @@ func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 		return nil, err
 	}
 	return &Segment{base: base, path: path, f: f, index: ix}, nil
+}
+
+// recovered resume lo que encontró openSegment.
+type recovered struct {
+	next      int64 // offset siguiente al último lote válido; la base si no hay lotes
+	batches   int   // lotes válidos
+	truncated int64 // bytes descartados al final del archivo
+}
+
+// openSegment abre un segmento existente, lo recorre lote a lote desde el
+// principio y reconstruye su índice.
+//
+// Con verify (el segmento activo, el único que pudo quedar a medias en una
+// caída), comprueba longitud, versión, CRC y que los offsets sigan siendo
+// contiguos, y trunca el archivo en el primer lote que no lo cumpla o esté
+// incompleto: lo que quedó a medio escribir no se entrega nunca como válido.
+// Sin verify (un segmento inactivo, que se cerró completo), solo lee las
+// cabeceras, y cualquier incoherencia es un error, no un truncado.
+func openSegment(dir string, base, indexInterval int64, verify bool) (*Segment, recovered, error) {
+	path := filepath.Join(dir, segmentFileName(base))
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return nil, recovered{}, err
+	}
+	ix, err := rebuildIndex(dir, base, indexInterval)
+	if err != nil {
+		f.Close()
+		return nil, recovered{}, err
+	}
+	s := &Segment{base: base, path: path, f: f, index: ix}
+	rec, err := s.scan(verify)
+	if err == nil {
+		err = ix.writeAll()
+	}
+	if err != nil {
+		s.close()
+		return nil, rec, fmt.Errorf("segmento %s: %w", path, err)
+	}
+	return s, rec, nil
+}
+
+// scan recorre el archivo de forma secuencial, con un búfer grande para que
+// la recuperación de un segmento de 1 GB tarde poco.
+func (s *Segment) scan(verify bool) (recovered, error) {
+	info, err := s.f.Stat()
+	if err != nil {
+		return recovered{}, err
+	}
+	fileSize := info.Size()
+	r := bufio.NewReaderSize(io.NewSectionReader(s.f, 0, fileSize), 1<<20)
+	rec := recovered{next: s.base}
+	var buf []byte
+	pos := int64(0)
+	for {
+		bad := "" // por qué el lote que empieza en pos no vale
+		var prefix [lengthPrefix]byte
+		if _, err := io.ReadFull(r, prefix[:]); err == io.EOF {
+			break // fin exacto entre dos lotes
+		} else if err != nil {
+			bad = "cabecera incompleta"
+		}
+		var n int64
+		if bad == "" {
+			n = int64(int32(binary.BigEndian.Uint32(prefix[8:])))
+			if n < record.HeaderSize-lengthPrefix || pos+lengthPrefix+n > fileSize {
+				bad = fmt.Sprintf("batchLength %d", n)
+			}
+		}
+		if bad == "" {
+			if cap(buf) < lengthPrefix+int(n) {
+				buf = make([]byte, lengthPrefix+int(n))
+			}
+			buf = buf[:lengthPrefix+int(n)]
+			copy(buf, prefix[:])
+			if _, err := io.ReadFull(r, buf[lengthPrefix:]); err != nil {
+				bad = "lote incompleto"
+			}
+		}
+		var h record.Header
+		if bad == "" {
+			if verify {
+				h, err = record.Validate(buf)
+			} else {
+				h, err = record.ParseHeader(buf)
+			}
+			switch {
+			case err != nil:
+				bad = err.Error()
+			case h.BaseOffset != rec.next:
+				bad = fmt.Sprintf("el lote empieza en %d y se esperaba %d", h.BaseOffset, rec.next)
+			}
+		}
+		if bad != "" {
+			if !verify {
+				return rec, fmt.Errorf("%w: posición %d: %s", record.ErrCorrupt, pos, bad)
+			}
+			if err := s.f.Truncate(pos); err != nil {
+				return rec, err
+			}
+			rec.truncated = fileSize - pos
+			break
+		}
+		s.index.add(h.BaseOffset, pos)
+		rec.next = h.NextOffset()
+		rec.batches++
+		pos += lengthPrefix + n
+	}
+	s.size.Store(pos)
+	return rec, nil
 }
 
 // append escribe un lote al final y devuelve la posición donde empieza. Si la
