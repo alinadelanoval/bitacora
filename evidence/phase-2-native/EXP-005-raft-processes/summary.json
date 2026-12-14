@@ -1,0 +1,45 @@
+[
+  {
+    "scenario": "leader_sigkill",
+    "runs": 20,
+    "recovery_min_ms": 557.6,
+    "recovery_median_ms": 666.9,
+    "recovery_p95_ms": 824.9,
+    "recovery_max_ms": 876.3,
+    "propose_median_ms": 4.27,
+    "propose_p95_ms": 55.82,
+    "propose_max_ms": 58.7,
+    "propose_samples": 400,
+    "confirmed": 680,
+    "unknown": 0,
+    "lost": 0,
+    "leader_changed_to": [
+      "n1",
+      "n2",
+      "n3",
+      "n4",
+      "n5"
+    ]
+  },
+  {
+    "scenario": "all_sigkill_restart",
+    "runs": 10,
+    "recovery_min_ms": 566.4,
+    "recovery_median_ms": 718.9,
+    "recovery_p95_ms": 1026.6,
+    "recovery_max_ms": 1026.6,
+    "propose_median_ms": 4.36,
+    "propose_p95_ms": 55.69,
+    "propose_max_ms": 56.96,
+    "propose_samples": 200,
+    "confirmed": 240,
+    "unknown": 0,
+    "lost": 0,
+    "leader_changed_to": [
+      "n1",
+      "n2",
+      "n4",
+      "n5"
+    ]
+  }
+]

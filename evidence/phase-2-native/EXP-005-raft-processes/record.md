@@ -4,8 +4,8 @@
 - **Issue y requisitos:** BIT-05 (#41); RF-05, RNF-02
 - **Propiedades que pone a prueba:** `AI-06` (el estado confirmado no diverge
   entre nodos) e `I-03` (lo confirmado sobrevive a los fallos declarados)
-- **Commit / versión:** código `6b19eef`; predicción en el commit que añade este
-  archivo; Go 1.26.10 (linux/amd64)
+- **Commit / versión:** código `6b19eef`; predicción `5e003c4`; ejecutado el
+  2026-12-14 con Go 1.26.10 (linux/amd64)
 - **Escenario (ID) y workload:** `F1` y `F2` (SIGKILL al líder y vuelta sobre
   su directorio) y `F15` (SIGKILL a los cinco y reinicio); comandos
   secuenciales de un solo cliente
@@ -63,4 +63,51 @@
 
 ## Resultado
 
-Pendiente de ejecutar.
+- **Resultado observado** (`summary.json`; 20 repeticiones de `leader_sigkill`
+  y 10 de `all_sigkill_restart`, todas completas):
+
+| Escenario | Recuperación: mínimo | Mediana | Percentil 95 | Máximo | Propuesta: mediana | Confirmados | Desconocidos | Perdidos |
+|---|---|---|---|---|---|---|---|---|
+| SIGKILL al líder | 558 ms | 667 ms | 825 ms | 876 ms | 4,3 ms | 680 | 0 | 0 |
+| SIGKILL a los cinco y reinicio | 566 ms | 719 ms | 1027 ms | 1027 ms | 4,4 ms | 240 | 0 | 0 |
+
+- **Propiedades:**
+  - `I-03` `verified` en estas 30 repeticiones: los 920 comandos confirmados
+    estaban en todos los nodos vivos al final, también tras matar a los cinco.
+  - `AI-06` `verified` en lo que se observa: ningún índice con comandos
+    distintos en dos nodos y ningún comando aplicado dos veces.
+- **Diferencias con la predicción:**
+  - Predicciones 1, 3, 4 y 5: dentro de lo previsto. El nuevo líder fue cada
+    vez uno distinto de los cinco posibles.
+  - Predicción 2 (latencia de propuesta): la mediana, 4,3 ms, está dentro de
+    lo previsto, pero el percentil 95 es de unos 56 ms. Las propuestas lentas
+    son las primeras de cada repetición, justo después de arrancar o
+    reiniciar los procesos. Es un efecto del cliente del arnés: empieza cada
+    propuesta por `n1` y, si su conexión gRPC todavía no está lista (se
+    intentó antes de que `n1` escuchara y gRPC espera antes de reintentar),
+    la llamada falla y el cliente espera 50 ms antes de probar otro nodo. Se
+    comprobó fuera de la evidencia con un cliente que empieza por el último
+    líder que confirmó: 4 + 2 repeticiones sin ninguna propuesta por encima
+    de 20 ms (mediana de unos 4 ms, máximo de unos 7 ms).
+
+## Conclusión e incertidumbre
+
+- **Conclusión:** con cinco procesos reales, el log sincronizado en disco y el
+  transporte gRPC, matar al líder o a los cinco no pierde ningún comando
+  confirmado, y el grupo vuelve a confirmar en unos 0,7 s de mediana, siempre
+  por debajo de 1,1 s en estas repeticiones. Cada comando cuesta unos 4 ms, que
+  son dos `fsync` seguidos (el del líder y el de los seguidores) más la red
+  local.
+- **Límites:**
+  - Un solo host: la red es `127.0.0.1` y los cinco procesos comparten el
+    disco; con discos separados, los `fsync` de los seguidores no competirían.
+  - `SIGKILL` conserva la caché de páginas del sistema operativo: este
+    experimento no reproduce un apagón de la máquina, que es lo que exige el
+    `fsync`.
+  - Un solo cliente secuencial y comandos pequeños; sin carga concurrente.
+  - 20 y 10 repeticiones: los percentiles son orientativos.
+- **Incertidumbre restante:** la recuperación con carga concurrente y con un
+  log largo, y el comportamiento ante un líder colgado en vez de muerto.
+- **Acciones:** que el cliente del arnés empiece por el último líder conocido,
+  como haría un cliente real, para no mezclar su espera con la del sistema en
+  próximos experimentos.
