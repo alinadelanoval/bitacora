@@ -15,6 +15,13 @@ cuando están confirmados.
   de forma atómica antes de responder o de enviar.
 - `log.go`: la entrada del log y la interfaz `logStore` con las seis
   operaciones que usa el algoritmo; `memLogStore` la implementa en memoria.
+- `filelog.go`: `FileLog`, el log en disco. Un único archivo de solo añadir
+  con un byte de versión y un registro por entrada (longitud, CRC-32C,
+  índice, término, tipo y comando). Cada `Append` escribe el lote de una vez
+  y sincroniza antes de volver; `TruncateFrom` recorta el archivo y
+  sincroniza. Al abrir, una cola incompleta o rellena de ceros se recorta, y
+  cualquier otro registro inválido impide abrir el log (`ErrCorrupt`). Tras un
+  error de escritura, el log rechaza todo cambio posterior.
 - `replication.go`: las reglas de la replicación sin E/S de red: qué hace el
   receptor de un `AppendEntries` (comprobar la entrada anterior, borrar el
   sufijo en conflicto, añadir y subir el índice confirmado), desde dónde
@@ -62,6 +69,7 @@ fuera de orden.
 
 ## Fuera de alcance por ahora
 
-Persistencia del log (hoy vive en memoria y se pierde al reiniciar el
-proceso, así que un nodo no debe reiniciarse con su estado de voto y sin su
-log), transporte de red, instantáneas y cambios de configuración.
+Usar `FileLog` desde el nodo (hoy `NewNode` crea un log en memoria, que se
+pierde al reiniciar el proceso, así que un nodo no debe reiniciarse con su
+estado de voto y sin su log), transporte de red, instantáneas y cambios de
+configuración.
