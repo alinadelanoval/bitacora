@@ -200,7 +200,7 @@ func TestCluster_Startup_ElectsOneLeaderWithinTwoSeconds(t *testing.T) {
 
 func TestCluster_LeaderIsolated_NewLeaderAndOldStepsDownOnReturn(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	old := c.waitLeader(time.Second)
+	old := c.waitLeader(leaderWait)
 
 	c.net.Isolate(old.ID)
 	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
@@ -220,7 +220,7 @@ func TestCluster_LeaderIsolated_NewLeaderAndOldStepsDownOnReturn(t *testing.T) {
 
 func TestCluster_LeaderStopped_NewLeaderElected(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	old := c.waitLeader(time.Second)
+	old := c.waitLeader(leaderWait)
 	c.node(old.ID).Stop()
 	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
 	if next.Term <= old.Term {
@@ -274,7 +274,7 @@ func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
 
 func TestCluster_IsolatedFollowerRejoins_LeaderAndTermUnchanged(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	var follower NodeID
 	for _, id := range c.others(leader.ID) {
 		follower = id
@@ -288,7 +288,7 @@ func TestCluster_IsolatedFollowerRejoins_LeaderAndTermUnchanged(t *testing.T) {
 	}
 
 	c.net.Heal()
-	after := c.waitLeader(time.Second)
+	after := c.waitLeader(leaderWait)
 	if after.ID != leader.ID || after.Term != leader.Term {
 		t.Errorf("tras reconectar: líder %s en el término %d; quiero %s en el %d", after.ID, after.Term, leader.ID, leader.Term)
 	}
@@ -308,7 +308,7 @@ func TestCluster_IsolatedFollowerRejoinsWithoutPreVote_ForcesNewTerm(t *testing.
 		cfg.PreVote = false
 		return cfg
 	})
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	follower := c.others(leader.ID)[0]
 
 	c.net.Isolate(follower)
@@ -341,17 +341,17 @@ func (c *cluster) waitCommit(timeout time.Duration, index uint64, ids ...NodeID)
 
 func TestCluster_NewLeader_CommitsNoopOnAllNodes(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	st := c.node(leader.ID).Status()
 	if st.LastIndex == 0 {
 		t.Fatalf("el líder no añadió su entrada vacía: %+v", st)
 	}
-	c.waitCommit(time.Second, st.LastIndex)
+	c.waitCommit(leaderWait, st.LastIndex)
 }
 
 func TestCluster_LeaderInMinority_StepsDownAfterElectionTimeout(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	follower := c.others(leader.ID)[0]
 	c.net.Partition([]NodeID{leader.ID, follower})
 
