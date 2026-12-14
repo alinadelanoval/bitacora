@@ -81,7 +81,7 @@ func TestApplyObserver_DifferentCommandSameIndex_ReportsViolation(t *testing.T) 
 
 func TestCluster_HundredConcurrentCommands_AllNodesApplyOnceInSameOrder(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 
 	var wg sync.WaitGroup
 	for w := range 4 {
@@ -104,7 +104,7 @@ func TestCluster_HundredConcurrentCommands_AllNodesApplyOnceInSameOrder(t *testi
 
 func TestCluster_ThreeNodesIsolated_CommitsNothingNew(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	before := c.proposeAll(leader.ID, "antes")
 	for _, id := range c.others(leader.ID)[:3] {
 		c.net.Isolate(id)
@@ -129,7 +129,7 @@ func TestCluster_LaggingFollower_CatchesUpWithLeaderLog(t *testing.T) {
 		cfg.MaxAppendEntries = 8 // obliga a ponerse al día en varios envíos
 		return cfg
 	})
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	lagging := c.others(leader.ID)[0]
 	c.net.Isolate(lagging)
 
@@ -146,7 +146,7 @@ func TestCluster_LaggingFollower_CatchesUpWithLeaderLog(t *testing.T) {
 
 func TestCluster_OldLeaderWithUncommittedSuffix_ReplacedByNewLeaderLog(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	old := c.waitLeader(time.Second)
+	old := c.waitLeader(leaderWait)
 	c.proposeAll(old.ID, "comun")
 	c.net.Isolate(old.ID)
 
@@ -176,7 +176,7 @@ func TestCluster_OldLeaderWithUncommittedSuffix_ReplacedByNewLeaderLog(t *testin
 
 func TestCluster_PartitionHealed_MajorityCommitsKept(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	old := c.waitLeader(time.Second)
+	old := c.waitLeader(leaderWait)
 	minority := []NodeID{old.ID, c.others(old.ID)[0]}
 	majority := c.others(old.ID)[1:]
 	c.net.Partition(minority)
@@ -207,7 +207,7 @@ func TestCluster_PartitionHealed_MajorityCommitsKept(t *testing.T) {
 
 func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	first := c.waitLeader(time.Second)
+	first := c.waitLeader(leaderWait)
 
 	var (
 		mu        sync.Mutex
@@ -216,6 +216,14 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 		wg        sync.WaitGroup
 	)
 	stop := make(chan struct{})
+	var stopOnce sync.Once
+	stopLoad := func() {
+		stopOnce.Do(func() { close(stop) })
+		wg.Wait()
+	}
+	// Si la prueba falla antes de parar la carga, las goroutines no deben
+	// seguir proponiendo durante las pruebas siguientes.
+	t.Cleanup(stopLoad)
 	for w := range 3 {
 		wg.Go(func() {
 			for i := 0; ; i++ {
@@ -246,6 +254,11 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 					t.Errorf("Propose(%s): %v; quiero éxito, ErrResultUnknown o NotLeaderError", cmd, err)
 				}
 				mu.Unlock()
+				if err != nil {
+					// Sin pausa, reintentar contra un líder parado o
+					// depuesto ocupa la CPU que necesita la elección.
+					time.Sleep(time.Millisecond)
+				}
 			}
 		})
 	}
@@ -255,8 +268,7 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 	survivors := c.others(first.ID)
 	next := c.waitLeader(2*time.Second, survivors...)
 	time.Sleep(200 * time.Millisecond) // carga con el nuevo líder
-	close(stop)
-	wg.Wait()
+	stopLoad()
 
 	c.waitApplied(2*time.Second, c.node(next.ID).Status().CommitIndex, survivors...)
 	applied := c.fsms[next.ID].commands()
@@ -277,10 +289,10 @@ func TestCluster_SlowStateMachine_LeaderKeepsTerm(t *testing.T) {
 	// empezarían una elección.
 	slow := func(n *Node) { n.fsm.(*recordFSM).delay = 150 * time.Millisecond }
 	c := newClusterWith(t, 5, testConfig, slow)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	last := c.proposeAll(leader.ID, "a", "b", "c")
 	c.waitApplied(2*time.Second, last, c.ids...)
-	if after := c.waitLeader(time.Second); after.ID != leader.ID || after.Term != leader.Term {
+	if after := c.waitLeader(leaderWait); after.ID != leader.ID || after.Term != leader.Term {
 		t.Errorf("líder %s en el término %d; quiero %s en el %d", after.ID, after.Term, leader.ID, leader.Term)
 	}
 }
