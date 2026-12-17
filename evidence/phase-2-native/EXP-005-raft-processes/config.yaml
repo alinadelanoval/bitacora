@@ -1,0 +1,22 @@
+# EXP-005: caídas de procesos bitacorad reales
+implementation: go
+binary: cmd/bitacorad (compilado por la prueba, sin -race)
+nodes: [n1, n2, n3, n4, n5]
+processes: 5 procesos en 127.0.0.1, un puerto cada uno
+transport: gRPC (servicio interno bitacora.raft.v1.Raft)
+storage: raft-log con fsync por lote y raft-state.json atómico, en disco (btrfs sobre NVMe), no en /tmp
+election_timeout_ms: [500, 1000]
+heartbeat_interval_ms: 50
+rpc_timeout_ms: 100
+prevote: true
+client: Propose por gRPC, secuencial; sigue la pista de NOT_LEADER; 50 ms entre intentos sin líder
+scenarios:
+  leader_sigkill: 3 comandos de arranque, 20 medidos, SIGKILL al líder, tiempo hasta el primer comando confirmado por otro líder, 10 comandos más, el antiguo líder vuelve sobre su directorio
+  all_sigkill_restart: 3 comandos de arranque, 20 medidos, SIGKILL a los cinco, se relanzan sobre sus directorios, tiempo desde el relanzamiento hasta el primer comando confirmado
+runs: {leader_sigkill: 20, all_sigkill_restart: 10}
+check: cada nodo vivo aplica todos los comandos confirmados; ninguno dos veces; ningún índice con comandos distintos en dos nodos (applied.ndjson)
+command: >
+  BITACORA_FAULTS_DATA=$HOME/.cache/bitacora-faults
+  BITACORA_EXP005_OUT=evidence/phase-2-native/EXP-005-raft-processes
+  BITACORA_EXP005_RUNS=20
+  go test -count=1 -run TestEXP005 -timeout 30m ./tests/faults

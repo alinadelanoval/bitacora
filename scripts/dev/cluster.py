@@ -14,7 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = ROOT / "data" / "dev" / "cluster"
 STATE_FILE = STATE_DIR / "processes.json"
-NODES = ("node-1", "node-2", "node-3")
+NODES = ("n1", "n2", "n3", "n4", "n5")
+CLUSTER_ID = "dev"
+FIRST_RAFT_PORT = 7101
+
+
+def raft_addr(index: int) -> str:
+    return f"127.0.0.1:{FIRST_RAFT_PORT + index}"
 
 
 def read_process_args(pid: int) -> list[str] | None:
@@ -32,7 +38,7 @@ def matches_process(entry: dict[str, str]) -> bool:
     expected_binary = str(Path(entry["binary"]).resolve())
     return (
         args[0] == expected_binary
-        and "--dev-placeholder" in args
+        and "--raft-addr" in args
         and entry["node_id"] in args
         and entry["run_id"] in args
     )
@@ -84,18 +90,35 @@ def start_cluster() -> None:
     log_files = []
 
     try:
-        for node_id in NODES:
+        for index, node_id in enumerate(NODES):
+            data_dir = STATE_DIR / node_id
+            # The identity is created only the first time; a node whose data
+            # directory exists without it refuses to start.
+            first_start = not data_dir.exists()
+            peers = ",".join(
+                f"{other}={raft_addr(i)}" for i, other in enumerate(NODES) if other != node_id
+            )
+            command = [
+                str(binary),
+                "--node-id",
+                node_id,
+                "--cluster-id",
+                CLUSTER_ID,
+                "--raft-addr",
+                raft_addr(index),
+                "--peers",
+                peers,
+                "--data-dir",
+                str(data_dir),
+                "--run-id",
+                run_id,
+            ]
+            if first_start:
+                command.append("--init")
             log_file = (STATE_DIR / f"{node_id}.log").open("ab")
             log_files.append(log_file)
             process = subprocess.Popen(
-                [
-                    str(binary),
-                    "--dev-placeholder",
-                    "--node-id",
-                    node_id,
-                    "--run-id",
-                    run_id,
-                ],
+                command,
                 cwd=ROOT,
                 stdin=subprocess.DEVNULL,
                 stdout=log_file,
@@ -175,7 +198,7 @@ def stop_cluster() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Start or stop the three local BIT-01 test processes.")
+    parser = argparse.ArgumentParser(description="Start or stop the five local metadata nodes.")
     parser.add_argument("action", choices=("start", "stop"))
     args = parser.parse_args()
 

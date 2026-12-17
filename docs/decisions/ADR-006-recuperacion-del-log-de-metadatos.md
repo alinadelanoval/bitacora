@@ -87,7 +87,10 @@ reincorporarlo con otra identidad.
   inicialización; una identidad ajena se rechaza; un error de escritura del
   log detiene el nodo con `ErrStorage`; un nodo reiniciado recupera su log y
   vuelve a aplicar lo confirmado.
-- Experimento con cinco procesos y `kill -9`, pendiente.
+- `tests/faults/raft_test.go` y [EXP-005](../../evidence/phase-2-native/EXP-005-raft-processes/record.md):
+  cinco procesos `bitacorad` reales; matar al líder, a dos nodos o a los
+  cinco con `SIGKILL` y reiniciarlos no pierde ningún comando confirmado, y
+  un directorio vacío sin inicialización no arranca.
 
 ## Trazabilidad
 
