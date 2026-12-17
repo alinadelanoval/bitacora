@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alinadelanoval/bitacora/internal/record"
 )
@@ -468,5 +469,102 @@ func TestPartitionLog_MillionRecords_ReadBackUnchanged(t *testing.T) {
 				next++
 			}
 		}
+	}
+}
+
+// closedWithin dice si ch se cierra antes de d.
+func closedWithin(ch <-chan struct{}, d time.Duration) bool {
+	select {
+	case <-ch:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+func TestHighWatermarkAdvanced_ClosedOnlyWhenTheHighWatermarkMoves(t *testing.T) {
+	l := openLogWith(t, Options{})
+	appendLeader(t, l, 1, "a", "b", "c")
+	ch := l.HighWatermarkAdvanced()
+	if closedWithin(ch, 20*time.Millisecond) {
+		t.Fatal("el canal se cerró sin que avanzara el HW")
+	}
+	appendLeader(t, l, 1, "d") // escribir mueve el LEO, no el HW
+	l.SetHighWatermark(0)      // un valor que no avanza
+	if closedWithin(ch, 20*time.Millisecond) {
+		t.Fatal("el canal se cerró por una escritura o por un HW que no avanza")
+	}
+	if err := l.SetHighWatermark(2); err != nil {
+		t.Fatal(err)
+	}
+	if !closedWithin(ch, time.Second) {
+		t.Fatal("el canal no se cerró al avanzar el HW")
+	}
+	next := l.HighWatermarkAdvanced()
+	if closedWithin(next, 20*time.Millisecond) {
+		t.Fatal("el canal siguiente ya estaba cerrado")
+	}
+	if err := l.SetHighWatermark(4); err != nil || !closedWithin(next, time.Second) {
+		t.Fatalf("segundo avance: %v", err)
+	}
+}
+
+func TestHighWatermarkAdvanced_Close_WakesWaitersAndStaysClosed(t *testing.T) {
+	l, err := Open(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := l.HighWatermarkAdvanced()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !closedWithin(ch, time.Second) || !closedWithin(l.HighWatermarkAdvanced(), time.Second) {
+		t.Fatal("tras Close, el canal debe estar cerrado")
+	}
+}
+
+// Muchos que esperan y muchos que avanzan a la vez el HW: nadie se queda
+// esperando un avance que ya ocurrió y ningún canal se cierra dos veces
+// (eso sería un pánico). Con -race.
+func TestHighWatermarkAdvanced_ConcurrentAdvancesAndWaiters_NoLostWakeups(t *testing.T) {
+	l := openLogWith(t, Options{})
+	const n = 2000
+	for i := range n {
+		appendLeader(t, l, 1, fmt.Sprint(i))
+	}
+	var wg sync.WaitGroup
+	for w := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for target := int64(w + 1); target <= n; target += 97 {
+				for {
+					ch := l.HighWatermarkAdvanced()
+					if l.HighWatermark() >= target {
+						break
+					}
+					if !closedWithin(ch, 5*time.Second) {
+						t.Errorf("esperando HW ≥ %d: el aviso no llegó (HW %d)", target, l.HighWatermark())
+						return
+					}
+				}
+			}
+		}()
+	}
+	for s := range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for hw := int64(s + 1); hw <= n; hw += 4 {
+				if err := l.SetHighWatermark(hw); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if l.HighWatermark() != n {
+		t.Fatalf("HW %d", l.HighWatermark())
 	}
 }
