@@ -11,7 +11,7 @@ import (
 
 func TestPropose_SingleNode_ReturnsFSMResponse(t *testing.T) {
 	node := startNode(t, NewMemNetwork(), testConfig("n1", nil, t.TempDir()))
-	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	waitFor(t, leaderWait, "n1 líder", func() bool { return node.Status().Role == Leader })
 
 	res, err := node.Propose(context.Background(), []byte("crear pagos"))
 	if err != nil {
@@ -28,7 +28,7 @@ func TestPropose_SingleNode_ReturnsFSMResponse(t *testing.T) {
 
 func TestPropose_FiveNodes_AllApplyInSameOrder(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -62,7 +62,7 @@ func TestPropose_FiveNodes_AllApplyInSameOrder(t *testing.T) {
 
 func TestPropose_OnFollower_ReturnsNotLeaderWithLeader(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	follower := c.others(leader.ID)[0]
 
 	_, err := c.node(follower).Propose(context.Background(), []byte("x"))
@@ -77,7 +77,7 @@ func TestPropose_OnFollower_ReturnsNotLeaderWithLeader(t *testing.T) {
 
 func TestPropose_LeaderLosesLeadership_ReturnsResultUnknown(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	c.net.Isolate(leader.ID)
 
 	errCh := make(chan error, 1)
@@ -100,7 +100,7 @@ func TestPropose_LeaderLosesLeadership_ReturnsResultUnknown(t *testing.T) {
 
 func TestPropose_ContextExpiresAfterAppend_ReturnsResultUnknown(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	for _, id := range c.others(leader.ID) {
 		c.net.Isolate(id) // sin mayoría, la entrada no se confirma
 	}
@@ -114,7 +114,7 @@ func TestPropose_ContextExpiresAfterAppend_ReturnsResultUnknown(t *testing.T) {
 
 func TestLeaderChanges_NewLeader_NotifiesWithTerm(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
-	leader := c.waitLeader(time.Second)
+	leader := c.waitLeader(leaderWait)
 	for _, id := range c.ids {
 		waitFor(t, time.Second, "aviso de "+string(id), func() bool {
 			select {
