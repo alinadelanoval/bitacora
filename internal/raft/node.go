@@ -47,6 +47,21 @@ type Status struct {
 // ErrStopped indica que el nodo está detenido y no atiende mensajes.
 var ErrStopped = errors.New("raft: nodo detenido")
 
+// ErrStorage indica que el nodo se detuvo porque no pudo escribir su log o su
+// estado. Tras un error así no se sabe qué llegó al disco, y seguir podría
+// responder por entradas o votos que se perderían en un reinicio; el proceso
+// debe terminar y volver a arrancar desde lo que haya en disco.
+var ErrStorage = errors.New("raft: error de almacenamiento")
+
+// Option ajusta un Node al crearlo con NewNode.
+type Option func(*Node)
+
+// WithLog hace que el nodo guarde su log en l en lugar de en memoria. El nodo
+// no cierra l: quien lo abrió lo cierra después de Stop.
+func WithLog(l *FileLog) Option {
+	return func(n *Node) { n.raftLog = l }
+}
+
 // Node es un miembro del grupo Raft. Elige líder con pre-voto y voto; como
 // líder, replica su log a los demás nodos y confirma las entradas que tiene una
 // mayoría.
@@ -87,8 +102,9 @@ type Node struct {
 	// sustituyen para forzar plazos iguales.
 	electionTimeout func() time.Duration
 
-	mu     sync.Mutex // protege status
-	status Status
+	mu       sync.Mutex // protege status y fatalErr
+	status   Status
+	fatalErr error // error de almacenamiento que detuvo el nodo; nil si no lo hay
 }
 
 // inboxMsg es un mensaje recibido, junto con el canal por el que se devuelve
@@ -106,9 +122,10 @@ type inboxResp struct {
 }
 
 // NewNode crea un nodo con la configuración cfg, que aplica las entradas
-// confirmadas a fsm, envía por trans y guarda su estado con store. Lee el
-// estado guardado; el nodo no hace nada hasta Start.
-func NewNode(cfg Config, fsm FSM, trans Transport, store *StateStore) (*Node, error) {
+// confirmadas a fsm, envía por trans y guarda su estado con store. Sin
+// opciones, el log vive en memoria; con WithLog, en disco. Lee el estado
+// guardado; el nodo no hace nada hasta Start.
+func NewNode(cfg Config, fsm FSM, trans Transport, store *StateStore, opts ...Option) (*Node, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
@@ -141,6 +158,14 @@ func NewNode(cfg Config, fsm FSM, trans Transport, store *StateStore) (*Node, er
 		state:       st,
 		raftLog:     newMemLogStore(),
 	}
+	for _, opt := range opts {
+		opt(n)
+	}
+	// Una entrada solo se añade en un término ya guardado, así que un log con
+	// un término mayor que el guardado indica archivos de orígenes distintos.
+	if last := n.raftLog.LastTerm(); last > st.CurrentTerm {
+		return nil, fmt.Errorf("raft: el log llega al término %d y el estado guardado está en el %d", last, st.CurrentTerm)
+	}
 	n.electionTimeout = func() time.Duration {
 		t := cfg.ElectionTimeout
 		return t + rand.N(t)
@@ -162,6 +187,20 @@ func (n *Node) Stop() {
 	n.stopped.Do(func() { close(n.stopCh) })
 	<-n.doneCh
 	<-n.applierDone
+}
+
+// Done devuelve un canal que se cierra cuando la goroutine principal del nodo
+// termina, sea por Stop o por un error de almacenamiento.
+func (n *Node) Done() <-chan struct{} {
+	return n.doneCh
+}
+
+// Err devuelve el error de almacenamiento que detuvo el nodo, que cumple
+// errors.Is(err, ErrStorage), o nil si el nodo no se detuvo por esa causa.
+func (n *Node) Err() error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.fatalErr
 }
 
 // Status devuelve el estado visible del nodo.
@@ -457,9 +496,7 @@ func (n *Node) handleAppendEntries(req AppendEntriesRequest) (resp AppendEntries
 
 	commit, ok, err := acceptEntries(n.raftLog, n.commitIndex, req)
 	if err != nil {
-		n.log.Error("no se pudo aplicar AppendEntries", "term", req.Term, "leader", string(req.LeaderID), "err", err)
-		n.publish()
-		return AppendEntriesResponse{}, true, err
+		return AppendEntriesResponse{}, true, n.fatal(fmt.Errorf("aplicar AppendEntries del término %d: %w", req.Term, err))
 	}
 	n.commitTo(commit)
 	n.publish()
@@ -492,11 +529,9 @@ func (n *Node) stepDownIfNewer(term uint64) bool {
 	if term <= n.state.CurrentTerm {
 		return false
 	}
-	if err := n.persist(PersistentState{CurrentTerm: term}); err != nil {
-		// Sin poder guardar el término, el nodo deja de actuar como líder o
-		// candidato igualmente: no puede afirmar una autoridad que no tiene.
-		n.log.Error("no se pudo guardar el término", "term", term, "err", err)
-	}
+	// Si no puede guardar el término, persist detiene el nodo; deja de
+	// actuar como líder o candidato igualmente.
+	_ = n.persist(PersistentState{CurrentTerm: term})
 	n.leader = ""
 	n.setRole(Follower)
 	n.publish()
@@ -506,11 +541,26 @@ func (n *Node) stepDownIfNewer(term uint64) bool {
 // persist guarda st en disco y, solo si lo consigue, lo adopta en memoria.
 func (n *Node) persist(st PersistentState) error {
 	if err := n.store.Save(st); err != nil {
-		n.log.Error("no se pudo guardar el estado", "term", st.CurrentTerm, "err", err)
-		return err
+		return n.fatal(fmt.Errorf("guardar el estado del término %d: %w", st.CurrentTerm, err))
 	}
 	n.state = st
 	return nil
+}
+
+// fatal registra un error de almacenamiento, ordena detener el nodo y
+// devuelve el error, envuelto en ErrStorage, para que quien atiende el mensaje
+// en curso responda con él. Solo la llama la goroutine principal; los bucles
+// de cada papel ven stopCh cerrado y terminan.
+func (n *Node) fatal(err error) error {
+	err = fmt.Errorf("%w: %w", ErrStorage, err)
+	n.mu.Lock()
+	if n.fatalErr == nil {
+		n.fatalErr = err
+	}
+	n.mu.Unlock()
+	n.log.Error("error de almacenamiento; el nodo se detiene", "term", n.state.CurrentTerm, "err", err)
+	n.stopped.Do(func() { close(n.stopCh) })
+	return err
 }
 
 // voterState reúne lo que necesitan las decisiones de voto.

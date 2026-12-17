@@ -34,6 +34,14 @@ const (
 
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 
+// logFileName es el nombre del archivo del log dentro del directorio del nodo.
+const logFileName = "raft-log"
+
+// LogPath devuelve la ruta del archivo del log dentro del directorio dir.
+func LogPath(dir string) string {
+	return filepath.Join(dir, logFileName)
+}
+
 // ErrCorrupt indica que el archivo del log contiene un registro completo que
 // no se puede aceptar: su CRC no coincide, su longitud es imposible o su
 // índice o su término no siguen a los del registro anterior. Una caída durante
