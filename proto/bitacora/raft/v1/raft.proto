@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package bitacora.raft.v1;
+
+option go_package = "github.com/alinadelanoval/bitacora/gen/go/bitacora/raft/v1;raftv1";
+
+// Raft es el servicio interno entre los nodos del grupo de metadatos. No forma
+// parte del contrato público: lo usan solo los nodos entre sí y las
+// herramientas de diagnóstico, y puede cambiar sin aviso.
+service Raft {
+  // RequestVote pide el voto de un nodo para un candidato.
+  rpc RequestVote(RequestVoteRequest) returns (RequestVoteResponse);
+  // PreVote pregunta si un nodo concedería el voto, sin cambiar su estado.
+  rpc PreVote(PreVoteRequest) returns (PreVoteResponse);
+  // AppendEntries replica entradas del log del líder; sin entradas, es un
+  // latido.
+  rpc AppendEntries(AppendEntriesRequest) returns (AppendEntriesResponse);
+  // Propose entrega un comando al nodo para que lo añada al log si es el
+  // líder y espera a que se aplique.
+  rpc Propose(ProposeRequest) returns (ProposeResponse);
+}
+
+message RequestVoteRequest {
+  uint64 term = 1;
+  string candidate_id = 2;
+  uint64 last_log_index = 3;
+  uint64 last_log_term = 4;
+}
+
+message RequestVoteResponse {
+  uint64 term = 1;
+  bool vote_granted = 2;
+}
+
+message PreVoteRequest {
+  // Término que tendría el candidato si se presentara.
+  uint64 term = 1;
+  string candidate_id = 2;
+  uint64 last_log_index = 3;
+  uint64 last_log_term = 4;
+}
+
+message PreVoteResponse {
+  uint64 term = 1;
+  bool granted = 2;
+}
+
+// EntryType distingue las entradas con comando de las entradas vacías con las
+// que cada líder abre su término.
+enum EntryType {
+  ENTRY_TYPE_COMMAND = 0;
+  ENTRY_TYPE_NOOP = 1;
+}
+
+message Entry {
+  uint64 index = 1;
+  uint64 term = 2;
+  EntryType type = 3;
+  bytes command = 4;
+}
+
+message AppendEntriesRequest {
+  uint64 term = 1;
+  string leader_id = 2;
+  uint64 prev_log_index = 3;
+  uint64 prev_log_term = 4;
+  repeated Entry entries = 5;
+  uint64 leader_commit = 6;
+}
+
+message AppendEntriesResponse {
+  uint64 term = 1;
+  bool success = 2;
+  // Último índice del log del receptor; tras un rechazo, indica desde dónde
+  // reintentar.
+  uint64 last_log = 3;
+}
+
+message ProposeRequest {
+  bytes command = 1;
+}
+
+// ProposeStatus es el resultado de una propuesta.
+enum ProposeStatus {
+  // El comando se añadió al log, se confirmó y se aplicó.
+  PROPOSE_STATUS_OK = 0;
+  // El nodo no es el líder y no añadió el comando; leader_id indica el líder
+  // conocido, si lo hay. Reintentar en el líder es seguro.
+  PROPOSE_STATUS_NOT_LEADER = 1;
+  // El comando se añadió al log, pero el nodo dejó de ser líder o se detuvo
+  // antes de saber si se aplicaría: puede aplicarse o no.
+  PROPOSE_STATUS_RESULT_UNKNOWN = 2;
+}
+
+message ProposeResponse {
+  ProposeStatus status = 1;
+  // Índice del log que ocupó el comando, si llegó a añadirse.
+  uint64 index = 2;
+  string leader_id = 3;
+}
