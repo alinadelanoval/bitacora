@@ -1,19 +1,26 @@
 // Command bitacorad ejecuta un nodo del grupo de metadatos: el log en disco,
-// el término y el voto, y el servicio interno Raft sobre gRPC.
+// el término y el voto, la máquina de estados de metadatos, el controlador y
+// los servicios internos Raft y Controller sobre gRPC, en --raft-addr.
 //
 // Uso:
 //
 //	bitacorad --node-id n1 --cluster-id c1 --raft-addr 127.0.0.1:7101 \
-//	    --peers n2=127.0.0.1:7102,n3=127.0.0.1:7103 --data-dir data/n1 [--init]
+//	    --peers n2=127.0.0.1:7102,n3=127.0.0.1:7103 --data-dir data/n1 \
+//	    [--addr 127.0.0.1:9101] [--init]
+//
+// Con --addr, el nodo se registra en el controlador con esa dirección para
+// clientes y le envía un heartbeat cada segundo. Sin --addr, solo forma parte
+// del grupo de metadatos.
 //
 // La primera vez, --init crea la identidad del directorio. Después el nodo
 // arranca solo si el directorio es suyo y su log no está dañado. El proceso
 // termina con código 0 al recibir SIGTERM o SIGINT, con 1 si el nodo se
-// detiene por un error de almacenamiento y con 2 si la configuración o el
-// arranque no son válidos.
+// detiene por un error de almacenamiento o por una entrada del log que no
+// sabe aplicar, y con 2 si la configuración o el arranque no son válidos.
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,10 +29,13 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 
 	"google.golang.org/grpc"
 
+	"github.com/alinadelanoval/bitacora/internal/controller"
+	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/raft"
 )
 
@@ -34,6 +44,7 @@ type options struct {
 	nodeID    string
 	clusterID string
 	raftAddr  string
+	addr      string
 	peers     map[raft.NodeID]string
 	dataDir   string
 	init      bool
@@ -47,6 +58,7 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.nodeID, "node-id", "", "identificador de este nodo")
 	fs.StringVar(&o.clusterID, "cluster-id", "", "identificador del grupo")
 	fs.StringVar(&o.raftAddr, "raft-addr", "", "dirección host:puerto del servicio interno Raft")
+	fs.StringVar(&o.addr, "addr", "", "dirección host:puerto para clientes; si se da, el nodo se registra en el controlador")
 	fs.StringVar(&peers, "peers", "", "los demás nodos, como id=host:puerto separados por comas")
 	fs.StringVar(&o.dataDir, "data-dir", "", "directorio del estado del nodo")
 	fs.BoolVar(&o.init, "init", false, "crear la identidad del directorio si no existe")
@@ -116,11 +128,12 @@ func run(args []string) int {
 		return fail("no se pudo abrir el log", err)
 	}
 	defer raftLog.Close()
-	fsm, err := newAppliedFSM(o.dataDir)
+	fsm := metadata.NewFSM()
+	journal, err := newAppliedFSM(o.dataDir, fsm)
 	if err != nil {
 		return fail("no se pudo abrir el registro de lo aplicado", err)
 	}
-	defer fsm.Close()
+	defer journal.Close()
 	trans, err := raft.NewGRPCTransport(o.peers)
 	if err != nil {
 		return fail("no se pudo crear el transporte", err)
@@ -133,7 +146,7 @@ func run(args []string) int {
 	}
 	cfg := raft.DefaultConfig(raft.NodeID(o.nodeID), peerIDs, o.dataDir)
 	cfg.Logger = base
-	node, err := raft.NewNode(cfg, fsm, trans, raft.NewStateStore(o.dataDir), raft.WithLog(raftLog))
+	node, err := raft.NewNode(cfg, journal, trans, raft.NewStateStore(o.dataDir), raft.WithLog(raftLog))
 	if err != nil {
 		return fail("no se pudo crear el nodo", err)
 	}
@@ -142,13 +155,45 @@ func run(args []string) int {
 	if err != nil {
 		return fail("no se pudo escuchar en --raft-addr", err)
 	}
+	ml := metadata.NewLog(node, fsm, base)
+	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, base)
 	srv := grpc.NewServer()
 	raft.NewGRPCServer(node, node).Register(srv)
+	controller.NewGRPCServer(ctrl, ml, node.Status).Register(srv)
 	go srv.Serve(lis)
 	defer srv.Stop()
 
+	var agent *controller.Agent
+	if o.addr != "" {
+		peers := map[string]string{o.nodeID: lis.Addr().String()}
+		for id, addr := range o.peers {
+			peers[string(id)] = addr
+		}
+		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
+		acfg.Logger = base
+		if agent, err = controller.NewAgent(acfg); err != nil {
+			return fail("no se pudo crear el agente de registro", err)
+		}
+	}
+
 	node.Start()
-	logger.Info("nodo arrancado", "raft_addr", lis.Addr().String(), "last_index", node.Status().LastIndex, "pid", os.Getpid())
+	logger.Info("nodo arrancado", "raft_addr", lis.Addr().String(), "addr", o.addr,
+		"last_index", node.Status().LastIndex, "pid", os.Getpid())
+
+	// Las goroutines del controlador terminan al cancelar ctx; se espera a
+	// que terminen antes de detener el nodo.
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Go(func() { ml.Run(ctx) })
+	wg.Go(func() { ctrl.Run(ctx) })
+	if agent != nil {
+		wg.Go(func() { agent.Run(ctx) })
+	}
+	stop := func() {
+		cancel()
+		wg.Wait()
+		node.Stop()
+	}
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -156,10 +201,14 @@ func run(args []string) int {
 	select {
 	case s := <-signals:
 		logger.Info("señal recibida; el nodo se detiene", "signal", s.String())
-		node.Stop()
+		stop()
 		return 0
+	case <-fsm.Failed():
+		logger.Error("entrada del log que el nodo no sabe aplicar; el nodo se detiene", "err", fsm.Err())
+		stop()
+		return 1
 	case <-node.Done():
-		node.Stop()
+		stop()
 		if err := node.Err(); err != nil {
 			logger.Error("el nodo se detuvo por un error de almacenamiento", "err", err)
 			return 1
