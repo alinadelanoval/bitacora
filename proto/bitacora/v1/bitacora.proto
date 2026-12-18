@@ -90,6 +90,13 @@ message TopicMetadata {
   repeated PartitionMetadata partitions = 2;
 }
 
+// Un nodo disponible y la dirección donde atiende a los clientes: con ella se
+// llega al líder que indica PartitionMetadata.leader_id.
+message NodeMetadata {
+  string node_id = 1;
+  string address = 2;
+}
+
 message ProduceRequest {
   // Retirados en el contrato v1: la identidad del productor y los registros
   // viajan dentro de record_batch (ADR-001).
@@ -212,6 +219,9 @@ message GetMetadataRequest {
 message GetMetadataResponse {
   ErrorCode error = 1;
   repeated TopicMetadata topics = 2;
+  // Añadido en el contrato 1.1. Vacío si la implementación atiende todas las
+  // particiones en el mismo endpoint.
+  repeated NodeMetadata nodes = 3;
 }
 
 message CreateTopicRequest {

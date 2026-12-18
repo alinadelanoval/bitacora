@@ -39,11 +39,12 @@ func (a *Admin) Register(srv *grpc.Server) { pb.RegisterAdminServer(srv, a) }
 
 // GetMetadata devuelve los temas pedidos, o todos si la lista está vacía,
 // tal como los ve este nodo: su imagen puede ir algo por detrás del
-// controlador. Si alguno no existe, responde UNKNOWN_TOPIC_OR_PARTITION sin
-// temas.
+// controlador. Incluye los nodos disponibles con su dirección, para que el
+// cliente pueda llegar al líder de cada partición. Si algún tema no existe,
+// responde UNKNOWN_TOPIC_OR_PARTITION sin temas ni nodos.
 func (a *Admin) GetMetadata(_ context.Context, req *pb.GetMetadataRequest) (*pb.GetMetadataResponse, error) {
 	img := a.ml.Current()
-	resp := &pb.GetMetadataResponse{}
+	resp := &pb.GetMetadataResponse{Nodes: availableNodes(img)}
 	if len(req.GetTopics()) == 0 {
 		for _, t := range img.Topics() {
 			resp.Topics = append(resp.Topics, controller.TopicMetadata(t))
@@ -58,6 +59,20 @@ func (a *Admin) GetMetadata(_ context.Context, req *pb.GetMetadataRequest) (*pb.
 		resp.Topics = append(resp.Topics, controller.TopicMetadata(t))
 	}
 	return resp, nil
+}
+
+// availableNodes devuelve los nodos registrados y sin cercar que tienen
+// dirección para clientes, ordenados por identificador. Un nodo cercado no se
+// anuncia: no debe recibir peticiones nuevas.
+func availableNodes(img *metadata.Image) []*pb.NodeMetadata {
+	var out []*pb.NodeMetadata
+	for _, b := range img.Brokers() {
+		if b.Fenced || b.Addr == "" {
+			continue
+		}
+		out = append(out, &pb.NodeMetadata{NodeId: b.Node, Address: b.Addr})
+	}
+	return out
 }
 
 // CreateTopic crea un tema a través del controlador activo. Antes de
