@@ -7,6 +7,9 @@ directorio (`raft.CheckIdentity`), el servicio interno Raft sobre gRPC
 metadatos (`metadata.FSM` y `metadata.Log`) y el controlador
 (`controller.Controller`, su servicio interno `Controller` y
 `controller.Agent`). Los dos servicios internos escuchan en `--raft-addr`.
+Con `--addr`, el nodo sirve además el servicio público `Admin`
+(`server.Admin`): `GetMetadata` con su imagen local y `CreateTopic`, que
+`controller.Forwarder` lleva al controlador activo desde cualquier nodo.
 
 ```sh
 bitacorad --node-id n1 --cluster-id dev --raft-addr 127.0.0.1:7101 \
@@ -19,7 +22,7 @@ bitacorad --node-id n1 --cluster-id dev --raft-addr 127.0.0.1:7101 \
 | `--node-id` | Identificador del nodo |
 | `--cluster-id` | Identificador del grupo; el directorio solo se usa con el mismo |
 | `--raft-addr` | Dirección donde escucha el servicio interno Raft |
-| `--addr` | Dirección para clientes. Si se da, el nodo se registra en el controlador con ella y le envía un heartbeat cada segundo; sin ella, solo forma parte del grupo de metadatos |
+| `--addr` | Dirección para clientes, donde se sirve `Admin`. Si se da, el nodo se registra en el controlador con ella y le envía un heartbeat cada segundo; sin ella, solo forma parte del grupo de metadatos |
 | `--peers` | Los demás nodos, `id=host:puerto` separados por comas |
 | `--data-dir` | Directorio del estado: `node.json`, `raft-state.json`, `raft-log` y `applied.ndjson` |
 | `--init` | Crea la identidad del directorio si no existe; nunca sobre un estado existente |

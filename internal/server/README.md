@@ -11,6 +11,18 @@ Validar entradas y mapear errores de forma explícita conforme al contrato.
   locales basta un catálogo de logs abiertos, y cuando llegue la replicación
   la implementará el gestor de réplicas, que sabe si este nodo es la líder.
 
+- `admin.go`: el servicio `Admin`.
+  - `GetMetadata` responde con la imagen de metadatos de este nodo: los temas
+    pedidos o, con la lista vacía, todos, ordenados por nombre. Si alguno no
+    existe, `UNKNOWN_TOPIC_OR_PARTITION`.
+  - `CreateTopic` se lleva al controlador activo con `TopicCreator`
+    (`controller.Forwarder` en `bitacorad`), de modo que cualquier nodo lo
+    acepta. Antes de responder espera a que su imagen llegue al índice de la
+    respuesta del controlador, así que un `GetMetadata` posterior en el mismo
+    nodo ve el tema. Sin controlador antes del plazo, `Unavailable`.
+  - `InitProducerId` y `ResetGroupOffsets` responden `UNIMPLEMENTED` hasta la
+    identidad de productor y los grupos nativos.
+
 ## Errores
 
 Los errores de dominio van en el campo `error` de la respuesta:
