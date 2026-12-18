@@ -1,0 +1,101 @@
+// Command bitacora es la herramienta de operación del clúster.
+//
+// Uso:
+//
+//	bitacora cluster status --addr 127.0.0.1:7101
+//
+// cluster status pregunta al nodo de --addr, en su puerto interno, por los
+// nodos registrados, el controlador y el término de Raft. Responde con su
+// propia copia de los metadatos, que puede ir algo atrasada: la última línea
+// dice qué nodo contestó y hasta qué índice del log llega su copia.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"text/tabwriter"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+const usage = "uso: bitacora cluster status --addr host:puerto"
+
+// run ejecuta la orden de args y devuelve el código de salida: 0 si fue bien,
+// 1 si el nodo no respondió y 2 si la orden no es válida.
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 2 || args[0] != "cluster" || args[1] != "status" {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	fs := flag.NewFlagSet("bitacora cluster status", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del nodo al que preguntar")
+	timeout := fs.Duration("timeout", 3*time.Second, "plazo de la consulta")
+	if err := fs.Parse(args[2:]); err != nil {
+		return 2
+	}
+	if *addr == "" {
+		fmt.Fprintln(stderr, "falta --addr\n"+usage)
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+	defer cancel()
+	resp, err := clusterStatus(ctx, *addr)
+	if err != nil {
+		fmt.Fprintf(stderr, "bitacora: %s no respondió: %v\n", *addr, err)
+		return 1
+	}
+	printStatus(stdout, resp)
+	return 0
+}
+
+// clusterStatus llama a Controller.ClusterStatus en addr.
+func clusterStatus(ctx context.Context, addr string) (*controllerv1.ClusterStatusResponse, error) {
+	conn, err := grpc.NewClient("passthrough:///"+addr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDisableRetry(),
+		grpc.WithDisableServiceConfig(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	resp, err := controllerv1.NewControllerClient(conn).ClusterStatus(ctx, &controllerv1.ClusterStatusRequest{})
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, ctx.Err()
+	}
+	return resp, err
+}
+
+// printStatus escribe la tabla de nodos y, debajo, el controlador, el
+// término y quién respondió.
+func printStatus(w io.Writer, r *controllerv1.ClusterStatusResponse) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NODO\tDIRECCIÓN\tEPOCH\tESTADO")
+	for _, b := range r.GetBrokers() {
+		state := "disponible"
+		if b.GetFenced() {
+			state = "cercado"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", b.GetNodeId(), b.GetClientAddr(), b.GetBrokerEpoch(), state)
+	}
+	tw.Flush()
+	leader := r.GetLeaderId()
+	if leader == "" {
+		leader = "desconocido"
+	}
+	fmt.Fprintf(w, "\ncontrolador: %s · term: %d · respondió: %s (%s, imagen hasta el índice %d)\n",
+		leader, r.GetTerm(), r.GetNodeId(), r.GetRole(), r.GetAppliedIndex())
+}
