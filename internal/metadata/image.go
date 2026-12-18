@@ -1,0 +1,60 @@
+package metadata
+
+import (
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Broker es la fila de un nodo en la imagen.
+type Broker struct {
+	Node        string // identificador estable del nodo
+	Addr        string // dirección donde atiende a los clientes
+	Incarnation string // identificador del proceso registrado
+	Epoch       uint64 // índice del log del registro de esa encarnación
+	Fenced      bool   // si está cercado: no recibe trabajo nuevo
+}
+
+// Image es el estado de los metadatos tras aplicar el log hasta Index. Una
+// imagen no cambia nunca: cada comando aplicado produce otra, así que se
+// puede leer desde cualquier goroutine sin candados. El valor cero es la
+// imagen vacía.
+type Image struct {
+	index   uint64
+	brokers map[string]Broker
+}
+
+// Index devuelve el índice del log del último comando aplicado en la imagen;
+// 0 si no se ha aplicado ninguno.
+func (img *Image) Index() uint64 { return img.index }
+
+// Broker devuelve la fila del nodo node e indica si está registrado.
+func (img *Image) Broker(node string) (Broker, bool) {
+	b, ok := img.brokers[node]
+	return b, ok
+}
+
+// Brokers devuelve las filas de todos los nodos registrados, ordenadas por
+// identificador. El slice es una copia: modificarlo no cambia la imagen.
+func (img *Image) Brokers() []Broker {
+	out := slices.Collect(maps.Values(img.brokers))
+	slices.SortFunc(out, func(a, b Broker) int { return strings.Compare(a.Node, b.Node) })
+	return out
+}
+
+// withBroker devuelve una imagen igual a img en el índice index, con la fila
+// b en lugar de la que hubiera para b.Node. img no se modifica.
+func (img *Image) withBroker(index uint64, b Broker) *Image {
+	next := &Image{index: index, brokers: maps.Clone(img.brokers)}
+	if next.brokers == nil {
+		next.brokers = make(map[string]Broker)
+	}
+	next.brokers[b.Node] = b
+	return next
+}
+
+// at devuelve una imagen igual a img en el índice index. Las filas se
+// comparten: ninguna imagen modifica su mapa después de crearse.
+func (img *Image) at(index uint64) *Image {
+	return &Image{index: index, brokers: img.brokers}
+}
