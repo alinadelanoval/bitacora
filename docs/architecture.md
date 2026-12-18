@@ -78,6 +78,7 @@ internal/storage/      Log de partición y almacenamiento
 internal/replica/      Replicación y liderazgo de particiones
 internal/metadata/     Metadatos y coordinación del clúster
 internal/controller/   Registro de nodos, sesiones y cercado
+internal/assign/       Reparto de réplicas y líderes de un tema nuevo
 internal/producer/      Identidad, secuencias y confirmación de escrituras
 internal/group/        Membresía, asignación y offsets
 internal/auth/         Autenticación de clientes
