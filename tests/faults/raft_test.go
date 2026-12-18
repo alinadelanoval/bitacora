@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	raftv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/raft/v1"
+	"github.com/alinadelanoval/bitacora/internal/metadata"
 )
 
 // Las pruebas de este archivo lanzan cinco procesos bitacorad reales en
@@ -189,7 +190,7 @@ func (c *cluster) propose(cmd string) string {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		resp, err := raftv1.NewRaftClient(n.conn).Propose(ctx, &raftv1.ProposeRequest{Command: []byte(cmd)})
+		resp, err := raftv1.NewRaftClient(n.conn).Propose(ctx, &raftv1.ProposeRequest{Command: encodeCommand(c.t, cmd)})
 		cancel()
 		switch {
 		case err != nil:
@@ -242,7 +243,22 @@ type appliedLine struct {
 	Command string `json:"command"`
 }
 
-// applied lee lo que ha aplicado n desde su último arranque.
+// encodeCommand devuelve el comando de metadatos que identifica a name en el
+// log: el registro de un nodo ficticio con ese nombre. Cada nombre da un
+// comando distinto, así que se puede comprobar que ninguno se aplica dos
+// veces.
+func encodeCommand(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := metadata.Encode(metadata.RegisterBroker{Node: name, Addr: "faults", Incarnation: name})
+	if err != nil {
+		t.Fatalf("Encode(%s): %v", name, err)
+	}
+	return b
+}
+
+// applied lee lo que ha aplicado n desde su último arranque: el nombre de
+// cada comando propuesto por la prueba, en Command. Omite las demás entradas,
+// como la barrera que escribe cada líder nuevo, que se repite en el log.
 func applied(n *node) ([]appliedLine, error) {
 	f, err := os.Open(filepath.Join(n.dir, "applied.ndjson"))
 	if err != nil {
@@ -256,6 +272,15 @@ func applied(n *node) ([]appliedLine, error) {
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
 			return nil, err
 		}
+		cmd, err := metadata.Decode([]byte(l.Command))
+		if err != nil {
+			return nil, fmt.Errorf("%s aplicó un comando ilegible en %d: %w", n.id, l.Index, err)
+		}
+		reg, ok := cmd.(metadata.RegisterBroker)
+		if !ok || reg.Addr != "faults" {
+			continue
+		}
+		l.Command = reg.Node
 		out = append(out, l)
 	}
 	return out, sc.Err()
