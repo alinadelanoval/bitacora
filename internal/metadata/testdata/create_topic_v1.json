@@ -1,0 +1,1 @@
+{"type":"CreateTopic","v":1,"payload":{"request_id":"r-8f31","topic":"pedidos","partitions":[{"replicas":["n1","n2","n3"]},{"replicas":["n2","n3","n4"]}]}}
