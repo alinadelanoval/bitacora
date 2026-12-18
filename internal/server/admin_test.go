@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -61,6 +62,27 @@ func TestAdminGetMetadata_NoTopics_AllTopicsSortedByName(t *testing.T) {
 	p := resp.GetTopics()[0].GetPartitions()[0]
 	if p.GetLeaderId() != "n3" || len(p.GetIsrIds()) != 2 || p.GetReplicaIds()[1] != "n1" {
 		t.Errorf("a/0 = %v; quiero líder n3, réplicas n3,n1 e ISR de dos", p)
+	}
+}
+
+func TestAdminGetMetadata_FencedAndUnfenced_ListsOnlyAvailableNodes(t *testing.T) {
+	f := withTopics(t) // n1–n3 registrados: arrancan cercados
+	applyCmd(t, f, 6, metadata.UnfenceBroker{Node: "n3", Epoch: 3})
+	applyCmd(t, f, 7, metadata.UnfenceBroker{Node: "n1", Epoch: 1})
+	a := NewAdmin(fsmLog{f}, nil)
+	for _, req := range []*pb.GetMetadataRequest{{}, {Topics: []string{"a"}}} {
+		resp, err := a.GetMetadata(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, n := range resp.GetNodes() {
+			got[n.GetNodeId()] = n.GetAddress()
+		}
+		want := map[string]string{"n1": "a-n1", "n3": "a-n3"}
+		if !reflect.DeepEqual(got, want) || resp.GetNodes()[0].GetNodeId() != "n1" {
+			t.Errorf("GetMetadata(%v).nodes = %v; quiero n1 y n3 en orden, sin n2 (cercado)", req.GetTopics(), resp.GetNodes())
+		}
 	}
 }
 
