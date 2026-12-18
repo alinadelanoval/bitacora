@@ -52,7 +52,7 @@ func TestFetch_ExplicitOffsetEndAndOutOfRange_FollowRangeRules(t *testing.T) {
 	}
 	// En el LEO: respuesta vacía, sin error, tras esperar como mucho max_wait_ms.
 	start := time.Now()
-	recs, hw, err := e.c.Fetch(e.ctx(), topic, 0, 5, 1<<20, 200)
+	recs, hw, err := e.on(topic, 0).Fetch(e.ctx(), topic, 0, 5, 1<<20, 200)
 	if err != nil || len(recs) != 0 || hw != 5 {
 		t.Fatalf("lectura en el LEO: %d registros, hw %d, err %v", len(recs), hw, err)
 	}
@@ -60,7 +60,7 @@ func TestFetch_ExplicitOffsetEndAndOutOfRange_FollowRangeRules(t *testing.T) {
 		t.Fatalf("la espera en el LEO duró %v con max_wait_ms = 200", time.Since(start))
 	}
 	// Más allá del LEO: OFFSET_OUT_OF_RANGE, sin sustituir la posición.
-	_, _, err = e.c.Fetch(e.ctx(), topic, 0, 6, 1<<20, 0)
+	_, _, err = e.on(topic, 0).Fetch(e.ctx(), topic, 0, 6, 1<<20, 0)
 	if code := client.Code(err); code != pb.ErrorCode_ERROR_CODE_OFFSET_OUT_OF_RANGE {
 		t.Fatalf("lectura en 6 con LEO 5: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestFetch_AtEndWhileProducing_ReturnsNewRecords(t *testing.T) {
 	topic := e.topic(1, 3)
 	done := make(chan []record.Record, 1)
 	go func() {
-		recs, _, _ := e.c.Fetch(e.ctx(), topic, 0, 0, 1<<20, 10_000)
+		recs, _, _ := e.on(topic, 0).Fetch(e.ctx(), topic, 0, 0, 1<<20, 10_000)
 		done <- recs
 	}()
 	time.Sleep(300 * time.Millisecond)
@@ -94,7 +94,7 @@ func TestListOffsets_EarliestLatestAndTimestamp_ReturnDeclaredPositions(t *testi
 	topic := e.topic(1, 3)
 	recs := []record.Record{{TimestampMs: 1000, Value: []byte("a")}, {TimestampMs: 3000, Value: []byte("b")},
 		{TimestampMs: 2000, Value: []byte("c")}}
-	if _, err := e.c.Produce(e.ctx(), topic, 0, pb.Acks_ACKS_ALL, 10_000, recs); err != nil {
+	if _, err := e.on(topic, 0).Produce(e.ctx(), topic, 0, pb.Acks_ACKS_ALL, 10_000, recs); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {
@@ -110,12 +110,12 @@ func TestListOffsets_EarliestLatestAndTimestamp_ReturnDeclaredPositions(t *testi
 		{pb.OffsetPosition_OFFSET_POSITION_TIMESTAMP, 3001, -1},
 	}
 	for _, c := range cases {
-		got, err := e.c.ListOffsets(e.ctx(), topic, 0, c.position, c.ts)
+		got, err := e.on(topic, 0).ListOffsets(e.ctx(), topic, 0, c.position, c.ts)
 		if err != nil || got != c.want {
 			t.Errorf("%v ts=%d: offset %d err %v; se esperaba %d", c.position, c.ts, got, err, c.want)
 		}
 	}
-	_, err := e.c.ListOffsets(e.ctx(), topic, 0, pb.OffsetPosition_OFFSET_POSITION_UNSPECIFIED, 0)
+	_, err := e.on(topic, 0).ListOffsets(e.ctx(), topic, 0, pb.OffsetPosition_OFFSET_POSITION_UNSPECIFIED, 0)
 	if client.Code(err) != errInvalidRequest {
 		t.Errorf("posición sin especificar: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestProduce_CorruptOrIncompleteRequests_RejectedWithoutWriting(t *testing.T
 			TimeoutMs: 5000, RecordBatch: good}, pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION},
 	}
 	for _, c := range cases {
-		resp, err := e.c.Log.Produce(e.ctx(), c.req)
+		resp, err := e.on(c.req.GetTopic(), c.req.GetPartition()).Log.Produce(e.ctx(), c.req)
 		if err != nil || resp.GetError() != c.want {
 			t.Errorf("%s: error %v (canal: %v); se esperaba %v", c.name, resp.GetError(), err, c.want)
 		}
@@ -164,7 +164,7 @@ func TestProduce_CorruptOrIncompleteRequests_RejectedWithoutWriting(t *testing.T
 	if got := e.readAll(topic, 0, 0); len(got) != 0 {
 		t.Fatalf("se escribieron %d registros rechazados", len(got))
 	}
-	_, _, err := e.c.Fetch(e.ctx(), topic, 0, 0, 0, 0)
+	_, _, err := e.on(topic, 0).Fetch(e.ctx(), topic, 0, 0, 0, 0)
 	if client.Code(err) != errInvalidRequest {
 		t.Errorf("Fetch con max_bytes = 0: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestProduce_CorruptOrIncompleteRequests_RejectedWithoutWriting(t *testing.T
 func TestProduce_AcksNone_ReturnsMinusOne(t *testing.T) {
 	e := connect(t)
 	topic := e.topic(1, 3)
-	base, err := e.c.Produce(e.ctx(), topic, 0, pb.Acks_ACKS_NONE, 5000,
+	base, err := e.on(topic, 0).Produce(e.ctx(), topic, 0, pb.Acks_ACKS_NONE, 5000,
 		[]record.Record{{TimestampMs: 1, Value: []byte("x")}})
 	if err != nil || base != -1 {
 		t.Fatalf("base_offset %d err %v; se esperaba -1", base, err)
