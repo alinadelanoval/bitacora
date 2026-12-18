@@ -60,9 +60,12 @@ const waitLong = 30 * time.Second
 type node struct {
 	id   string
 	addr string
-	dir  string
-	cmd  *exec.Cmd
-	conn *grpc.ClientConn
+	// clientAddr, si no está vacía, se pasa como --addr: el nodo se registra
+	// en el controlador y envía heartbeats.
+	clientAddr string
+	dir        string
+	cmd        *exec.Cmd
+	conn       *grpc.ClientConn
 }
 
 // cluster son los cinco procesos de una prueba.
@@ -91,13 +94,23 @@ func freeAddrs(t *testing.T, n int) []string {
 
 func newCluster(t *testing.T) *cluster {
 	t.Helper()
+	return newClusterWith(t, false)
+}
+
+// newClusterWith arranca los cinco procesos. Con register, cada uno recibe
+// una dirección para clientes y se registra en el controlador.
+func newClusterWith(t *testing.T, register bool) *cluster {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("lanza cinco procesos reales")
 	}
-	addrs := freeAddrs(t, 5)
+	addrs := freeAddrs(t, 10)
 	c := &cluster{t: t}
-	for i, addr := range addrs {
+	for i, addr := range addrs[:5] {
 		n := &node{id: fmt.Sprintf("n%d", i+1), addr: addr, dir: dataDir(t)}
+		if register {
+			n.clientAddr = addrs[5+i]
+		}
 		conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			t.Fatal(err)
@@ -152,6 +165,9 @@ func (c *cluster) start(n *node, init bool) {
 		"--peers", strings.Join(peers, ","), "--data-dir", n.dir}
 	if init {
 		args = append(args, "--init")
+	}
+	if n.clientAddr != "" {
+		args = append(args, "--addr", n.clientAddr)
 	}
 	logf, err := os.OpenFile(filepath.Join(n.dir, "bitacorad.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
