@@ -1,0 +1,150 @@
+package metadata
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
+// CommandType identifica el tipo de un comando de metadatos en el log.
+type CommandType string
+
+// Tipos de comando. El nombre se escribe en cada entrada del log, así que no
+// puede cambiar una vez publicado.
+const (
+	TypeRegisterBroker CommandType = "RegisterBroker"
+	TypeFenceBroker    CommandType = "FenceBroker"
+	TypeUnfenceBroker  CommandType = "UnfenceBroker"
+	TypeBarrier        CommandType = "Barrier"
+)
+
+// commandVersion es la versión del formato de todos los comandos. Un nodo
+// solo aplica la versión que conoce.
+const commandVersion = 1
+
+// ErrUnknownCommand indica que una entrada del log no es un comando que este
+// nodo sepa aplicar: tipo o versión desconocidos, un campo que no existe o
+// bytes que no son JSON. Aplicar el resto del log sin ella haría que la
+// imagen de este nodo divergiera de la de los demás.
+var ErrUnknownCommand = errors.New("metadata: comando desconocido")
+
+// Command es un comando de metadatos: lo que el controlador propone y la
+// máquina de estados de cada nodo aplica.
+type Command interface {
+	Type() CommandType
+}
+
+// RegisterBroker da de alta un nodo, o una encarnación nueva de un nodo ya
+// conocido. El epoch del nodo es el índice del log que ocupa este comando.
+type RegisterBroker struct {
+	Node        string `json:"node"`        // identificador estable del nodo
+	Addr        string `json:"addr"`        // dirección donde atiende a los clientes
+	Incarnation string `json:"incarnation"` // identificador del proceso, al azar
+}
+
+// FenceBroker marca un nodo como cercado: no recibe trabajo nuevo. Se ignora
+// si Epoch no es el epoch actual del nodo.
+type FenceBroker struct {
+	Node  string `json:"node"`
+	Epoch uint64 `json:"epoch"`
+}
+
+// UnfenceBroker marca un nodo como disponible. Se ignora si Epoch no es el
+// epoch actual del nodo.
+type UnfenceBroker struct {
+	Node  string `json:"node"`
+	Epoch uint64 `json:"epoch"`
+}
+
+// Barrier no cambia la imagen. Un controlador nuevo lo propone para saber,
+// cuando se aplica, que su imagen incluye todo lo confirmado antes.
+type Barrier struct{}
+
+// Type devuelve TypeRegisterBroker.
+func (RegisterBroker) Type() CommandType { return TypeRegisterBroker }
+
+// Type devuelve TypeFenceBroker.
+func (FenceBroker) Type() CommandType { return TypeFenceBroker }
+
+// Type devuelve TypeUnfenceBroker.
+func (UnfenceBroker) Type() CommandType { return TypeUnfenceBroker }
+
+// Type devuelve TypeBarrier.
+func (Barrier) Type() CommandType { return TypeBarrier }
+
+// envelope es la forma de cada entrada en el log: el tipo y la versión
+// delante, para saber cómo leer los datos antes de leerlos.
+type envelope struct {
+	Type    CommandType     `json:"type"`
+	V       int             `json:"v"`
+	Payload json.RawMessage `json:"payload,omitempty"`
+}
+
+// Encode devuelve los bytes de c tal como se escriben en el log.
+func Encode(c Command) ([]byte, error) {
+	env := envelope{Type: c.Type(), V: commandVersion}
+	if _, empty := c.(Barrier); !empty {
+		p, err := json.Marshal(c)
+		if err != nil {
+			return nil, fmt.Errorf("metadata: codificar %s: %w", c.Type(), err)
+		}
+		env.Payload = p
+	}
+	return json.Marshal(env)
+}
+
+// Decode lee un comando escrito por Encode. Devuelve un error que envuelve
+// ErrUnknownCommand si b no es un comando que este nodo sepa aplicar.
+func Decode(b []byte) (Command, error) {
+	var env envelope
+	if err := decodeStrict(b, &env); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnknownCommand, err)
+	}
+	if env.V != commandVersion {
+		return nil, fmt.Errorf("%w: %s versión %d", ErrUnknownCommand, env.Type, env.V)
+	}
+	var c Command
+	var err error
+	switch env.Type {
+	case TypeRegisterBroker:
+		c, err = decodePayload[RegisterBroker](env.Payload)
+	case TypeFenceBroker:
+		c, err = decodePayload[FenceBroker](env.Payload)
+	case TypeUnfenceBroker:
+		c, err = decodePayload[UnfenceBroker](env.Payload)
+	case TypeBarrier:
+		c, err = decodePayload[Barrier](env.Payload)
+	default:
+		return nil, fmt.Errorf("%w: tipo %q", ErrUnknownCommand, env.Type)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %v", ErrUnknownCommand, env.Type, err)
+	}
+	return c, nil
+}
+
+// decodePayload decodifica los datos de un comando de tipo T. Un comando sin
+// datos se lee como el valor cero de T.
+func decodePayload[T Command](p json.RawMessage) (T, error) {
+	var v T
+	if len(p) == 0 {
+		return v, nil
+	}
+	err := decodeStrict(p, &v)
+	return v, err
+}
+
+// decodeStrict decodifica b en v y falla ante una clave que v no tiene o ante
+// bytes sobrantes: lo que no se entiende entero no se aplica.
+func decodeStrict(b []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if dec.More() {
+		return errors.New("datos sobrantes tras el comando")
+	}
+	return nil
+}
