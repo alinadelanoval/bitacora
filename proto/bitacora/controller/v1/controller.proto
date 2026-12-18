@@ -11,7 +11,8 @@ option go_package = "github.com/alinadelanoval/bitacora/gen/go/bitacora/controll
 // usan los nodos para registrarse y mantener su sesión, y las herramientas de
 // diagnóstico para consultar el estado del clúster.
 //
-// RegisterBroker y BrokerHeartbeat solo los atiende el controlador activo.
+// RegisterBroker, BrokerHeartbeat y CreateTopic solo los atiende el
+// controlador activo.
 // Los demás nodos responden ERROR_CODE_NOT_CONTROLLER, con el identificador
 // del controlador en controller_id y su dirección para clientes en el
 // trailer bitacora-controller.
@@ -24,6 +25,9 @@ service Controller {
   // ClusterStatus devuelve los metadatos del clúster tal como los ve el nodo
   // que responde. Lo atiende cualquier nodo.
   rpc ClusterStatus(ClusterStatusRequest) returns (ClusterStatusResponse);
+  // CreateTopic crea un tema. Cualquier nodo que recibe Admin.CreateTopic de
+  // un cliente lo reenvía aquí al controlador activo, con la misma petición.
+  rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse);
 }
 
 message RegisterBrokerRequest {
@@ -90,4 +94,24 @@ message Broker {
   string client_addr = 2;
   uint64 broker_epoch = 3;
   bool fenced = 4;
+}
+
+message CreateTopicRequest {
+  // La petición del cliente, sin cambios: el mismo request_id deduplica los
+  // reintentos aunque lleguen por nodos distintos.
+  bitacora.v1.CreateTopicRequest request = 1;
+}
+
+message CreateTopicResponse {
+  // La respuesta para el cliente. Además de los errores del contrato,
+  // ERROR_CODE_NOT_CONTROLLER si este nodo no es el controlador activo y
+  // ERROR_CODE_REQUEST_TIMED_OUT si no se sabe si el tema quedó creado: se
+  // reintenta con el mismo request_id.
+  bitacora.v1.CreateTopicResponse response = 1;
+  // Controlador conocido, si este nodo no lo es.
+  string controller_id = 2;
+  // Índice del log hasta el que estaba aplicada la imagen de la respuesta.
+  // El nodo que reenvió la petición espera a tenerlo aplicado antes de
+  // responder al cliente, para que este vea el tema en GetMetadata.
+  uint64 applied_index = 3;
 }

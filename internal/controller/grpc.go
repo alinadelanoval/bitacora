@@ -92,6 +92,50 @@ func (s *GRPCServer) ClusterStatus(context.Context, *controllerv1.ClusterStatusR
 	return resp, nil
 }
 
+// CreateTopic atiende una petición de CreateTopic reenviada por un nodo.
+func (s *GRPCServer) CreateTopic(ctx context.Context, req *controllerv1.CreateTopicRequest) (*controllerv1.CreateTopicResponse, error) {
+	r := req.GetRequest()
+	t, applied, err := s.c.CreateTopic(ctx, r.GetRequestId(), r.GetTopic(), r.GetPartitions(), r.GetReplicationFactor())
+	code := func(c bitacorav1.ErrorCode) *controllerv1.CreateTopicResponse {
+		return &controllerv1.CreateTopicResponse{Response: &bitacorav1.CreateTopicResponse{Error: c}}
+	}
+	var nc *metadata.NotControllerError
+	switch {
+	case err == nil:
+		return &controllerv1.CreateTopicResponse{
+			Response:     &bitacorav1.CreateTopicResponse{Metadata: TopicMetadata(t)},
+			AppliedIndex: applied,
+		}, nil
+	case errors.As(err, &nc):
+		setControllerTrailer(ctx, nc)
+		resp := code(bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER)
+		resp.ControllerId = nc.Leader
+		return resp, nil
+	case errors.Is(err, ErrInvalidRequest):
+		return code(bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST), nil
+	case errors.Is(err, ErrInvalidReplicationFactor):
+		return code(bitacorav1.ErrorCode_ERROR_CODE_INVALID_REPLICATION_FACTOR), nil
+	case errors.Is(err, ErrTopicExists):
+		return code(bitacorav1.ErrorCode_ERROR_CODE_TOPIC_ALREADY_EXISTS), nil
+	case errors.Is(err, metadata.ErrResultUnknown), ctx.Err() != nil:
+		return code(bitacorav1.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT), nil
+	default:
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+}
+
+// TopicMetadata devuelve la fila t de la imagen como metadatos del contrato.
+func TopicMetadata(t metadata.Topic) *bitacorav1.TopicMetadata {
+	out := &bitacorav1.TopicMetadata{Topic: t.Name}
+	for _, p := range t.Partitions {
+		out.Partitions = append(out.Partitions, &bitacorav1.PartitionMetadata{
+			Partition: p.Index, LeaderId: p.Leader, LeaderEpoch: p.LeaderEpoch,
+			ReplicaIds: p.Replicas, IsrIds: p.ISR,
+		})
+	}
+	return out
+}
+
 // setControllerTrailer añade a la respuesta la dirección del controlador, si
 // se conoce.
 func setControllerTrailer(ctx context.Context, nc *metadata.NotControllerError) {
