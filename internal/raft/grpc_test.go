@@ -216,6 +216,28 @@ func TestGRPCTransport_DeadlineExpires_ReturnsContextError(t *testing.T) {
 	}
 }
 
+// lateCtx es un contexto cuyo plazo ya pasó pero cuyo temporizador aún no lo
+// ha marcado: Err sigue devolviendo nil.
+type lateCtx struct{ context.Context }
+
+func (lateCtx) Deadline() (time.Time, bool) { return time.Now().Add(-time.Millisecond), true }
+func (lateCtx) Err() error                  { return nil }
+
+func TestUnreachable_DeadlinePassedBeforeContextNotices_ReturnsDeadlineExceeded(t *testing.T) {
+	err := unreachable(lateCtx{context.Background()}, "n2", errors.New("stream terminated by RST_STREAM"))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("unreachable = %v; se esperaba DeadlineExceeded", err)
+	}
+}
+
+func TestUnreachable_DeadlineAhead_ReturnsErrUnreachable(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := unreachable(ctx, "n2", errors.New("connection refused")); !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("unreachable = %v; se esperaba ErrUnreachable", err)
+	}
+}
+
 func TestEntriesProto_RoundTrip_KeepsEntries(t *testing.T) {
 	in := []Entry{{Index: 1, Term: 1, Type: EntryNoop}, {Index: 2, Term: 1, Type: EntryCommand, Command: []byte("x")}}
 	if out := entriesFromProto(entriesToProto(in)); !reflect.DeepEqual(out, in) {

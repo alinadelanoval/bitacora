@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -68,10 +69,17 @@ func (t *GRPCTransport) client(to NodeID) (raftv1.RaftClient, error) {
 	return c, nil
 }
 
-// unreachable traduce el error de una llamada gRPC al del Transport.
+// unreachable traduce el error de una llamada gRPC al del Transport: el error
+// de ctx si su plazo ya pasó o se canceló, y ErrUnreachable en otro caso.
 func unreachable(ctx context.Context, to NodeID, err error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// El servidor recibe el plazo de la llamada y la corta al vencer; ese
+	// corte puede llegar antes de que el temporizador de ctx marque el plazo
+	// como vencido. gRPC lo reconoce mirando el reloj, y aquí se hace igual.
+	if d, ok := ctx.Deadline(); ok && !time.Now().Before(d) {
+		return context.DeadlineExceeded
 	}
 	return fmt.Errorf("%w: %s: %w", ErrUnreachable, to, err)
 }
