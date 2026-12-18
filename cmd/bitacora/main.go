@@ -3,11 +3,20 @@
 // Uso:
 //
 //	bitacora cluster status --addr 127.0.0.1:7101
+//	bitacora topics create pedidos --partitions 6 --replication-factor 4 --addr 127.0.0.1:9101
+//	bitacora topics list --addr 127.0.0.1:9101
+//	bitacora topics describe pedidos --addr 127.0.0.1:9101
 //
 // cluster status pregunta al nodo de --addr, en su puerto interno, por los
 // nodos registrados, el controlador y el término de Raft. Responde con su
 // propia copia de los metadatos, que puede ir algo atrasada: la última línea
 // dice qué nodo contestó y hasta qué índice del log llega su copia.
+//
+// topics habla con el servicio público Admin en la dirección para clientes
+// (--addr de bitacorad) de cualquier nodo. create genera un request_id, o usa
+// el de --request-id: si la respuesta no llega, repetir la orden con el
+// mismo --request-id no crea un segundo tema. list y describe muestran los
+// metadatos tal como los ve el nodo que responde.
 package main
 
 import (
@@ -30,20 +39,35 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-const usage = "uso: bitacora cluster status --addr host:puerto"
+const usage = `uso:
+  bitacora cluster status --addr host:puerto
+  bitacora topics create TEMA [--partitions N] [--replication-factor N] [--request-id ID] --addr host:puerto
+  bitacora topics list --addr host:puerto
+  bitacora topics describe TEMA --addr host:puerto`
 
 // run ejecuta la orden de args y devuelve el código de salida: 0 si fue bien,
-// 1 si el nodo no respondió y 2 si la orden no es válida.
+// 1 si el nodo no respondió o rechazó la orden y 2 si la orden no es válida.
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) < 2 || args[0] != "cluster" || args[1] != "status" {
-		fmt.Fprintln(stderr, usage)
-		return 2
+	if len(args) >= 2 && args[0] == "cluster" && args[1] == "status" {
+		return runClusterStatus(args[2:], stdout, stderr)
 	}
+	if len(args) >= 2 && args[0] == "topics" {
+		switch args[1] {
+		case "create", "list", "describe":
+			return runTopics(args[1], args[2:], stdout, stderr)
+		}
+	}
+	fmt.Fprintln(stderr, usage)
+	return 2
+}
+
+// runClusterStatus ejecuta cluster status con los flags de args.
+func runClusterStatus(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("bitacora cluster status", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del nodo al que preguntar")
 	timeout := fs.Duration("timeout", 3*time.Second, "plazo de la consulta")
-	if err := fs.Parse(args[2:]); err != nil {
+	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *addr == "" {
