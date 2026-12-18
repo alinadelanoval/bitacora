@@ -31,4 +31,5 @@ metadatos.
     término en curso que ya ha aplicado una barrera propuesta en ese término.
 
 La imagen vive solo en memoria: al arrancar, el nodo la reconstruye aplicando
-el log desde el principio.
+el log desde el principio
+([ADR-007](../../docs/decisions/ADR-007-direccion-del-controlador.md)).
