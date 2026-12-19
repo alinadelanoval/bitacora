@@ -8,9 +8,10 @@
 //	    --peers n2=127.0.0.1:7102,n3=127.0.0.1:7103 --data-dir data/n1 \
 //	    [--addr 127.0.0.1:9101] [--init]
 //
-// Con --addr, el nodo se registra en el controlador con esa dirección para
-// clientes y le envía un heartbeat cada segundo. Sin --addr, solo forma parte
-// del grupo de metadatos.
+// Con --addr, el nodo atiende en esa dirección el servicio público Admin
+// (GetMetadata y CreateTopic), se registra en el controlador con ella y le
+// envía un heartbeat cada segundo. Sin --addr, solo forma parte del grupo de
+// metadatos.
 //
 // La primera vez, --init crea la identidad del directorio. Después el nodo
 // arranca solo si el directorio es suyo y su log no está dañado. El proceso
@@ -37,6 +38,7 @@ import (
 	"github.com/alinadelanoval/bitacora/internal/controller"
 	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/raft"
+	"github.com/alinadelanoval/bitacora/internal/server"
 )
 
 // options es la configuración del proceso, leída de los flags.
@@ -159,7 +161,8 @@ func run(args []string) int {
 	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, base)
 	srv := grpc.NewServer()
 	raft.NewGRPCServer(node, node).Register(srv)
-	controller.NewGRPCServer(ctrl, ml, node.Status).Register(srv)
+	ctrlSrv := controller.NewGRPCServer(ctrl, ml, node.Status)
+	ctrlSrv.Register(srv)
 	go srv.Serve(lis)
 	defer srv.Stop()
 
@@ -169,6 +172,16 @@ func run(args []string) int {
 		for id, addr := range o.peers {
 			peers[string(id)] = addr
 		}
+		fwd := controller.NewForwarder(o.nodeID, ctrlSrv, peers, node.Status)
+		defer fwd.Close()
+		pubLis, err := net.Listen("tcp", o.addr)
+		if err != nil {
+			return fail("no se pudo escuchar en --addr", err)
+		}
+		pub := grpc.NewServer()
+		server.NewAdmin(ml, fwd).Register(pub)
+		go pub.Serve(pubLis)
+		defer pub.Stop()
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
 		acfg.Logger = base
 		if agent, err = controller.NewAgent(acfg); err != nil {
