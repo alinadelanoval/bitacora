@@ -1,0 +1,164 @@
+package metadata
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+
+	"github.com/alinadelanoval/bitacora/internal/raft"
+)
+
+// ErrUnknownBroker indica que un comando se refiere a un nodo que no está
+// registrado. El comando no cambia la imagen.
+var ErrUnknownBroker = errors.New("metadata: nodo no registrado")
+
+// ErrStaleEpoch indica que un comando lleva un epoch que no es el actual del
+// nodo: viene de una encarnación anterior. El comando no cambia la imagen.
+var ErrStaleEpoch = errors.New("metadata: epoch obsoleto")
+
+// FSM es la máquina de estados de metadatos: aplica los comandos del log en
+// orden y publica una imagen nueva tras cada uno.
+//
+// Apply la llama un solo aplicador, el de raft.Node. Current y Watch son
+// seguras desde cualquier goroutine.
+type FSM struct {
+	img atomic.Pointer[Image]
+
+	mu       sync.Mutex
+	watchers map[chan struct{}]struct{} // un canal por llamada a Watch
+	err      error                      // primer comando que no se pudo leer
+	failed   chan struct{}              // se cierra al fijar err
+}
+
+// NewFSM devuelve una máquina de estados con la imagen vacía.
+func NewFSM() *FSM {
+	f := &FSM{watchers: make(map[chan struct{}]struct{}), failed: make(chan struct{})}
+	f.img.Store(&Image{})
+	return f
+}
+
+// Current devuelve la última imagen publicada. No bloquea.
+func (f *FSM) Current() *Image { return f.img.Load() }
+
+// Watch devuelve un canal que recibe un aviso cada vez que se publica una
+// imagen nueva. Los avisos que el lector no ha recogido se funden en uno:
+// tras cada aviso, el lector llama a Current para ver la última imagen.
+// Quien publica nunca espera al lector.
+//
+// Para no perder un cambio, se llama a Watch antes de la primera llamada a
+// Current. El canal se cierra cuando se cancela ctx.
+func (f *FSM) Watch(ctx context.Context) <-chan struct{} {
+	ch := make(chan struct{}, 1)
+	f.mu.Lock()
+	f.watchers[ch] = struct{}{}
+	f.mu.Unlock()
+	go func() {
+		<-ctx.Done()
+		f.mu.Lock()
+		delete(f.watchers, ch)
+		close(ch)
+		f.mu.Unlock()
+	}()
+	return ch
+}
+
+// Failed devuelve un canal que se cierra si una entrada del log no se pudo
+// leer como comando. Desde entonces la máquina de estados no aplica nada más
+// y la imagen se queda en la última entrada que entendió: seguir aplicando
+// sin ella haría que este nodo divergiera de los demás. El proceso debe
+// terminar; Err dice qué entrada falló.
+func (f *FSM) Failed() <-chan struct{} { return f.failed }
+
+// Err devuelve el error que detuvo la máquina de estados, o nil.
+func (f *FSM) Err() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.err
+}
+
+// Apply aplica la entrada e y publica la imagen resultante. Devuelve nil si
+// el comando se aplicó, o un error si se rechazó sin cambiar la imagen
+// (ErrUnknownBroker, ErrStaleEpoch) o no se pudo leer (ErrUnknownCommand).
+// Es determinista: la misma imagen y la misma entrada dan el mismo resultado
+// en todos los nodos.
+func (f *FSM) Apply(e raft.CommittedEntry) any {
+	if err := f.Err(); err != nil {
+		return err
+	}
+	cmd, err := Decode(e.Command)
+	if err != nil {
+		f.fail(fmt.Errorf("entrada %d: %w", e.Index, err))
+		return err
+	}
+	cur := f.Current()
+	next, result := apply(cur, e.Index, cmd)
+	f.publish(next)
+	return result
+}
+
+// apply calcula la imagen que resulta de aplicar cmd, en el índice index,
+// sobre cur. Un comando rechazado deja las filas como estaban, pero la imagen
+// avanza igualmente a index.
+func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
+	switch c := cmd.(type) {
+	case RegisterBroker:
+		if old, ok := cur.Broker(c.Node); ok && old.Incarnation == c.Incarnation {
+			// La misma encarnación registrada otra vez: un reintento cuya
+			// primera entrada también llegó al log. Conserva su epoch.
+			return cur.at(index), nil
+		}
+		return cur.withBroker(index, Broker{
+			Node: c.Node, Addr: c.Addr, Incarnation: c.Incarnation,
+			Epoch: index, Fenced: true,
+		}), nil
+	case FenceBroker:
+		return setFenced(cur, index, c.Node, c.Epoch, true)
+	case UnfenceBroker:
+		return setFenced(cur, index, c.Node, c.Epoch, false)
+	case Barrier:
+		return cur.at(index), nil
+	default:
+		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
+	}
+}
+
+// setFenced cerca o quita el cercado de node si epoch es su epoch actual.
+func setFenced(cur *Image, index uint64, node string, epoch uint64, fenced bool) (*Image, error) {
+	b, ok := cur.Broker(node)
+	switch {
+	case !ok:
+		return cur.at(index), fmt.Errorf("%w: %s", ErrUnknownBroker, node)
+	case b.Epoch != epoch:
+		return cur.at(index), fmt.Errorf("%w: %s tiene epoch %d, el comando trae %d", ErrStaleEpoch, node, b.Epoch, epoch)
+	case b.Fenced == fenced:
+		return cur.at(index), nil
+	}
+	b.Fenced = fenced
+	return cur.withBroker(index, b), nil
+}
+
+// publish hace visible img y deja un aviso en cada canal de Watch que no
+// tenga ya uno pendiente.
+func (f *FSM) publish(img *Image) {
+	f.img.Store(img)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for ch := range f.watchers {
+		select {
+		case ch <- struct{}{}:
+		default: // ya tiene un aviso sin leer; al leerlo verá esta imagen
+		}
+	}
+}
+
+// fail detiene la máquina de estados con err.
+func (f *FSM) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err == nil {
+		f.err = err
+		close(f.failed)
+	}
+}
