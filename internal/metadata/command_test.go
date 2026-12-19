@@ -14,6 +14,8 @@ func TestEncodeDecode_EveryCommand_RoundTrips(t *testing.T) {
 		FenceBroker{Node: "n4", Epoch: 12},
 		UnfenceBroker{Node: "n4", Epoch: 12},
 		Barrier{},
+		CreateTopic{RequestID: "r-8f31", Topic: "pedidos", Partitions: []PartitionAssignment{
+			{Replicas: []string{"n1", "n2", "n3"}}, {Replicas: []string{"n2", "n3", "n4"}}}},
 	}
 	for _, want := range cmds {
 		b, err := Encode(want)
@@ -38,6 +40,8 @@ func TestDecode_StoredEntries_StillDecode(t *testing.T) {
 		"fence_broker_v1.json":    FenceBroker{Node: "n4", Epoch: 12},
 		"unfence_broker_v1.json":  UnfenceBroker{Node: "n4", Epoch: 12},
 		"barrier_v1.json":         Barrier{},
+		"create_topic_v1.json": CreateTopic{RequestID: "r-8f31", Topic: "pedidos", Partitions: []PartitionAssignment{
+			{Replicas: []string{"n1", "n2", "n3"}}, {Replicas: []string{"n2", "n3", "n4"}}}},
 	}
 	for name, want := range cases {
 		b, err := os.ReadFile(filepath.Join("testdata", name))

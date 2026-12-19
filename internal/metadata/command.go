@@ -17,6 +17,7 @@ const (
 	TypeFenceBroker    CommandType = "FenceBroker"
 	TypeUnfenceBroker  CommandType = "UnfenceBroker"
 	TypeBarrier        CommandType = "Barrier"
+	TypeCreateTopic    CommandType = "CreateTopic"
 )
 
 // commandVersion es la versión del formato de todos los comandos. Un nodo
@@ -61,6 +62,27 @@ type UnfenceBroker struct {
 // cuando se aplica, que su imagen incluye todo lo confirmado antes.
 type Barrier struct{}
 
+// CreateTopic crea un tema con las réplicas ya asignadas. Cada partición
+// empieza con su primera réplica como líder, todas sus réplicas en el ISR y
+// las dos épocas a cero.
+//
+// RequestID identifica la petición del cliente. Si el tema ya existe y lo
+// creó una petición con el mismo RequestID no vacío, el comando es un
+// reintento y no cambia nada; con otro RequestID se rechaza con
+// ErrTopicExists. El identificador se guarda en la fila del tema, de modo
+// que el efecto y su deduplicación se escriben en la misma entrada del log.
+type CreateTopic struct {
+	RequestID  string                `json:"request_id"`
+	Topic      string                `json:"topic"`
+	Partitions []PartitionAssignment `json:"partitions"` // una por partición, en orden
+}
+
+// PartitionAssignment son las réplicas de una partición nueva; la primera es
+// su líder.
+type PartitionAssignment struct {
+	Replicas []string `json:"replicas"`
+}
+
 // Type devuelve TypeRegisterBroker.
 func (RegisterBroker) Type() CommandType { return TypeRegisterBroker }
 
@@ -72,6 +94,9 @@ func (UnfenceBroker) Type() CommandType { return TypeUnfenceBroker }
 
 // Type devuelve TypeBarrier.
 func (Barrier) Type() CommandType { return TypeBarrier }
+
+// Type devuelve TypeCreateTopic.
+func (CreateTopic) Type() CommandType { return TypeCreateTopic }
 
 // envelope es la forma de cada entrada en el log: el tipo y la versión
 // delante, para saber cómo leer los datos antes de leerlos.
@@ -115,6 +140,8 @@ func Decode(b []byte) (Command, error) {
 		c, err = decodePayload[UnfenceBroker](env.Payload)
 	case TypeBarrier:
 		c, err = decodePayload[Barrier](env.Payload)
+	case TypeCreateTopic:
+		c, err = decodePayload[CreateTopic](env.Payload)
 	default:
 		return nil, fmt.Errorf("%w: tipo %q", ErrUnknownCommand, env.Type)
 	}
