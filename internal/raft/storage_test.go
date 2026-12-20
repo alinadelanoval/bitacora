@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -72,16 +73,18 @@ func TestNewNode_LogTermAheadOfState_ReturnsError(t *testing.T) {
 	}
 }
 
-// failingLog es un log en memoria cuyas escrituras fallan cuando fail es cierto.
+// failingLog es un log en memoria cuyas escrituras fallan cuando fail es
+// cierto. fail es atómico porque lo cambia la prueba y lo lee la goroutine del
+// nodo.
 type failingLog struct {
 	memLogStore
-	fail bool
+	fail atomic.Bool
 }
 
 var errDiskFull = errors.New("disco lleno")
 
 func (f *failingLog) Append(entries ...Entry) error {
-	if f.fail {
+	if f.fail.Load() {
 		return errDiskFull
 	}
 	return f.memLogStore.Append(entries...)
@@ -97,12 +100,15 @@ func TestNode_LogWriteFails_NodeStopsWithErrStorage(t *testing.T) {
 	node.raftLog = flog
 	node.Start()
 	defer node.Stop()
-	waitFor(t, time.Second, "n1 líder", func() bool { return node.Status().Role == Leader })
+	// El nodo anuncia que es líder antes de añadir la entrada vacía de su
+	// término; hasta que esa entrada está confirmada, un fallo del disco la
+	// alcanzaría a ella y no a la propuesta.
+	waitFor(t, time.Second, "n1 líder con la entrada vacía confirmada", func() bool {
+		s := node.Status()
+		return s.Role == Leader && s.CommitIndex >= 1
+	})
 
-	// La goroutine del nodo es la única que toca el log; la prueba cambia el
-	// modo solo antes de la propuesta, que se atiende en esa goroutine
-	// después de recibirla por el canal.
-	flog.fail = true
+	flog.fail.Store(true)
 	_, err = node.Propose(context.Background(), []byte("x"))
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("Propose = %v; se esperaba ErrStorage", err)

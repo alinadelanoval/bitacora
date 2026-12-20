@@ -121,8 +121,31 @@ func newClusterWith(t *testing.T, register bool) *cluster {
 	for _, n := range c.nodes {
 		c.start(n, true)
 	}
-	t.Cleanup(c.close)
+	t.Cleanup(func() {
+		c.close()
+		if t.Failed() {
+			c.dumpLogs()
+		}
+	})
 	return c
+}
+
+// dumpLogs muestra el final del registro de cada nodo, para diagnosticar una
+// prueba fallida sin repetirla: los directorios de datos se borran al acabar.
+func (c *cluster) dumpLogs() {
+	const tail = 40
+	for _, n := range c.nodes {
+		b, err := os.ReadFile(filepath.Join(n.dir, "bitacorad.log"))
+		if err != nil {
+			c.t.Logf("%s: sin registro: %v", n.id, err)
+			continue
+		}
+		lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+		if len(lines) > tail {
+			lines = lines[len(lines)-tail:]
+		}
+		c.t.Logf("%s: últimas %d líneas de bitacorad.log:\n%s", n.id, len(lines), strings.Join(lines, "\n"))
+	}
 }
 
 // close mata los procesos que sigan vivos y cierra las conexiones. Se puede
