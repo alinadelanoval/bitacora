@@ -52,7 +52,7 @@ La columna *Fase 1 (Ray)* se completa con lo observado en
 | Formato de almacenamiento y recuperación | Archivo por réplica | Segmentos con integridad e índices · registro por archivo | Lote binario con CRC-32C, mismo formato en la red y en disco | Integridad de extremo a extremo; el servidor no decodifica los registros; un único formato para red y disco | I-05, AI-10 | [ADR-001](ADR-001-formato-de-lote-en-el-contrato.md) | Propuesta |
 | Control de carga | Cola del actor | Colas acotadas y plazos · rechazo · créditos | Pendiente | Pendiente | — | — | Por redactar |
 | Observabilidad | Dashboard de Ray | Logs estructurados con identificadores y métricas | Pendiente | Pendiente | — | — | Por redactar |
-| Seguridad | Ninguna | Tokens por rol · TLS mutuo · sin autenticación | Pendiente | Pendiente | I-09 | — | Por redactar |
+| Seguridad | Ninguna | Tokens por rol · TLS mutuo · tokens firmados · sin autenticación | Tokens opacos por principal y rol, guardados como hash SHA-256; token de clúster aparte para el rol `node`; autorización en interceptores con una tabla única; auditoría de rechazos y acciones administrativas | Ninguna llamada fuera de rol alcanza al servicio; clientes y nodos separados; los tokens viajan en claro (TLS queda como mejora) | RF-10, RNF-08, I-09 | [ADR-009](ADR-009-autenticacion-por-token.md) | Propuesta |
 
 Los mecanismos que no se implementen se registran con una omisión justificada
 en la misma tabla.
