@@ -81,7 +81,7 @@ internal/controller/   Registro de nodos, sesiones y cercado
 internal/assign/       Reparto de réplicas y líderes de un tema nuevo
 internal/producer/      Identidad, secuencias y confirmación de escrituras
 internal/group/        Membresía, asignación y offsets
-internal/auth/         Autenticación de clientes
+internal/auth/         Autenticación y autorización por token (docs/confianza.md)
 internal/server/       Servicios y transporte
 tests/                 Pruebas funcionales, distribuidas, de fallos y carga
 tools/                 Verificación de invariantes y generación de carga

@@ -7,7 +7,7 @@ metadatos.
 
 - `command.go`: los comandos (`RegisterBroker`, `FenceBroker`,
   `UnfenceBroker`, `Barrier` y `CreateTopic`) y su codificación. Cada
-  entrada del log es un sobre JSON `{"v":1,"type":…,"data":…}`; `Decode` rechaza una versión o un
+  entrada del log es un sobre JSON `{"type":"RegisterBroker","v":1,"payload":{…}}`; `Decode` rechaza una versión o un
   tipo desconocidos en lugar de ignorarlos. `testdata/` guarda la forma
   exacta de cada comando para detectar un cambio de formato accidental.
 - `image.go`: `Image`, la imagen de los metadatos tras aplicar el log hasta
