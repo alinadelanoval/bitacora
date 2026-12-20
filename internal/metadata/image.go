@@ -113,7 +113,7 @@ func (img *Image) withBroker(index uint64, b Broker) *Image {
 }
 
 // withTopic devuelve una imagen igual a img en el índice index, con la fila
-// t añadida. img no se modifica.
+// t añadida o sustituida. img no se modifica.
 func (img *Image) withTopic(index uint64, t Topic) *Image {
 	next := &Image{index: index, brokers: img.brokers, topics: maps.Clone(img.topics)}
 	if next.topics == nil {

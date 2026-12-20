@@ -28,6 +28,20 @@ var ErrTopicExists = errors.New("metadata: el tema ya existe")
 // registrado. El comando no cambia la imagen.
 var ErrInvalidAssignment = errors.New("metadata: asignación de réplicas no válida")
 
+// ErrUnknownPartition indica que un LeaderChange nombra un tema o una
+// partición que no existen. El comando no cambia la imagen.
+var ErrUnknownPartition = errors.New("metadata: tema o partición desconocidos")
+
+// ErrStaleLeaderEpoch indica que un LeaderChange se decidió sobre un epoch de
+// líder que ya no es el actual: otro cambio se aplicó antes. El comando no
+// cambia la imagen.
+var ErrStaleLeaderEpoch = errors.New("metadata: epoch de líder obsoleto")
+
+// ErrInvalidLeader indica que un LeaderChange trae un líder que no está en
+// su ISR, o un ISR vacío o con nodos que no son réplicas de la partición. El
+// comando no cambia la imagen.
+var ErrInvalidLeader = errors.New("metadata: líder o ISR no válidos")
+
 // FSM es la máquina de estados de metadatos: aplica los comandos del log en
 // orden y publica una imagen nueva tras cada uno.
 //
@@ -132,6 +146,8 @@ func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
 		return cur.at(index), nil
 	case CreateTopic:
 		return createTopic(cur, index, c)
+	case LeaderChange:
+		return leaderChange(cur, index, c)
 	default:
 		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
 	}
@@ -184,6 +200,54 @@ func createTopic(cur *Image, index uint64, c CreateTopic) (*Image, error) {
 		}
 	}
 	return cur.withTopic(index, t), nil
+}
+
+// leaderChange da a la partición de c su líder y su ISR nuevos si c se
+// decidió sobre el epoch de líder actual.
+func leaderChange(cur *Image, index uint64, c LeaderChange) (*Image, error) {
+	t, ok := cur.topics[c.Topic]
+	if !ok || c.Partition < 0 || int(c.Partition) >= len(t.Partitions) {
+		return cur.at(index), fmt.Errorf("%w: %s-%d", ErrUnknownPartition, c.Topic, c.Partition)
+	}
+	p := t.Partitions[c.Partition]
+	if c.LeaderEpoch != p.LeaderEpoch {
+		return cur.at(index), fmt.Errorf("%w: %s-%d tiene epoch %d, el cambio trae %d",
+			ErrStaleLeaderEpoch, c.Topic, c.Partition, p.LeaderEpoch, c.LeaderEpoch)
+	}
+	if !slices.Contains(c.ISR, c.Leader) || !subset(c.ISR, p.Replicas) || hasDuplicates(c.ISR) {
+		return cur.at(index), fmt.Errorf("%w: %s-%d, líder %q, ISR %v, réplicas %v",
+			ErrInvalidLeader, c.Topic, c.Partition, c.Leader, c.ISR, p.Replicas)
+	}
+	t = t.clone()
+	p = t.Partitions[c.Partition]
+	p.Leader = c.Leader
+	p.ISR = slices.Clone(c.ISR)
+	p.LeaderEpoch++
+	p.PartitionEpoch++
+	t.Partitions[c.Partition] = p
+	return cur.withTopic(index, t), nil
+}
+
+// subset indica si todos los elementos de a están en b.
+func subset(a, b []string) bool {
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
+	}
+	return true
+}
+
+// hasDuplicates indica si a repite algún elemento.
+func hasDuplicates(a []string) bool {
+	seen := make(map[string]bool, len(a))
+	for _, x := range a {
+		if seen[x] {
+			return true
+		}
+		seen[x] = true
+	}
+	return false
 }
 
 // publish hace visible img y deja un aviso en cada canal de Watch que no
