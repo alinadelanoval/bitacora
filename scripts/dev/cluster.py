@@ -17,10 +17,56 @@ STATE_FILE = STATE_DIR / "processes.json"
 NODES = ("n1", "n2", "n3", "n4", "n5")
 CLUSTER_ID = "dev"
 FIRST_RAFT_PORT = 7101
+FIRST_CLIENT_PORT = 9101
+# How long `start` waits for every node to be registered and unfenced.
+READY_TIMEOUT_S = 20.0
 
 
 def raft_addr(index: int) -> str:
     return f"127.0.0.1:{FIRST_RAFT_PORT + index}"
+
+
+def client_addr(index: int) -> str:
+    return f"127.0.0.1:{FIRST_CLIENT_PORT + index}"
+
+
+def available_since(log_path: Path, offset: int, node_id: str) -> bool:
+    """Reports whether the node logged that it is registered and unfenced
+    after byte offset of its log: only then can it receive work."""
+    try:
+        with log_path.open("rb") as log:
+            log.seek(offset)
+            lines = log.read().splitlines()
+    except FileNotFoundError:
+        return False
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get("msg") == "nodo disponible" and record.get("node") == node_id:
+            return True
+    return False
+
+
+def wait_until_available(offsets: dict[str, int], processes: list[subprocess.Popen[bytes]]) -> None:
+    deadline = time.monotonic() + READY_TIMEOUT_S
+    pending = set(NODES)
+    while pending:
+        if any(process.poll() is not None for process in processes):
+            raise RuntimeError("a test process exited while the cluster was starting")
+        pending = {
+            node_id
+            for node_id in pending
+            if not available_since(STATE_DIR / f"{node_id}.log", offsets[node_id], node_id)
+        }
+        if not pending:
+            return
+        if time.monotonic() > deadline:
+            raise RuntimeError(
+                f"nodes not available after {READY_TIMEOUT_S:.0f} s: {', '.join(sorted(pending))}"
+            )
+        time.sleep(0.1)
 
 
 def read_process_args(pid: int) -> list[str] | None:
@@ -88,6 +134,7 @@ def start_cluster() -> None:
     processes: list[subprocess.Popen[bytes]] = []
     entries: list[dict[str, str]] = []
     log_files = []
+    offsets: dict[str, int] = {}
 
     try:
         for index, node_id in enumerate(NODES):
@@ -106,6 +153,8 @@ def start_cluster() -> None:
                 CLUSTER_ID,
                 "--raft-addr",
                 raft_addr(index),
+                "--addr",
+                client_addr(index),
                 "--peers",
                 peers,
                 "--data-dir",
@@ -115,7 +164,9 @@ def start_cluster() -> None:
             ]
             if first_start:
                 command.append("--init")
-            log_file = (STATE_DIR / f"{node_id}.log").open("ab")
+            log_path = STATE_DIR / f"{node_id}.log"
+            offsets[node_id] = log_path.stat().st_size if log_path.exists() else 0
+            log_file = log_path.open("ab")
             log_files.append(log_file)
             process = subprocess.Popen(
                 command,
@@ -144,6 +195,7 @@ def start_cluster() -> None:
         ]
         if failed:
             raise RuntimeError(f"test process exited during startup: {', '.join(failed)}")
+        wait_until_available(offsets, processes)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         for process in processes:
             if process.poll() is None:
@@ -158,6 +210,7 @@ def start_cluster() -> None:
 
     for entry in entries:
         print(f"started {entry['node_id']} (pid {entry['pid']})")
+    print("all nodes registered and available")
 
 
 def stop_cluster() -> None:

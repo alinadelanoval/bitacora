@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package bitacora.controller.v1;
+
+import "bitacora/v1/bitacora.proto";
+
+option go_package = "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1;controllerv1";
+
+// Controller es el servicio interno del controlador de metadatos. Se sirve en
+// el puerto de Raft de cada nodo. No forma parte del contrato público: lo
+// usan los nodos para registrarse y mantener su sesión, y las herramientas de
+// diagnóstico para consultar el estado del clúster.
+//
+// RegisterBroker, BrokerHeartbeat y CreateTopic solo los atiende el
+// controlador activo.
+// Los demás nodos responden ERROR_CODE_NOT_CONTROLLER, con el identificador
+// del controlador en controller_id y su dirección para clientes en el
+// trailer bitacora-controller.
+service Controller {
+  // RegisterBroker da de alta un nodo o una encarnación nueva de un nodo. Es
+  // idempotente para la misma encarnación: repetirlo devuelve el mismo epoch.
+  rpc RegisterBroker(RegisterBrokerRequest) returns (RegisterBrokerResponse);
+  // BrokerHeartbeat renueva la sesión de un nodo registrado.
+  rpc BrokerHeartbeat(BrokerHeartbeatRequest) returns (BrokerHeartbeatResponse);
+  // ClusterStatus devuelve los metadatos del clúster tal como los ve el nodo
+  // que responde. Lo atiende cualquier nodo.
+  rpc ClusterStatus(ClusterStatusRequest) returns (ClusterStatusResponse);
+  // CreateTopic crea un tema. Cualquier nodo que recibe Admin.CreateTopic de
+  // un cliente lo reenvía aquí al controlador activo, con la misma petición.
+  rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse);
+}
+
+message RegisterBrokerRequest {
+  // Identificador estable del nodo.
+  string node_id = 1;
+  // Dirección donde el nodo atiende a los clientes.
+  string client_addr = 2;
+  // Identificador del proceso, elegido al azar al arrancar. Los reintentos
+  // del mismo proceso llevan el mismo.
+  string incarnation_id = 3;
+}
+
+message RegisterBrokerResponse {
+  // ERROR_CODE_NONE si quedó registrado. ERROR_CODE_NOT_CONTROLLER si este
+  // nodo no es el controlador activo. ERROR_CODE_INVALID_REQUEST si faltan
+  // campos o si otra encarnación del mismo nodo mantiene su sesión.
+  // ERROR_CODE_REQUEST_TIMED_OUT si no se sabe si quedó registrado: se
+  // reintenta con la misma encarnación.
+  bitacora.v1.ErrorCode error = 1;
+  // Epoch de esta encarnación: índice del log de su registro.
+  uint64 broker_epoch = 2;
+  // Controlador conocido, si este nodo no lo es.
+  string controller_id = 3;
+}
+
+message BrokerHeartbeatRequest {
+  string node_id = 1;
+  // Epoch recibido al registrarse.
+  uint64 broker_epoch = 2;
+  // Índice del log hasta el que el nodo ha aplicado sus metadatos.
+  uint64 applied_index = 3;
+}
+
+message BrokerHeartbeatResponse {
+  // ERROR_CODE_NONE si la sesión se renovó. ERROR_CODE_NOT_CONTROLLER si este
+  // nodo no es el controlador activo. ERROR_CODE_UNKNOWN_MEMBER si el nodo no
+  // está registrado con ese epoch: debe registrarse otra vez.
+  bitacora.v1.ErrorCode error = 1;
+  // Si el nodo está cercado y no debe recibir trabajo nuevo.
+  bool fenced = 2;
+  // Controlador conocido, si este nodo no lo es.
+  string controller_id = 3;
+}
+
+message ClusterStatusRequest {}
+
+message ClusterStatusResponse {
+  // Nodo que responde y su papel en Raft: follower, candidate o leader.
+  string node_id = 1;
+  string role = 2;
+  // Término de Raft y líder conocido en ese término.
+  uint64 term = 3;
+  string leader_id = 4;
+  // Si el nodo que responde es el controlador activo.
+  bool is_controller = 5;
+  // Índice del log hasta el que está aplicada la imagen que se muestra.
+  uint64 applied_index = 6;
+  // Nodos registrados, ordenados por identificador.
+  repeated Broker brokers = 7;
+}
+
+message Broker {
+  string node_id = 1;
+  string client_addr = 2;
+  uint64 broker_epoch = 3;
+  bool fenced = 4;
+}
+
+message CreateTopicRequest {
+  // La petición del cliente, sin cambios: el mismo request_id deduplica los
+  // reintentos aunque lleguen por nodos distintos.
+  bitacora.v1.CreateTopicRequest request = 1;
+}
+
+message CreateTopicResponse {
+  // La respuesta para el cliente. Además de los errores del contrato,
+  // ERROR_CODE_NOT_CONTROLLER si este nodo no es el controlador activo y
+  // ERROR_CODE_REQUEST_TIMED_OUT si no se sabe si el tema quedó creado: se
+  // reintenta con el mismo request_id.
+  bitacora.v1.CreateTopicResponse response = 1;
+  // Controlador conocido, si este nodo no lo es.
+  string controller_id = 2;
+  // Índice del log hasta el que estaba aplicada la imagen de la respuesta.
+  // El nodo que reenvió la petición espera a tenerlo aplicado antes de
+  // responder al cliente, para que este vea el tema en GetMetadata.
+  uint64 applied_index = 3;
+}

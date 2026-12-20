@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	raftv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/raft/v1"
+	"github.com/alinadelanoval/bitacora/internal/metadata"
 )
 
 // Las pruebas de este archivo lanzan cinco procesos bitacorad reales en
@@ -59,9 +60,12 @@ const waitLong = 30 * time.Second
 type node struct {
 	id   string
 	addr string
-	dir  string
-	cmd  *exec.Cmd
-	conn *grpc.ClientConn
+	// clientAddr, si no está vacía, se pasa como --addr: el nodo se registra
+	// en el controlador y envía heartbeats.
+	clientAddr string
+	dir        string
+	cmd        *exec.Cmd
+	conn       *grpc.ClientConn
 }
 
 // cluster son los cinco procesos de una prueba.
@@ -90,13 +94,23 @@ func freeAddrs(t *testing.T, n int) []string {
 
 func newCluster(t *testing.T) *cluster {
 	t.Helper()
+	return newClusterWith(t, false)
+}
+
+// newClusterWith arranca los cinco procesos. Con register, cada uno recibe
+// una dirección para clientes y se registra en el controlador.
+func newClusterWith(t *testing.T, register bool) *cluster {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("lanza cinco procesos reales")
 	}
-	addrs := freeAddrs(t, 5)
+	addrs := freeAddrs(t, 10)
 	c := &cluster{t: t}
-	for i, addr := range addrs {
+	for i, addr := range addrs[:5] {
 		n := &node{id: fmt.Sprintf("n%d", i+1), addr: addr, dir: dataDir(t)}
+		if register {
+			n.clientAddr = addrs[5+i]
+		}
 		conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			t.Fatal(err)
@@ -152,6 +166,9 @@ func (c *cluster) start(n *node, init bool) {
 	if init {
 		args = append(args, "--init")
 	}
+	if n.clientAddr != "" {
+		args = append(args, "--addr", n.clientAddr)
+	}
 	logf, err := os.OpenFile(filepath.Join(n.dir, "bitacorad.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		c.t.Fatal(err)
@@ -189,7 +206,7 @@ func (c *cluster) propose(cmd string) string {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		resp, err := raftv1.NewRaftClient(n.conn).Propose(ctx, &raftv1.ProposeRequest{Command: []byte(cmd)})
+		resp, err := raftv1.NewRaftClient(n.conn).Propose(ctx, &raftv1.ProposeRequest{Command: encodeCommand(c.t, cmd)})
 		cancel()
 		switch {
 		case err != nil:
@@ -242,7 +259,22 @@ type appliedLine struct {
 	Command string `json:"command"`
 }
 
-// applied lee lo que ha aplicado n desde su último arranque.
+// encodeCommand devuelve el comando de metadatos que identifica a name en el
+// log: el registro de un nodo ficticio con ese nombre. Cada nombre da un
+// comando distinto, así que se puede comprobar que ninguno se aplica dos
+// veces.
+func encodeCommand(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := metadata.Encode(metadata.RegisterBroker{Node: name, Addr: "faults", Incarnation: name})
+	if err != nil {
+		t.Fatalf("Encode(%s): %v", name, err)
+	}
+	return b
+}
+
+// applied lee lo que ha aplicado n desde su último arranque: el nombre de
+// cada comando propuesto por la prueba, en Command. Omite las demás entradas,
+// como la barrera que escribe cada líder nuevo, que se repite en el log.
 func applied(n *node) ([]appliedLine, error) {
 	f, err := os.Open(filepath.Join(n.dir, "applied.ndjson"))
 	if err != nil {
@@ -256,6 +288,15 @@ func applied(n *node) ([]appliedLine, error) {
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
 			return nil, err
 		}
+		cmd, err := metadata.Decode([]byte(l.Command))
+		if err != nil {
+			return nil, fmt.Errorf("%s aplicó un comando ilegible en %d: %w", n.id, l.Index, err)
+		}
+		reg, ok := cmd.(metadata.RegisterBroker)
+		if !ok || reg.Addr != "faults" {
+			continue
+		}
+		l.Command = reg.Node
 		out = append(out, l)
 	}
 	return out, sc.Err()
