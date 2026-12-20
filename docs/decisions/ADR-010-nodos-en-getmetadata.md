@@ -1,4 +1,4 @@
-# ADR-009: nodos y direcciones en GetMetadata
+# ADR-010: nodos y direcciones en GetMetadata
 
 - **Estado:** propuesta
 - **Fecha:** 2026-12-18

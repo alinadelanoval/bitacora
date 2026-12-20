@@ -7,7 +7,7 @@ sin cambiar sus expectativas contra el gateway Ray y contra el servidor Go.
 - El endpoint se configura con `BITACORA_ENDPOINTS` o el mecanismo acordado.
   Las pruebas se conectan al primero. `Produce`, `Fetch` y `ListOffsets` van
   al líder de la partición si `GetMetadata` anuncia nodos, y al mismo endpoint
-  si no los anuncia (ADR-009).
+  si no los anuncia (ADR-010).
 - Cada caso corresponde a una regla aceptada del contrato; no se convierten
   preguntas abiertas en aserciones hasta decidir su semántica.
 - Una diferencia entre implementaciones se corrige o se registra con su alcance

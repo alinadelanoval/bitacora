@@ -14,7 +14,7 @@ Validar entradas y mapear errores de forma explícita conforme al contrato.
 - `admin.go`: el servicio `Admin`.
   - `GetMetadata` responde con la imagen de metadatos de este nodo: los temas
     pedidos o, con la lista vacía, todos, ordenados por nombre, y los nodos
-    sin cercar con su dirección para clientes (ADR-009). Si algún tema no
+    sin cercar con su dirección para clientes (ADR-010). Si algún tema no
     existe, `UNKNOWN_TOPIC_OR_PARTITION`.
   - `CreateTopic` se lleva al controlador activo con `TopicCreator`
     (`controller.Forwarder` en `bitacorad`), de modo que cualquier nodo lo

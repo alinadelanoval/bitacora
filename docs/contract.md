@@ -34,7 +34,7 @@ especifica la semántica de sus operaciones.
 - **Cambios:** desde la congelación, cualquier cambio requiere un ADR que
   justifique el motivo, el efecto en los clientes y las pruebas afectadas.
 - **1.1 (propuesta,
-  [ADR-009](decisions/ADR-009-nodos-en-getmetadata.md)):** `GetMetadataResponse`
+  [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md)):** `GetMetadataResponse`
   anuncia los nodos disponibles con su dirección para clientes, para llegar al
   líder de cada partición. Es un campo nuevo: los clientes 1.0 lo ignoran.
 - **Decisiones relacionadas:**
