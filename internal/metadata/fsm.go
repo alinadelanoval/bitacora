@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -17,6 +18,15 @@ var ErrUnknownBroker = errors.New("metadata: nodo no registrado")
 // ErrStaleEpoch indica que un comando lleva un epoch que no es el actual del
 // nodo: viene de una encarnación anterior. El comando no cambia la imagen.
 var ErrStaleEpoch = errors.New("metadata: epoch obsoleto")
+
+// ErrTopicExists indica que ya existe un tema con ese nombre, creado por
+// otra petición. El comando no cambia la imagen.
+var ErrTopicExists = errors.New("metadata: el tema ya existe")
+
+// ErrInvalidAssignment indica que un CreateTopic no trae particiones, trae
+// una sin réplicas, repite un nodo en una partición o usa un nodo no
+// registrado. El comando no cambia la imagen.
+var ErrInvalidAssignment = errors.New("metadata: asignación de réplicas no válida")
 
 // FSM es la máquina de estados de metadatos: aplica los comandos del log en
 // orden y publica una imagen nueva tras cada uno.
@@ -80,7 +90,8 @@ func (f *FSM) Err() error {
 
 // Apply aplica la entrada e y publica la imagen resultante. Devuelve nil si
 // el comando se aplicó, o un error si se rechazó sin cambiar la imagen
-// (ErrUnknownBroker, ErrStaleEpoch) o no se pudo leer (ErrUnknownCommand).
+// (ErrUnknownBroker, ErrStaleEpoch, ErrTopicExists, ErrInvalidAssignment)
+// o no se pudo leer (ErrUnknownCommand).
 // Es determinista: la misma imagen y la misma entrada dan el mismo resultado
 // en todos los nodos.
 func (f *FSM) Apply(e raft.CommittedEntry) any {
@@ -119,6 +130,8 @@ func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
 		return setFenced(cur, index, c.Node, c.Epoch, false)
 	case Barrier:
 		return cur.at(index), nil
+	case CreateTopic:
+		return createTopic(cur, index, c)
 	default:
 		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
 	}
@@ -137,6 +150,40 @@ func setFenced(cur *Image, index uint64, node string, epoch uint64, fenced bool)
 	}
 	b.Fenced = fenced
 	return cur.withBroker(index, b), nil
+}
+
+// createTopic añade el tema de c si no existe. Un reintento de la misma
+// petición deja la imagen como estaba y no es un error.
+func createTopic(cur *Image, index uint64, c CreateTopic) (*Image, error) {
+	if old, ok := cur.topics[c.Topic]; ok {
+		if c.RequestID != "" && old.RequestID == c.RequestID {
+			return cur.at(index), nil
+		}
+		return cur.at(index), fmt.Errorf("%w: %s", ErrTopicExists, c.Topic)
+	}
+	if c.Topic == "" || len(c.Partitions) == 0 {
+		return cur.at(index), fmt.Errorf("%w: tema %q con %d particiones", ErrInvalidAssignment, c.Topic, len(c.Partitions))
+	}
+	t := Topic{Name: c.Topic, RequestID: c.RequestID, Created: index, Partitions: make([]Partition, len(c.Partitions))}
+	for i, pa := range c.Partitions {
+		if len(pa.Replicas) == 0 {
+			return cur.at(index), fmt.Errorf("%w: partición %d sin réplicas", ErrInvalidAssignment, i)
+		}
+		seen := make(map[string]bool, len(pa.Replicas))
+		for _, node := range pa.Replicas {
+			if _, ok := cur.brokers[node]; !ok || seen[node] {
+				return cur.at(index), fmt.Errorf("%w: partición %d, nodo %s repetido o no registrado", ErrInvalidAssignment, i, node)
+			}
+			seen[node] = true
+		}
+		t.Partitions[i] = Partition{
+			Index:    int32(i),
+			Replicas: slices.Clone(pa.Replicas),
+			ISR:      slices.Clone(pa.Replicas),
+			Leader:   pa.Replicas[0],
+		}
+	}
+	return cur.withTopic(index, t), nil
 }
 
 // publish hace visible img y deja un aviso en cada canal de Watch que no

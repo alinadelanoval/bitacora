@@ -126,16 +126,22 @@ func (l *Log) Propose(ctx context.Context, cmd Command) error {
 }
 
 // notController construye el error para quien llamó a un nodo que no es el
-// controlador activo, con la dirección del líder si este la ha registrado.
+// controlador activo.
 func (l *Log) notController() error {
-	st := l.node.Status()
+	return NotControllerFor(l.node.Status(), l.Current())
+}
+
+// NotControllerFor devuelve el error que da un nodo con estado st e imagen
+// img cuando no es el controlador activo: el líder que conoce y, si ese
+// líder se ha registrado, su dirección para clientes. Si no conoce líder, o
+// el líder es el propio nodo y aún no ha aplicado su barrera, el error va
+// vacío: no hay otro nodo al que mandar al cliente.
+func NotControllerFor(st raft.Status, img *Image) *NotControllerError {
 	if st.Leader == "" || st.Leader == st.ID {
-		// Sin líder conocido, o este nodo es el líder y aún no ha aplicado su
-		// barrera: no hay otro nodo al que mandar al cliente.
 		return &NotControllerError{}
 	}
 	e := &NotControllerError{Leader: string(st.Leader)}
-	if b, ok := l.Current().Broker(e.Leader); ok {
+	if b, ok := img.Broker(e.Leader); ok {
 		e.Addr = b.Addr
 	}
 	return e
