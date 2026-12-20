@@ -33,6 +33,10 @@ especifica la semántica de sus operaciones.
   `contracttest/`, sin relajar ninguna prueba.
 - **Cambios:** desde la congelación, cualquier cambio requiere un ADR que
   justifique el motivo, el efecto en los clientes y las pruebas afectadas.
+- **1.1 (propuesta,
+  [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md)):** `GetMetadataResponse`
+  anuncia los nodos disponibles con su dirección para clientes, para llegar al
+  líder de cada partición. Es un campo nuevo: los clientes 1.0 lo ignoran.
 - **Decisiones relacionadas:**
   [ADR-001](decisions/ADR-001-formato-de-lote-en-el-contrato.md), formato de
   lote;
@@ -92,7 +96,7 @@ implementadas.
 | `Heartbeat` | `group_id` y `member_id` válidos; `member_epoch ≥ -1`; al entrar, al menos un tema válido | Época del miembro, intervalo de latido, asignación utilizable y pendiente, época del grupo | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí, con el mismo `member_id` | En la asignación del miembro |
 | `CommitOffsets` | Miembro y época de miembro vigentes; particiones asignadas al miembro | Por partición, el mayor entre el offset confirmado y el pedido | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí | En `FetchCommittedOffsets` |
 | `FetchCommittedOffsets` | — | Offset confirmado por partición; las particiones sin commit no aparecen | `INVALID_REQUEST` | Sí | — |
-| `GetMetadata` | — | Líder, época, réplicas e ISR por partición | `UNKNOWN_TOPIC_OR_PARTITION` | Sí | — |
+| `GetMetadata` | — | Líder, época, réplicas e ISR por partición; nodos disponibles con su dirección (vacío si un solo endpoint atiende todas las particiones) | `UNKNOWN_TOPIC_OR_PARTITION` | Sí | — |
 | `CreateTopic` | Nombre válido (ver «Nombres»); `partitions ≥ 1`; factor de replicación válido | Metadatos del tema | `TOPIC_ALREADY_EXISTS`, `INVALID_REPLICATION_FACTOR`, `INVALID_REQUEST` | Sí, con el mismo `request_id` | En `GetMetadata` |
 | `InitProducerId` | Perfil completo | Identidad y época del productor | — | Sí, con el mismo `request_id` | — |
 | `ResetGroupOffsets` | Grupo vacío | Nuevas posiciones de lectura | `GROUP_NOT_EMPTY`, `INVALID_REQUEST` | Sí, con el mismo `request_id` y posiciones | En `FetchCommittedOffsets` |

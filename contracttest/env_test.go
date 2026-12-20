@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,9 @@ type env struct {
 	t       *testing.T
 	c       *client.Client
 	profile string
+
+	mu     sync.Mutex
+	byAddr map[string]*client.Client // conexiones con los líderes, por dirección
 }
 
 // connect conecta con el primer endpoint de BITACORA_ENDPOINTS o salta la prueba.
@@ -48,7 +52,50 @@ func connect(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	return &env{t: t, c: c, profile: profile}
+	return &env{t: t, c: c, profile: profile, byAddr: map[string]*client.Client{}}
+}
+
+// on devuelve la conexión con el líder de la partición, según los metadatos
+// del endpoint principal. Si la implementación no anuncia nodos (un solo
+// endpoint atiende todas las particiones), si el tema o la partición no
+// existen o si el líder no figura entre los nodos, devuelve la conexión
+// principal. Elige adónde va la petición, no qué se espera de ella.
+func (e *env) on(topic string, partition int32) *client.Client {
+	resp, err := e.c.Admin.GetMetadata(e.ctx(), &pb.GetMetadataRequest{Topics: []string{topic}})
+	if err != nil || resp.GetError() != pb.ErrorCode_ERROR_CODE_NONE {
+		return e.c
+	}
+	var leader string
+	for _, tm := range resp.GetTopics() {
+		for _, p := range tm.GetPartitions() {
+			if p.GetPartition() == partition {
+				leader = p.GetLeaderId()
+			}
+		}
+	}
+	for _, n := range resp.GetNodes() {
+		if n.GetNodeId() == leader && leader != "" {
+			return e.dial(n.GetAddress())
+		}
+	}
+	return e.c
+}
+
+// dial devuelve una conexión con addr, reutilizando la de una llamada anterior.
+func (e *env) dial(addr string) *client.Client {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if c, ok := e.byAddr[addr]; ok {
+		return c
+	}
+	c, err := client.Dial(addr)
+	if err != nil {
+		e.t.Errorf("conectar con el líder en %s: %v", addr, err)
+		return e.c
+	}
+	e.byAddr[addr] = c
+	e.t.Cleanup(func() { c.Close() })
+	return c
 }
 
 // requireComplete marca la prueba como «no aplica» contra una implementación básica.
@@ -92,7 +139,7 @@ func (e *env) produce(topic string, partition int32, values ...string) int64 {
 	for i, v := range values {
 		recs[i] = record.Record{TimestampMs: now, Value: []byte(v)}
 	}
-	base, err := e.c.Produce(e.ctx(), topic, partition, pb.Acks_ACKS_ALL, 10_000, recs)
+	base, err := e.on(topic, partition).Produce(e.ctx(), topic, partition, pb.Acks_ACKS_ALL, 10_000, recs)
 	if err != nil {
 		e.t.Fatalf("Produce: %v", err)
 	}
@@ -104,7 +151,7 @@ func (e *env) readAll(topic string, partition int32, offset int64) []record.Reco
 	e.t.Helper()
 	var out []record.Record
 	for {
-		recs, hw, err := e.c.Fetch(e.ctx(), topic, partition, offset, 1<<20, 0)
+		recs, hw, err := e.on(topic, partition).Fetch(e.ctx(), topic, partition, offset, 1<<20, 0)
 		if err != nil {
 			e.t.Fatalf("Fetch(%d): %v", offset, err)
 		}

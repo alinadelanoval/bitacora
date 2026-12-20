@@ -28,7 +28,8 @@ recibe el estado del canal, no un código del contrato.
 
 - `admin.go`: el servicio `Admin`.
   - `GetMetadata` responde con la imagen de metadatos de este nodo: los temas
-    pedidos o, con la lista vacía, todos, ordenados por nombre. Si alguno no
+    pedidos o, con la lista vacía, todos, ordenados por nombre, y los nodos
+    sin cercar con su dirección para clientes (ADR-010). Si algún tema no
     existe, `UNKNOWN_TOPIC_OR_PARTITION`.
   - `CreateTopic` se lleva al controlador activo con `TopicCreator`
     (`controller.Forwarder` en `bitacorad`), de modo que cualquier nodo lo
