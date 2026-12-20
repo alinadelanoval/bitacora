@@ -11,8 +11,8 @@ option go_package = "github.com/alinadelanoval/bitacora/gen/go/bitacora/controll
 // usan los nodos para registrarse y mantener su sesión, y las herramientas de
 // diagnóstico para consultar el estado del clúster.
 //
-// RegisterBroker, BrokerHeartbeat y CreateTopic solo los atiende el
-// controlador activo.
+// RegisterBroker, BrokerHeartbeat, CreateTopic y ElectLeader solo los atiende
+// el controlador activo.
 // Los demás nodos responden ERROR_CODE_NOT_CONTROLLER, con el identificador
 // del controlador en controller_id y su dirección para clientes en el
 // trailer bitacora-controller.
@@ -28,6 +28,10 @@ service Controller {
   // CreateTopic crea un tema. Cualquier nodo que recibe Admin.CreateTopic de
   // un cliente lo reenvía aquí al controlador activo, con la misma petición.
   rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse);
+  // ElectLeader da a una partición el líder pedido, que debe estar en su ISR
+  // y sin cercar. Sube el epoch de líder en uno. Si ya es el líder, no
+  // escribe nada y devuelve la partición tal como está.
+  rpc ElectLeader(ElectLeaderRequest) returns (ElectLeaderResponse);
 }
 
 message RegisterBrokerRequest {
@@ -114,4 +118,26 @@ message CreateTopicResponse {
   // El nodo que reenvió la petición espera a tenerlo aplicado antes de
   // responder al cliente, para que este vea el tema en GetMetadata.
   uint64 applied_index = 3;
+}
+
+message ElectLeaderRequest {
+  string topic = 1;
+  int32 partition = 2;
+  // Nodo que pasa a ser el líder.
+  string leader_id = 3;
+}
+
+message ElectLeaderResponse {
+  // ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION si la partición no existe;
+  // ERROR_CODE_INVALID_REQUEST si leader_id no está en el ISR o está cercado;
+  // ERROR_CODE_NOT_CONTROLLER si este nodo no es el controlador activo;
+  // ERROR_CODE_REQUEST_TIMED_OUT si no se sabe si el cambio se aplicó: se
+  // puede repetir, porque un líder que ya lo es no cambia nada.
+  bitacora.v1.ErrorCode error = 1;
+  // La partición tras el cambio.
+  bitacora.v1.PartitionMetadata partition = 2;
+  // Controlador conocido, si este nodo no lo es.
+  string controller_id = 3;
+  // Índice del log hasta el que estaba aplicada la imagen de la respuesta.
+  uint64 applied_index = 4;
 }
