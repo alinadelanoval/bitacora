@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
+	"github.com/alinadelanoval/bitacora/internal/replica"
 	"github.com/alinadelanoval/bitacora/internal/storage"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 	"google.golang.org/grpc"
@@ -21,15 +22,18 @@ import (
 
 const topic = "eventos"
 
-// catalog es un Partitions de prueba: los logs de un único tema.
+// catalog es un replica.Manager de prueba: los logs de un único tema, todos
+// con este nodo como líder.
 type catalog []storage.Log
 
-func (c catalog) Partition(t string, p int32) (storage.Log, error) {
+func (c catalog) Get(t string, p int32) (*replica.Partition, error) {
 	if t != topic || p < 0 || int(p) >= len(c) {
-		return nil, fmt.Errorf("%w: %s/%d", ErrUnknownTopicOrPartition, t, p)
+		return nil, fmt.Errorf("%w: %s/%d", replica.ErrUnknownTopicOrPartition, t, p)
 	}
-	return c[p], nil
+	return replica.NewLeader(c[p], leaderEpoch), nil
 }
+
+const leaderEpoch = 3
 
 // countingLog cuenta las lecturas: una espera sin sondeo lee una vez al
 // empezar y otra por cada avance del HW, nunca a intervalos.
@@ -55,13 +59,18 @@ func openPartition(t *testing.T) *storage.PartitionLog {
 
 // serve arranca un servidor gRPC con el servicio Log sobre parts y devuelve
 // un cliente conectado a él.
-func serve(t *testing.T, parts Partitions) *client.Client {
+func serve(t *testing.T, parts replica.Manager) *client.Client {
+	t.Helper()
+	return serveWith(t, parts)
+}
+
+func serveWith(t *testing.T, parts replica.Manager, opts ...grpc.ServerOption) *client.Client {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := grpc.NewServer()
+	srv := grpc.NewServer(opts...)
 	pb.RegisterLogServer(srv, NewLogService(parts))
 	go srv.Serve(lis)
 	t.Cleanup(srv.Stop)

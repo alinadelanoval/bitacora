@@ -5,11 +5,26 @@ Validar entradas y mapear errores de forma explícita conforme al contrato.
 
 ## Estado
 
-- `log.go`: el servicio `Log`. Por ahora implementa `Fetch`; `Produce` y
-  `ListOffsets` responden `UNIMPLEMENTED` hasta sus historias.
-- Las particiones llegan por la interfaz `Partitions`: mientras todas son
-  locales basta un catálogo de logs abiertos, y cuando llegue la replicación
-  la implementará el gestor de réplicas, que sabe si este nodo es la líder.
+- `log.go`: el servicio `Log`. Implementa `Produce` y `Fetch`; `ListOffsets`
+  responde `UNIMPLEMENTED` hasta su historia.
+- Las particiones llegan por `replica.Manager`: `Get(tema, partición)` da la
+  réplica líder local, o `ErrUnknownTopicOrPartition` o `ErrNotLeader`. El
+  servicio no decide cuándo un lote queda confirmado: lo decide la réplica.
+- `logging.go`: el interceptor `Logging`, que da a cada llamada un logger de
+  `slog` con `request_id`, `node`, `method` y, si la petición los lleva,
+  `topic` y `partition`.
+
+## `Produce`
+
+| `acks` | Respuesta |
+|---|---|
+| `ACKS_NONE` | En cuanto el lote pasa la validación, con `base_offset = -1`. La escritura sigue sin el productor, con su propio plazo de `timeout_ms`; si falla, se anota en el log. |
+| `ACKS_LEADER`, `ACKS_ALL` | Cuando la réplica ha escrito y confirmado el lote, con su offset base. Sin seguidoras, las dos esperan lo mismo; con la replicación, `ACKS_ALL` esperará a las réplicas sincronizadas. |
+
+Si la escritura no termina en `timeout_ms`, la respuesta es
+`REQUEST_TIMED_OUT`: el lote pudo escribirse, y el productor lo trata como un
+resultado indeterminado. Si lo que vence es el plazo del propio cliente, este
+recibe el estado del canal, no un código del contrato.
 
 - `admin.go`: el servicio `Admin`.
   - `GetMetadata` responde con la imagen de metadatos de este nodo: los temas
@@ -29,9 +44,16 @@ Los errores de dominio van en el campo `error` de la respuesta:
 
 | Error interno | `ErrorCode` |
 |---|---|
-| petición sin `partition`, `max_bytes ≤ 0`, `max_wait_ms < 0` | `INVALID_REQUEST` |
-| `ErrUnknownTopicOrPartition` | `UNKNOWN_TOPIC_OR_PARTITION` |
+| `Produce`: sin `partition`, `acks` sin especificar o desconocido, `timeout_ms ≤ 0`; lote con una regla de forma incumplida (`record.ErrInvalid`) | `INVALID_REQUEST` |
+| `Produce`: lote con longitud, versión o CRC incorrectos (`record.ErrCorrupt`) | `CORRUPT_MESSAGE` |
+| `Produce`: no termina en `timeout_ms` | `REQUEST_TIMED_OUT` |
+| `Fetch`: sin `partition`, `max_bytes ≤ 0`, `max_wait_ms < 0` | `INVALID_REQUEST` |
+| `replica.ErrUnknownTopicOrPartition` | `UNKNOWN_TOPIC_OR_PARTITION` |
+| `replica.ErrNotLeader` | `NOT_LEADER` |
 | `storage.ErrOffsetOutOfRange` | `OFFSET_OUT_OF_RANGE` |
+
+Un lote dañado al leerlo en `Fetch` no es `CORRUPT_MESSAGE`: es un fallo del
+almacenamiento de este nodo y se responde con `Internal`.
 
 Lo que no es un error del contrato se responde con un estado de gRPC:
 `Unavailable` si la partición se está cerrando, el estado del contexto si el
@@ -46,3 +68,13 @@ solo cuando el high watermark avanza: no sondea. Pide el canal antes de cada
 lectura, de modo que un avance que ocurra entre la lectura y la espera no se
 pierde. La espera termina también si el cliente cancela o la partición se
 cierra.
+
+## Logs
+
+Con `Logging` instalado, cada llamada deja una línea `rpc` con la duración y
+el resultado: en `Debug` si fue bien, en `Info` con un error de dominio o una
+cancelación (habitual en `Fetch` con espera) y en `Warn` con cualquier otro
+estado de gRPC. El `request_id` es el que envía el cliente en el metadato
+`x-request-id` o, si no lo envía, uno nuevo al azar; vuelve en la cabecera de
+la respuesta, para relacionar lo que vio el cliente con los logs del nodo. Lo
+que anoten los servicios durante la llamada lleva los mismos atributos.
