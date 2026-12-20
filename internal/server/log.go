@@ -14,33 +14,90 @@ import (
 	"time"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/record"
+	"github.com/alinadelanoval/bitacora/internal/replica"
 	"github.com/alinadelanoval/bitacora/internal/storage"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// Partitions da el log local de una partición.
-//
-// Es el punto de extensión hacia el gestor de réplicas: mientras todas las
-// particiones son locales basta con un catálogo de logs abiertos, y cuando
-// llegue la replicación será quien sepa si este nodo es la líder.
-type Partitions interface {
-	// Partition devuelve el log de la partición, o ErrUnknownTopicOrPartition.
-	Partition(topic string, partition int32) (storage.Log, error)
-}
-
-// ErrUnknownTopicOrPartition: el tema o la partición no existen en este nodo.
-var ErrUnknownTopicOrPartition = errors.New("tema o partición desconocidos")
-
-// LogService implementa el servicio Log del contrato. Por ahora, Fetch.
+// LogService implementa el servicio Log del contrato: Produce y Fetch.
 type LogService struct {
 	pb.UnimplementedLogServer
-	partitions Partitions
+	replicas replica.Manager
 }
 
-// NewLogService crea el servicio sobre las particiones de este nodo.
-func NewLogService(partitions Partitions) *LogService {
-	return &LogService{partitions: partitions}
+// NewLogService crea el servicio sobre las réplicas de este nodo.
+func NewLogService(replicas replica.Manager) *LogService {
+	return &LogService{replicas: replicas}
+}
+
+// Produce escribe un lote en la réplica líder de la partición y responde
+// según acks: con ACKS_NONE, al aceptar el lote y sin offset (-1); con
+// ACKS_LEADER y ACKS_ALL, cuando el lote está escrito y confirmado, con el
+// offset de su primer registro. Si timeout_ms vence antes, REQUEST_TIMED_OUT:
+// el lote pudo escribirse.
+func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.ProduceResponse, error) {
+	switch {
+	case req.Partition == nil,
+		req.GetAcks() == pb.Acks_ACKS_UNSPECIFIED,
+		req.GetTimeoutMs() <= 0:
+		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
+	}
+	if _, ok := pb.Acks_name[int32(req.GetAcks())]; !ok {
+		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
+	}
+	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
+	if err != nil {
+		return produceError(ctx, err)
+	}
+	timeout := time.Duration(req.GetTimeoutMs()) * time.Millisecond
+
+	if req.GetAcks() == pb.Acks_ACKS_NONE {
+		// El lote se comprueba antes de responder, para que un lote dañado no
+		// se dé por aceptado; la escritura sigue sin el productor, que ya no
+		// sabrá cómo terminó. No depende del contexto de la llamada, que gRPC
+		// cancela al responder.
+		if _, err := record.Validate(req.GetRecordBatch()); err != nil {
+			return produceError(ctx, err)
+		}
+		logger := loggerFrom(ctx)
+		go func() {
+			wctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+			if _, err := p.Append(wctx, req.GetRecordBatch()); err != nil {
+				logger.Warn("escritura con ACKS_NONE fallida", "error", err)
+			}
+		}()
+		return &pb.ProduceResponse{BaseOffset: -1, LogStartOffset: p.Log().LogStartOffset()}, nil
+	}
+
+	wctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	base, err := p.Append(wctx, req.GetRecordBatch())
+	if err != nil {
+		return produceError(ctx, err)
+	}
+	return &pb.ProduceResponse{BaseOffset: base, LogStartOffset: p.Log().LogStartOffset()}, nil
+}
+
+// produceError traduce un error de Produce. ctx es el de la llamada: si
+// venció el plazo de timeout_ms pero la llamada sigue viva, es
+// REQUEST_TIMED_OUT; si el cliente canceló o venció su propio plazo, el estado
+// de su contexto.
+func produceError(ctx context.Context, err error) (*pb.ProduceResponse, error) {
+	switch {
+	case errors.Is(err, record.ErrCorrupt):
+		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_CORRUPT_MESSAGE}, nil
+	case errors.Is(err, record.ErrInvalid):
+		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
+	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT}, nil
+	}
+	if code, ok := errorCode(err); ok {
+		return &pb.ProduceResponse{Error: code}, nil
+	}
+	return nil, statusOf(err)
 }
 
 // Fetch devuelve lotes completos desde el que contiene offset, hasta
@@ -56,10 +113,11 @@ func (s *LogService) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.Fetch
 	case req.GetMaxWaitMs() < 0:
 		return &pb.FetchResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
 	}
-	log, err := s.partitions.Partition(req.GetTopic(), req.GetPartition())
+	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
 	if err != nil {
 		return fetchError(err)
 	}
+	log := p.Log()
 
 	var timeout <-chan time.Time
 	if wait := time.Duration(req.GetMaxWaitMs()) * time.Millisecond; wait > 0 {
@@ -93,6 +151,9 @@ func fetchResponse(res storage.FetchResult) *pb.FetchResponse {
 		LogStartOffset: res.LogStartOffset}
 }
 
+// fetchError traduce un error de Fetch. Un lote dañado al leer es un fallo
+// del almacenamiento de este nodo, no del cliente: Internal, nunca
+// CORRUPT_MESSAGE.
 func fetchError(err error) (*pb.FetchResponse, error) {
 	if code, ok := errorCode(err); ok {
 		return &pb.FetchResponse{Error: code}, nil
@@ -100,11 +161,13 @@ func fetchError(err error) (*pb.FetchResponse, error) {
 	return nil, statusOf(err)
 }
 
-// errorCode traduce los errores de dominio a su ErrorCode.
+// errorCode traduce los errores de dominio comunes a su ErrorCode.
 func errorCode(err error) (pb.ErrorCode, bool) {
 	switch {
-	case errors.Is(err, ErrUnknownTopicOrPartition):
+	case errors.Is(err, replica.ErrUnknownTopicOrPartition):
 		return pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION, true
+	case errors.Is(err, replica.ErrNotLeader):
+		return pb.ErrorCode_ERROR_CODE_NOT_LEADER, true
 	case errors.Is(err, storage.ErrOffsetOutOfRange):
 		return pb.ErrorCode_ERROR_CODE_OFFSET_OUT_OF_RANGE, true
 	}
