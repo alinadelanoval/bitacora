@@ -126,3 +126,29 @@ func TestLeaderChanges_NewLeader_NotifiesWithTerm(t *testing.T) {
 		})
 	}
 }
+
+// Quien recibe «resultado desconocido» porque el líder dejó de serlo no debe
+// ver al nodo todavía como líder: el papel nuevo se publica antes de responder.
+func TestSetRole_LeaderStepsDown_StatusChangedBeforePendingAnswered(t *testing.T) {
+	cfg := testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir())
+	node, err := NewNode(cfg, &recordFSM{}, NewMemNetwork().Transport(cfg.ID), NewStateStore(cfg.Dir))
+	if err != nil {
+		t.Fatalf("NewNode: %v", err)
+	}
+	// Sin Start: esta goroutine es la única que toca el estado del nodo.
+	node.setRole(Leader)
+	done := make(chan proposeResult) // sin búfer: la respuesta espera a quien la lee
+	node.pending[7] = done
+	seen := make(chan Status)
+	go func() {
+		r := <-done
+		if !errors.Is(r.err, ErrResultUnknown) {
+			t.Errorf("respuesta %v; quiero ErrResultUnknown", r.err)
+		}
+		seen <- node.Status() // lo que consulta quien recibió la respuesta
+	}()
+	node.setRole(Follower)
+	if st := <-seen; st.Role == Leader {
+		t.Fatalf("al recibir la respuesta, Status dice %v", st.Role)
+	}
+}
