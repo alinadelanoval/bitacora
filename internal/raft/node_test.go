@@ -179,8 +179,13 @@ func TestNode_NoHeartbeatsAndPreVoteGranted_BecomesLeader(t *testing.T) {
 	node := startNode(t, net, testConfig("n1", []NodeID{"n2", "n3"}, t.TempDir()))
 
 	waitFor(t, leaderWait, "n1 líder", func() bool { return node.Status().Role == Leader })
-	if st := node.Status(); st.Term != 1 {
-		t.Errorf("término = %d; quiero 1", st.Term)
+	// El término puede ser mayor que 1: si los votos no llegan a tiempo, la
+	// elección se repite en el término siguiente.
+	if st := node.Status(); st.Term == 0 || st.Leader != "n1" {
+		t.Errorf("estado = %+v; quiero un término mayor que 0 y líder n1", st)
+	}
+	if n2.voteRequests.Load()+n3.voteRequests.Load() == 0 {
+		t.Error("n1 es líder sin haber pedido ningún voto")
 	}
 }
 

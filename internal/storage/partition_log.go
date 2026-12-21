@@ -134,7 +134,9 @@ func Open(opts Options) (*PartitionLog, error) {
 	signal := make(chan struct{})
 	l.hwSignal.Store(&signal)
 	go l.writer()
-	go l.checkpointer()
+	// El valor guardado se lee aquí, antes de que nadie pueda mover el HW: la
+	// goroutine puede tardar en arrancar y tomaría por guardado uno que no lo está.
+	go l.checkpointer(l.hw.Load())
 	return l, nil
 }
 
@@ -227,13 +229,12 @@ func writeHighWatermark(dir string, hw int64) error {
 }
 
 // checkpointer guarda el HW cada HWCheckpointInterval si ha cambiado, hasta
-// Close. Un fallo al guardar no detiene el log: queda el valor anterior, que es
+// Close. last es el valor que ya está en el archivo. Un fallo al guardar no detiene el log: queda el valor anterior, que es
 // menor y por tanto seguro, y se reintenta en la siguiente vuelta.
-func (l *PartitionLog) checkpointer() {
+func (l *PartitionLog) checkpointer(last int64) {
 	defer close(l.saved)
 	t := time.NewTicker(l.opts.HWCheckpointInterval)
 	defer t.Stop()
-	last := l.hw.Load()
 	for {
 		select {
 		case <-l.closing:
