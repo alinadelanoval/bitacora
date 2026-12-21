@@ -17,7 +17,8 @@ var allRoles = []Role{RoleProducer, RoleConsumer, RoleAdmin, RoleNode}
 func allMethods() []string {
 	var out []string
 	for _, fd := range []protoreflect.FileDescriptor{pb.File_bitacora_v1_bitacora_proto,
-		raftv1.File_bitacora_raft_v1_raft_proto, controllerv1.File_bitacora_controller_v1_controller_proto} {
+		raftv1.File_bitacora_raft_v1_raft_proto, controllerv1.File_bitacora_controller_v1_controller_proto,
+		controllerv1.File_bitacora_controller_v1_groups_proto} {
 		for i := range fd.Services().Len() {
 			s := fd.Services().Get(i)
 			for j := range s.Methods().Len() {
@@ -99,6 +100,7 @@ func TestPermissions_ContractTable(t *testing.T) {
 		{"/bitacora.controller.v1.Controller/ClusterStatus", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/ElectLeader", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/RegisterBroker", []Role{RoleNode}},
+		{"/bitacora.controller.v1.GroupCoordinator/ResetGroupOffsets", []Role{RoleNode}},
 	}
 	for _, c := range cases {
 		for _, r := range allRoles {

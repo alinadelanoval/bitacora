@@ -26,7 +26,7 @@ BITACORA_ENDPOINTS=127.0.0.1:9091 BITACORA_PROFILE=basic go test -count=1 ./cont
 `make contract-native` compila `bitacorad`, arranca cinco nodos en puertos
 libres con carpetas temporales y sin autenticación, espera a que los cinco se
 registren, ejecuta la suite contra el primero y los detiene. Mientras la
-versión nativa no tenga `ListOffsets` ni grupos, esas pruebas fallan con
+versión nativa no tenga `ListOffsets`, esa prueba falla con
 `UNIMPLEMENTED` y la orden termina con error; el resto debe pasar.
 
 Después de crear un tema, cada prueba espera a que todas sus particiones

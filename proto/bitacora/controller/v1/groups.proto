@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package bitacora.controller.v1;
+
+import "bitacora/v1/bitacora.proto";
+
+option go_package = "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1;controllerv1";
+
+// GroupCoordinator es el servicio interno de los grupos de consumidores. El
+// nodo que recibe de un cliente una operación de grupo la reenvía aquí, con la
+// misma petición, al controlador activo. Los demás nodos responden
+// ERROR_CODE_NOT_CONTROLLER sin cambiar nada. Todas las operaciones se pueden
+// repetir.
+service GroupCoordinator {
+  rpc GroupHeartbeat(GroupHeartbeatRequest) returns (GroupHeartbeatResponse);
+  rpc CommitGroupOffsets(CommitGroupOffsetsRequest) returns (CommitGroupOffsetsResponse);
+  rpc FetchGroupOffsets(FetchGroupOffsetsRequest) returns (FetchGroupOffsetsResponse);
+  rpc ResetGroupOffsets(ResetGroupOffsetsRequest) returns (ResetGroupOffsetsResponse);
+}
+
+message GroupHeartbeatRequest {
+  bitacora.v1.HeartbeatRequest request = 1;
+}
+
+message GroupHeartbeatResponse {
+  bitacora.v1.HeartbeatResponse response = 1;
+}
+
+message CommitGroupOffsetsRequest {
+  bitacora.v1.CommitOffsetsRequest request = 1;
+}
+
+message CommitGroupOffsetsResponse {
+  bitacora.v1.CommitOffsetsResponse response = 1;
+}
+
+message FetchGroupOffsetsRequest {
+  bitacora.v1.FetchCommittedOffsetsRequest request = 1;
+}
+
+message FetchGroupOffsetsResponse {
+  bitacora.v1.FetchCommittedOffsetsResponse response = 1;
+}
+
+message ResetGroupOffsetsRequest {
+  bitacora.v1.ResetGroupOffsetsRequest request = 1;
+}
+
+message ResetGroupOffsetsResponse {
+  bitacora.v1.ResetGroupOffsetsResponse response = 1;
+}

@@ -81,7 +81,7 @@ sin decidir. Lo que no está en la tabla está prohibido para todos.
 | `producer` | `Produce`, `InitProducerId`, `GetMetadata` |
 | `consumer` | `Fetch`, `ListOffsets`, el servicio `Groups` entero, `GetMetadata` |
 | `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets`, la consulta de estado del clúster y el cambio de líder de una partición |
-| `node` | Los servicios internos `Raft`, `Controller` y `Replication` |
+| `node` | Los servicios internos `Raft`, `Controller`, `GroupCoordinator` y `Replication` |
 
 `GetMetadata` es de todos los roles de cliente porque un productor y un
 consumidor lo necesitan para encontrar a la líder de cada partición; solo

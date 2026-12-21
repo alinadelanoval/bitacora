@@ -1,6 +1,7 @@
 // Command bitacorad ejecuta un nodo del grupo de metadatos: el log en disco,
 // el término y el voto, la máquina de estados de metadatos, el controlador y
-// los servicios internos Raft y Controller sobre gRPC, en --raft-addr.
+// el coordinador de los grupos, con sus servicios internos sobre gRPC, en
+// --raft-addr.
 //
 // Uso:
 //
@@ -9,9 +10,9 @@
 //	    [--addr 127.0.0.1:9101] [--init]
 //
 // Con --addr, el nodo atiende en esa dirección el servicio público Admin
-// (GetMetadata y CreateTopic), se registra en el controlador con ella y le
-// envía un heartbeat cada segundo. Sin --addr, solo forma parte del grupo de
-// metadatos.
+// (GetMetadata, CreateTopic y ResetGroupOffsets) y el servicio Groups, se
+// registra en el controlador con ella y le envía un heartbeat cada segundo. Sin
+// --addr, solo forma parte del grupo de metadatos.
 //
 // Con --tokens y --cluster-token-file, toda llamada debe traer un token
 // (docs/confianza.md): los servicios internos solo aceptan el token de
@@ -43,9 +44,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/controller"
+	"github.com/alinadelanoval/bitacora/internal/coordinator"
 	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/raft"
 	"github.com/alinadelanoval/bitacora/internal/replica"
@@ -210,6 +213,8 @@ func run(args []string) int {
 	raft.NewGRPCServer(node, node).Register(srv)
 	ctrlSrv := controller.NewGRPCServer(ctrl, ml, node.Status)
 	ctrlSrv.Register(srv)
+	groups := coordinator.New(coordinator.DefaultConfig(), ml, node.Status, logger)
+	controllerv1.RegisterGroupCoordinatorServer(srv, server.NewCoordination(groups))
 
 	var agent *controller.Agent
 	var replicas *replica.Local
@@ -235,7 +240,9 @@ func run(args []string) int {
 			MinInsyncReplicas: o.minISR,
 		}, ml)
 		pub := grpc.NewServer(publicOpts...)
-		server.NewAdmin(ml, fwd).Register(pub)
+		groupsSrv := server.NewGroups(fwd)
+		server.NewAdmin(ml, fwd, groupsSrv).Register(pub)
+		pb.RegisterGroupsServer(pub, groupsSrv)
 		pb.RegisterLogServer(pub, server.NewLogService(replicas))
 		pb.RegisterReplicationServer(srv, server.NewReplicationService(replicas))
 		go pub.Serve(pubLis)
@@ -261,6 +268,7 @@ func run(args []string) int {
 	var wg sync.WaitGroup
 	wg.Go(func() { ml.Run(ctx) })
 	wg.Go(func() { ctrl.Run(ctx) })
+	wg.Go(func() { groups.Run(ctx) })
 	if agent != nil {
 		wg.Go(func() { agent.Run(ctx) })
 	}
