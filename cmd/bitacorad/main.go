@@ -35,6 +35,7 @@ import (
 	"syscall"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/controller"
@@ -183,12 +184,15 @@ func run(args []string) int {
 		if err != nil {
 			return fail("no se pudo escuchar en --addr", err)
 		}
+		peersData := replica.NewPeers(grpc.WithTransportCredentials(insecure.NewCredentials()))
+		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
-			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base,
+			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base, Peers: peersData,
 		}, ml)
 		pub := grpc.NewServer()
 		server.NewAdmin(ml, fwd).Register(pub)
 		pb.RegisterLogServer(pub, server.NewLogService(replicas))
+		pb.RegisterReplicationServer(pub, server.NewReplicationService(replicas))
 		go pub.Serve(pubLis)
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
