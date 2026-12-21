@@ -14,6 +14,9 @@ func TestWriteRead_RoundTrip_KeepsFieldsAndLines(t *testing.T) {
 		{Op: OpProduce, TS: "t1", Topic: "w5", ID: "w-2", Acks: AcksAll, Result: ResultIndeterminate, Offset: Int64(-1), Error: "REQUEST_TIMED_OUT"},
 		{Op: OpRead, TS: "t2", Topic: "w5", Reader: FinalReader, Offset: Int64(0), Value: "w-1"},
 		{Op: OpFinalReadDone, TS: "t3", Topic: "w5", StartOffset: Int64(0), HighWatermark: Int64(1)},
+		{Op: OpAcquire, Topic: "w5", Group: "g", Member: "c1", MemberEpoch: 2, ElapsedUs: 5},
+		{Op: OpCommit, Topic: "w5", Group: "g", Member: "c1", MemberEpoch: 2, Offset: Int64(1), Result: ResultOK},
+		{Op: OpWatermark, Topic: "w5", HighWatermark: Int64(0), LeaderEpoch: Int32(0)},
 	}
 	for _, e := range in {
 		if err := w.Write(e); err != nil {
@@ -32,6 +35,9 @@ func TestWriteRead_RoundTrip_KeepsFieldsAndLines(t *testing.T) {
 			t.Errorf("entrada %d: Line = %d", i, out[i].Line)
 		}
 	}
+	if out[4].MemberEpoch != 2 || out[4].ElapsedUs != 5 || out[6].LeaderEpoch == nil || out[6].HighWatermark == nil {
+		t.Errorf("campos de grupo perdidos: %+v", out[4:])
+	}
 	if *out[0].Offset != 0 || out[0].LatencyUs != 900 || *out[3].HighWatermark != 1 || out[1].Error != "REQUEST_TIMED_OUT" {
 		t.Fatalf("campos perdidos: %+v", out)
 	}
@@ -39,13 +45,17 @@ func TestWriteRead_RoundTrip_KeepsFieldsAndLines(t *testing.T) {
 
 func TestRead_InvalidLines_ReportsLineNumber(t *testing.T) {
 	cases := map[string]string{
-		"json mal formado":  `{"op":"produce"`,
-		"campo desconocido": `{"op":"read","ts":"","topic":"t","partition":0,"reader":"final","offset":0,"value":"a","extra":1}`,
-		"op desconocida":    `{"op":"delete","ts":"","topic":"t","partition":0}`,
-		"ok sin offset":     `{"op":"produce","ts":"","topic":"t","partition":0,"id":"a","acks":"all","result":"ok"}`,
-		"acks desconocido":  `{"op":"produce","ts":"","topic":"t","partition":0,"id":"a","acks":"quorum","result":"fail"}`,
-		"read sin offset":   `{"op":"read","ts":"","topic":"t","partition":0,"reader":"final","value":"a"}`,
-		"done invertido":    `{"op":"final_read_done","ts":"","topic":"t","partition":0,"start_offset":5,"high_watermark":2}`,
+		"json mal formado":    `{"op":"produce"`,
+		"campo desconocido":   `{"op":"read","ts":"","topic":"t","partition":0,"reader":"final","offset":0,"value":"a","extra":1}`,
+		"op desconocida":      `{"op":"delete","ts":"","topic":"t","partition":0}`,
+		"ok sin offset":       `{"op":"produce","ts":"","topic":"t","partition":0,"id":"a","acks":"all","result":"ok"}`,
+		"acks desconocido":    `{"op":"produce","ts":"","topic":"t","partition":0,"id":"a","acks":"quorum","result":"fail"}`,
+		"read sin offset":     `{"op":"read","ts":"","topic":"t","partition":0,"reader":"final","value":"a"}`,
+		"acquire sin miembro": `{"op":"acquire","ts":"","topic":"t","partition":0,"group":"g"}`,
+		"commit sin offset":   `{"op":"commit","ts":"","topic":"t","partition":0,"group":"g","member":"c","result":"ok"}`,
+		"reset sin resultado": `{"op":"reset","ts":"","topic":"t","partition":0,"group":"g","offset":0}`,
+		"hw sin época":        `{"op":"watermark","ts":"","topic":"t","partition":0,"high_watermark":3}`,
+		"done invertido":      `{"op":"final_read_done","ts":"","topic":"t","partition":0,"start_offset":5,"high_watermark":2}`,
 	}
 	for name, line := range cases {
 		t.Run(name, func(t *testing.T) {

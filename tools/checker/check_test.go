@@ -73,9 +73,17 @@ func clean() *hist {
 	return h.final("a", "b", "c")
 }
 
+// needsMore son las propiedades que un historial de solo escrituras y lecturas
+// no puede decidir: faltan los eventos de grupo o las muestras de la líder.
+var needsMore = map[string]bool{"I-06": true, "I-07": true, "AI-04": true}
+
 func TestCheck_CleanHistory_AllVerified(t *testing.T) {
 	rep := Check("mem", clean().es)
 	for _, p := range rep.Properties {
+		if needsMore[p.ID] {
+			expect(t, p, NotEvaluable)
+			continue
+		}
 		expect(t, p, Verified)
 	}
 	if rep.Violated() {

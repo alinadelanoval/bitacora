@@ -25,7 +25,7 @@ las lecturas realizadas durante el experimento y los commits de offsets.
 Solo las escrituras `ok` generan obligación. Una escritura `indeterminate` puede
 aparecer en el log, a lo sumo una vez.
 
-### Formato (versión mínima, BIT-16)
+### Formato
 
 Una línea JSON por evento, con `op`, `ts` (RFC 3339), `topic` y `partition`.
 El paquete [`tools/history`](../history/history.go) lo escribe y lo lee, y
@@ -34,10 +34,14 @@ rechaza las líneas mal formadas o con campos desconocidos.
 | `op` | Campos propios | Significado |
 |---|---|---|
 | `produce` | `id`, `key`, `acks` (`none`, `leader`, `all`), `result`, `offset` (`-1` si no es `ok`), `error`, `latency_us`, `elapsed_us` | Una escritura y su resultado. El valor del registro es su `id`. `elapsed_us` es el tiempo desde el inicio de la carga con reloj monotónico; `ts`, la hora de pared, puede saltar y no sirve para medir intervalos. |
-| `read` | `reader`, `offset`, `value` | Un registro leído. La lectura final usa `reader: "final"`; las lecturas durante el experimento usan otro nombre, por ejemplo `probe`. |
+| `read` | `reader`, `offset`, `value` | Un registro leído. La lectura final usa `reader: "final"`; las lecturas durante el experimento usan otro nombre, por ejemplo `probe`. Las de un miembro de un grupo llevan además `group`, `member` y `elapsed_us`. |
+| `acquire`, `release` | `group`, `member`, `member_epoch`, `elapsed_us` | Un miembro empieza o deja de usar una partición. Si muere, o si el coordinador lo expulsa sin que lo sepa, quien escribe el historial anota el `release` en ese momento. |
+| `commit` | `group`, `member`, `member_epoch`, `offset`, `result`, `latency_us`, `elapsed_us` | Una confirmación de progreso: `offset` es el siguiente que el grupo debe leer. |
+| `reset` | `group`, `offset`, `result`, `elapsed_us` | Un cambio explícito de la posición del grupo. |
+| `watermark` | `leader_epoch`, `high_watermark`, `elapsed_us` | El high watermark que declara la líder de la partición. |
 | `final_read_done` | `start_offset`, `high_watermark` | La lectura final de la partición llegó a su HW: todo offset de `[start_offset, high_watermark)` tuvo que leerse. |
 
-Reglas que aplica la versión mínima:
+Reglas que aplica:
 
 - Solo una escritura `ok` con `acks: "all"` genera la obligación de I-03 y
   cuenta como reconocida en I-04. Con `ACKS_LEADER` el lote puede perderse si
@@ -45,6 +49,14 @@ Reglas que aplica la versión mínima:
 - I-01 se evalúa cuando un mismo lector relee un offset; I-02, I-03 e I-08
   necesitan la lectura final completa (`final_read_done`). Sin ellas, la
   propiedad queda `not_evaluable`.
+- I-06: tras recibir una partición, la primera lectura de un miembro debe empezar
+  en el mayor progreso confirmado. Una confirmación `indeterminate`, o en curso
+  en ese momento, pudo guardarse o no: se admiten los dos valores. Sin progreso
+  confirmado no hay nada que comprobar, porque decide el cliente.
+- I-07: dos periodos de uso de la misma partición por miembros distintos no se
+  solapan, y no se acepta el progreso de quien ya no la tiene.
+- AI-04: el high watermark no retrocede mientras no cambia la líder. Una líder
+  nueva puede empezar por debajo de la anterior; se cuenta, pero no es violación.
 - I-08: el generador mínimo envía cada `id` una sola vez y no reintenta, así que
   un `id` en dos offsets es un segundo efecto del sistema (por ejemplo, un
   reintento interno de Ray). Una escritura `fail` presente en el log también
@@ -61,7 +73,9 @@ Reglas que aplica la versión mínima:
 | `lost_write` | Registro `ok` con confirmación durable ausente en la lectura final, o con otro offset o valor | I-03 |
 | `divergent_ack` | Dos escrituras reconocidas distintas en el mismo (partición, offset); confirmaciones aceptadas durante una partición por un lado sin autoridad | I-04 |
 | `position_lost`, `silent_reset` | Posición confirmada no recuperada tras un reinicio, o sustituida sin una operación explícita | I-06 |
-| `dual_owner` | Dos propietarios de la misma partición en un mismo instante (requiere logs del coordinador) | I-07 |
+| `dual_owner` | Dos miembros de un grupo usan la misma partición a la vez | I-07 |
+| `stale_commit` | Progreso aceptado a un miembro cuando la partición ya es de otro | I-07 |
+| `hw_regression` | El high watermark retrocede con la misma líder | AI-04 |
 | `duplicate` | Identificador lógico con más de un registro bajo identidad vigente | I-08 |
 | `rejected_write_present` | Escritura con resultado `fail` (el sistema dijo que no tuvo efecto) presente en la lectura final; un reintento del cliente la duplicaría | I-08 |
 | `unauthorized_effect` | Cambio de estado tras una operación rechazada por rol | I-09 |
@@ -85,8 +99,9 @@ go run ./tools/checker -history history.ndjson -json checker.json
 ```
 
 Sale con `0` si ninguna propiedad está violada, `1` si alguna lo está y `2` si
-el historial no se puede leer. La versión mínima evalúa I-01, I-02, I-03, I-04
-e I-08; BIT-90 añade el resto.
+el historial no se puede leer. Evalúa I-01, I-02, I-03, I-04, I-06,
+I-07, I-08 y AI-04. `testdata/` tiene un historial que cumple cada propiedad de
+consumo y otro que la viola.
 
 Las propiedades de arquitectura (`AI-*`) que se verifican con logs de nodos
 (por ejemplo, `AI-02`) se comprueban con el mismo informe cuando se aportan

@@ -23,11 +23,11 @@ func TestRun_CleanHistory_ExitsZeroAndWritesJSON(t *testing.T) {
 	if err := json.Unmarshal(b, &rep); err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Properties) != 5 || rep.Entries != 6 {
+	if len(rep.Properties) != 8 || rep.Entries != 6 {
 		t.Fatalf("informe: %+v", rep)
 	}
 	for _, p := range rep.Properties {
-		if p.Status != Verified {
+		if (p.Status != Verified) != needsMore[p.ID] {
 			t.Errorf("%s = %s (%s)", p.ID, p.Status, p.Detail)
 		}
 	}

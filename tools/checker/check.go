@@ -123,11 +123,12 @@ func (s *state) finalComplete(k tp) bool { _, ok := s.done[k]; return ok }
 // una escritura indeterminada no obliga (docs/contract.md).
 func durable(e history.Entry) bool { return e.Result == history.ResultOK && e.Acks == history.AcksAll }
 
-// Check evalúa I-01, I-02, I-03, I-04 e I-08 sobre el historial.
+// Check evalúa sobre el historial I-01 a I-04, I-06, I-07, I-08 y AI-04.
 func Check(path string, entries []history.Entry) *Report {
 	s := index(entries)
 	return &Report{History: path, Entries: len(entries), Properties: []Property{
-		checkI01(s), checkI02(s), checkI03(s), checkI04(s), checkI08(s),
+		checkI01(s), checkI02(s), checkI03(s), checkI04(s),
+		checkI06(entries), checkI07(entries), checkI08(s), checkAI04(entries),
 	}}
 }
 
@@ -396,8 +397,8 @@ func checkI04(s *state) Property {
 
 // checkI08: ningún id aparece más de una vez en la lectura final, y ninguna
 // escritura rechazada (fail) aparece en ella. El generador mínimo envía cada
-// id una sola vez y no reintenta, así que una repetición es un segundo efecto
-// producido por el sistema. Una escritura rechazada que sí tuvo efecto engaña
+// id una sola vez, y un productor con identidad reintenta sin duplicar: en los
+// dos casos, una repetición es un segundo efecto producido por el sistema. Una escritura rechazada que sí tuvo efecto engaña
 // al cliente: si la reintenta, la duplica (docs/contract.md, «Resultado
 // indeterminado»).
 func checkI08(s *state) Property {
@@ -452,6 +453,6 @@ func checkI08(s *state) Property {
 	}
 	sortAnomalies(p.Anomalies)
 	p.Status = status(p.Anomalies)
-	p.Detail = fmt.Sprintf("particiones con lectura final completa: %d; cada id se envía una sola vez", len(s.done))
+	p.Detail = fmt.Sprintf("particiones con lectura final completa: %d; cada id es una sola escritura", len(s.done))
 	return p
 }
