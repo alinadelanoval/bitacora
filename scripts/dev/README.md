@@ -7,8 +7,20 @@ metadatos (`bitacorad`), `n1` a `n5`, con el servicio interno Raft en
 directorio (`--init`); después los nodos arrancan con el estado que dejaron.
 `make cluster` termina cuando los cinco se han registrado en el controlador y
 están disponibles, o falla a los 20 s; así, lo que se lance después encuentra
-el grupo listo. El estado se consulta con
-`bitacora cluster status --addr 127.0.0.1:7101`.
+el grupo listo.
+
+El grupo arranca con autenticación por token
+([`docs/confianza.md`](../../docs/confianza.md)). La primera vez, el script
+crea en `data/dev/cluster/auth/` el token de clúster que comparten los nodos,
+el archivo `tokens.json` con el hash de un token por rol de cliente y, para
+usarlos, `producer.token`, `consumer.token` y `admin.token`, todos legibles
+solo por su dueño. Los arranques siguientes reutilizan los mismos tokens. La
+CLI toma el token de `BITACORA_TOKEN`:
+
+```sh
+export BITACORA_TOKEN=$(cat data/dev/cluster/auth/admin.token)
+bitacora cluster status --addr 127.0.0.1:7101
+```
 
 Desde la raíz del repositorio:
 

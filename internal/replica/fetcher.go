@@ -49,7 +49,11 @@ func (p *Peers) Client(addr string) (pb.ReplicationClient, error) {
 	if c, ok := p.conns[addr]; ok {
 		return pb.NewReplicationClient(c), nil
 	}
-	c, err := grpc.NewClient(addr, p.opts...)
+	// passthrough entrega la dirección sin resolverla y sin elegir entre
+	// varias; sin reintentos ni configuración de servicio, gRPC no repite una
+	// petición por su cuenta: los reintentos de la copia son los de fetcher.
+	c, err := grpc.NewClient("passthrough:///"+addr, append([]grpc.DialOption{
+		grpc.WithDisableRetry(), grpc.WithDisableServiceConfig()}, p.opts...)...)
 	if err != nil {
 		return nil, fmt.Errorf("conectar con %s: %w", addr, err)
 	}

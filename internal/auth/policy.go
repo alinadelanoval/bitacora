@@ -49,7 +49,8 @@ func parseRole(s string) (Role, error) {
 // GetMetadata es de todos los roles de cliente: un productor y un consumidor
 // lo necesitan para encontrar a la líder de cada partición. Los servicios
 // internos (Replication, Raft, Controller) son solo del rol node, salvo
-// ClusterStatus, la consulta de estado que usa la CLI de administración.
+// ClusterStatus y ElectLeader, la consulta de estado y el cambio de líder que
+// usa la CLI de administración.
 var permissions = map[Role][]string{
 	RoleProducer: {
 		"/bitacora.v1.Log/Produce",
@@ -67,6 +68,7 @@ var permissions = map[Role][]string{
 		"/bitacora.v1.Admin/CreateTopic",
 		"/bitacora.v1.Admin/ResetGroupOffsets",
 		"/bitacora.controller.v1.Controller/ClusterStatus",
+		"/bitacora.controller.v1.Controller/ElectLeader",
 	},
 	RoleNode: {
 		"/bitacora.v1.Replication/",
@@ -79,8 +81,9 @@ var permissions = map[Role][]string{
 // llamadas rechazadas, la auditoría anota cada una de estas aunque se
 // permita, con su resultado.
 var audited = map[string]bool{
-	"/bitacora.v1.Admin/CreateTopic":       true,
-	"/bitacora.v1.Admin/ResetGroupOffsets": true,
+	"/bitacora.v1.Admin/CreateTopic":                 true,
+	"/bitacora.v1.Admin/ResetGroupOffsets":           true,
+	"/bitacora.controller.v1.Controller/ElectLeader": true,
 }
 
 // Allowed dice si el rol puede llamar al método gRPC (de la forma

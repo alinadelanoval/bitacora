@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 
 import argparse
+import hashlib
 import json
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -20,6 +22,41 @@ FIRST_RAFT_PORT = 7101
 FIRST_CLIENT_PORT = 9101
 # How long `start` waits for every node to be registered and unfenced.
 READY_TIMEOUT_S = 20.0
+# Token files of the local cluster (docs/confianza.md): the cluster token the
+# nodes share, the client tokens file the nodes read (hashes only) and one
+# plaintext token per client role, for the CLI and the clients.
+AUTH_DIR = STATE_DIR / "auth"
+CLUSTER_TOKEN_FILE = AUTH_DIR / "cluster-token"
+TOKENS_FILE = AUTH_DIR / "tokens.json"
+CLIENT_ROLES = ("producer", "consumer", "admin")
+
+
+def write_secret(path: Path, content: str) -> None:
+    # Created with 0600 from the start, so the secret is never readable by others.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(content + "\n")
+
+
+def ensure_tokens() -> None:
+    """Create the cluster token and one token per client role the first time.
+
+    Later starts reuse them, so tokens handed to clients keep working.
+    """
+    if CLUSTER_TOKEN_FILE.exists() and TOKENS_FILE.exists():
+        return
+    AUTH_DIR.mkdir(parents=True, exist_ok=True)
+    for path in [CLUSTER_TOKEN_FILE, TOKENS_FILE, *(AUTH_DIR / f"{role}.token" for role in CLIENT_ROLES)]:
+        path.unlink(missing_ok=True)
+    write_secret(CLUSTER_TOKEN_FILE, secrets.token_hex(32))
+    principals = []
+    for role in CLIENT_ROLES:
+        token = secrets.token_hex(32)
+        write_secret(AUTH_DIR / f"{role}.token", token)
+        principals.append(
+            {"name": f"dev-{role}", "role": role, "token_sha256": hashlib.sha256(token.encode()).hexdigest()}
+        )
+    TOKENS_FILE.write_text(json.dumps({"principals": principals}, indent=2) + "\n")
 
 
 def raft_addr(index: int) -> str:
@@ -130,6 +167,7 @@ def start_cluster() -> None:
         STATE_FILE.unlink(missing_ok=True)
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_tokens()
     run_id = uuid.uuid4().hex
     processes: list[subprocess.Popen[bytes]] = []
     entries: list[dict[str, str]] = []
@@ -161,6 +199,10 @@ def start_cluster() -> None:
                 str(data_dir),
                 "--run-id",
                 run_id,
+                "--tokens",
+                str(TOKENS_FILE),
+                "--cluster-token-file",
+                str(CLUSTER_TOKEN_FILE),
             ]
             if first_start:
                 command.append("--init")
@@ -211,6 +253,8 @@ def start_cluster() -> None:
     for entry in entries:
         print(f"started {entry['node_id']} (pid {entry['pid']})")
     print("all nodes registered and available")
+    print(f"client tokens: {AUTH_DIR}/{{{','.join(CLIENT_ROLES)}}}.token")
+    print(f"for the CLI:   export BITACORA_TOKEN=$(cat {AUTH_DIR / 'admin.token'})")
 
 
 def stop_cluster() -> None:

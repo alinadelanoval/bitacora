@@ -13,6 +13,7 @@ import (
 
 	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/pkg/client"
 )
 
 // runElect ejecuta partitions elect con los flags de args: pide al
@@ -24,6 +25,7 @@ func runElect(args []string, stdout, stderr io.Writer) int {
 	leader := fs.String("leader", "", "nodo que pasa a ser el líder; debe estar en el ISR")
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del controlador")
 	timeout := fs.Duration("timeout", 5*time.Second, "plazo de la orden")
+	token := tokenFlag(fs)
 	var topic string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		topic, args = args[0], args[1:]
@@ -41,6 +43,7 @@ func runElect(args []string, stdout, stderr io.Writer) int {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDisableRetry(),
 		grpc.WithDisableServiceConfig(),
+		client.WithToken(*token),
 	)
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %v\n", err)
