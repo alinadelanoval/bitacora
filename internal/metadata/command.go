@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/alinadelanoval/bitacora/internal/group"
 )
 
 // CommandType identifica el tipo de un comando de metadatos en el log.
@@ -20,6 +22,9 @@ const (
 	TypeCreateTopic    CommandType = "CreateTopic"
 	TypeLeaderChange   CommandType = "LeaderChange"
 	TypeISRChange      CommandType = "IsrChange"
+	TypeGroupChange    CommandType = "GroupChange"
+	TypeCommitOffsets  CommandType = "CommitOffsets"
+	TypeResetOffsets   CommandType = "ResetOffsets"
 )
 
 // commandVersion es la versión del formato de todos los comandos. Un nodo
@@ -117,6 +122,42 @@ type ISRChange struct {
 	PartitionEpoch int32    `json:"partition_epoch"` // epoch que el cambio sustituye
 }
 
+// GroupChange cambia la membresía de un grupo de consumidores, o lo crea. Se
+// aplica solo si Revision es la revisión actual del grupo (0 si no existe): así,
+// de dos cambios decididos sobre el mismo estado solo se aplica uno, y ninguna
+// partición acaba en dos miembros.
+type GroupChange struct {
+	Group    string      `json:"group"`
+	Revision uint64      `json:"revision"` // revisión que el cambio sustituye
+	State    group.State `json:"state"`
+}
+
+// CommitOffsets guarda el progreso confirmado de un grupo. Para cada partición
+// se conserva el mayor offset, de modo que un comando repetido o que llega tarde
+// no hace retroceder a nadie. Se aplica solo si Revision es la revisión actual
+// del grupo: con otra, quien confirma puede haber dejado de tener la partición.
+type CommitOffsets struct {
+	Group    string            `json:"group"`
+	Revision uint64            `json:"revision"`
+	Offsets  []PartitionOffset `json:"offsets"`
+}
+
+// ResetOffsets fija la posición de un grupo, aunque retroceda. Se aplica solo si
+// Revision es la revisión actual del grupo y no tiene miembros: la siguiente
+// confirmación de un miembro activo pisaría la posición nueva.
+type ResetOffsets struct {
+	Group    string            `json:"group"`
+	Revision uint64            `json:"revision"`
+	Offsets  []PartitionOffset `json:"offsets"`
+}
+
+// PartitionOffset es el siguiente offset que un grupo debe leer de una
+// partición.
+type PartitionOffset struct {
+	group.Partition
+	Next int64 `json:"next"`
+}
+
 // Type devuelve TypeRegisterBroker.
 func (RegisterBroker) Type() CommandType { return TypeRegisterBroker }
 
@@ -137,6 +178,15 @@ func (LeaderChange) Type() CommandType { return TypeLeaderChange }
 
 // Type devuelve TypeISRChange.
 func (ISRChange) Type() CommandType { return TypeISRChange }
+
+// Type devuelve TypeGroupChange.
+func (GroupChange) Type() CommandType { return TypeGroupChange }
+
+// Type devuelve TypeCommitOffsets.
+func (CommitOffsets) Type() CommandType { return TypeCommitOffsets }
+
+// Type devuelve TypeResetOffsets.
+func (ResetOffsets) Type() CommandType { return TypeResetOffsets }
 
 // envelope es la forma de cada entrada en el log: el tipo y la versión
 // delante, para saber cómo leer los datos antes de leerlos.
@@ -186,6 +236,12 @@ func Decode(b []byte) (Command, error) {
 		c, err = decodePayload[LeaderChange](env.Payload)
 	case TypeISRChange:
 		c, err = decodePayload[ISRChange](env.Payload)
+	case TypeGroupChange:
+		c, err = decodePayload[GroupChange](env.Payload)
+	case TypeCommitOffsets:
+		c, err = decodePayload[CommitOffsets](env.Payload)
+	case TypeResetOffsets:
+		c, err = decodePayload[ResetOffsets](env.Payload)
 	default:
 		return nil, fmt.Errorf("%w: tipo %q", ErrUnknownCommand, env.Type)
 	}
