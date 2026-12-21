@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	grpcstatus "google.golang.org/grpc/status"
 
 	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
@@ -132,6 +134,21 @@ func TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLead
 		if got[i] != want[i] {
 			t.Fatalf("épocas de los lotes %v; se esperaba %v", got, want)
 		}
+	}
+}
+
+// Replication es interno: la dirección de clientes no lo sirve.
+func TestReplicationProcesses_PublicAddress_DoesNotServeReplicaFetch(t *testing.T) {
+	c := newClusterWith(t, true)
+	c.controllerNode(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := bitacorav1.NewReplicationClient(public(t, c.nodes[0])).ReplicaFetch(ctx, grpc.WaitForReady(true))
+	if err == nil {
+		_, err = stream.Recv()
+	}
+	if got := grpcstatus.Code(err); got != codes.Unimplemented {
+		t.Fatalf("ReplicaFetch en la dirección de clientes: %v; se esperaba Unimplemented", err)
 	}
 }
 

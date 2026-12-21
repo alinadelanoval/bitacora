@@ -26,28 +26,34 @@ const (
 	fetchBackoff = time.Second
 )
 
-// Peers da un cliente del servicio Replication por dirección de nodo, con una
-// sola conexión por dirección: gRPC lleva todos los streams de copia hacia un
-// mismo nodo sobre ella. Es seguro con varias goroutines.
+// Peers da un cliente del servicio Replication por nodo, con una sola conexión
+// con cada uno: gRPC lleva todos los streams de copia hacia un mismo nodo sobre
+// ella. Es seguro con varias goroutines.
 type Peers struct {
+	addrs map[string]string // dirección interna de cada nodo
 	opts  []grpc.DialOption
 	mu    sync.Mutex
-	conns map[string]*grpc.ClientConn
+	conns map[string]*grpc.ClientConn // por identificador de nodo
 }
 
-// NewPeers crea el conjunto de conexiones; opts se añaden a cada una (por
+// NewPeers crea el conjunto de conexiones con los nodos de addrs, que da la
+// dirección interna de cada identificador; opts se añaden a cada conexión (por
 // ejemplo, las credenciales de nodo). La conexión se establece la primera vez
 // que se usa.
-func NewPeers(opts ...grpc.DialOption) *Peers {
-	return &Peers{opts: opts, conns: map[string]*grpc.ClientConn{}}
+func NewPeers(addrs map[string]string, opts ...grpc.DialOption) *Peers {
+	return &Peers{addrs: addrs, opts: opts, conns: map[string]*grpc.ClientConn{}}
 }
 
-// Client devuelve el cliente de Replication de addr.
-func (p *Peers) Client(addr string) (pb.ReplicationClient, error) {
+// Client devuelve el cliente de Replication del nodo node.
+func (p *Peers) Client(node string) (pb.ReplicationClient, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if c, ok := p.conns[addr]; ok {
+	if c, ok := p.conns[node]; ok {
 		return pb.NewReplicationClient(c), nil
+	}
+	addr, ok := p.addrs[node]
+	if !ok {
+		return nil, fmt.Errorf("sin dirección interna de %s", node)
 	}
 	// passthrough entrega la dirección sin resolverla y sin elegir entre
 	// varias; sin reintentos ni configuración de servicio, gRPC no repite una
@@ -55,9 +61,9 @@ func (p *Peers) Client(addr string) (pb.ReplicationClient, error) {
 	c, err := grpc.NewClient("passthrough:///"+addr, append([]grpc.DialOption{
 		grpc.WithDisableRetry(), grpc.WithDisableServiceConfig()}, p.opts...)...)
 	if err != nil {
-		return nil, fmt.Errorf("conectar con %s: %w", addr, err)
+		return nil, fmt.Errorf("conectar con %s (%s): %w", node, addr, err)
 	}
-	p.conns[addr] = c
+	p.conns[node] = c
 	return pb.NewReplicationClient(c), nil
 }
 
@@ -66,9 +72,9 @@ func (p *Peers) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var errs []error
-	for addr, c := range p.conns {
+	for node, c := range p.conns {
 		if err := c.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("cerrar %s: %w", addr, err))
+			errs = append(errs, fmt.Errorf("cerrar %s: %w", node, err))
 		}
 	}
 	p.conns = map[string]*grpc.ClientConn{}

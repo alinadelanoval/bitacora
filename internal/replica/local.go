@@ -200,7 +200,7 @@ topics:
 					continue
 				}
 				st := l.newState(log, want, p)
-				st.fetch = l.newFetcher(img, k, st)
+				st.fetch = l.newFetcher(k, st)
 				set(k, st)
 				l.logger.Info("réplica abierta", "topic", k.topic, "partition", k.partition,
 					"role", want.String(), "leader", p.Leader, "leader_epoch", p.LeaderEpoch, "index", img.Index())
@@ -215,7 +215,7 @@ topics:
 				old.fetch.stop()
 				old.part.retire()
 				st := l.newState(old.log, want, p)
-				st.fetch = l.newFetcher(img, k, st)
+				st.fetch = l.newFetcher(k, st)
 				set(k, st)
 				l.logger.Info("cambio de rol", "topic", k.topic, "partition", k.partition,
 					"from", old.role.String(), "role", want.String(), "leader", p.Leader,
@@ -256,21 +256,16 @@ func (l *Local) newState(log *notifyingLog, role Role, p metadata.Partition) *re
 }
 
 // newFetcher prepara, sin arrancarla, la copia de una réplica seguidora desde
-// su líder. Devuelve nil si la réplica es líder, si no hay de quién copiar o
-// si la imagen no da la dirección de la líder.
-func (l *Local) newFetcher(img *metadata.Image, k key, st *replicaState) *fetcher {
+// su líder. Devuelve nil si la réplica es líder, si no hay de quién copiar o si
+// no se conoce la dirección interna de la líder.
+func (l *Local) newFetcher(k key, st *replicaState) *fetcher {
 	if st.role != Follower || l.cfg.Peers == nil || st.leader == "" {
 		return nil // con la partición sin líder no hay de quién copiar
 	}
-	b, ok := img.Broker(st.leader)
-	if !ok || b.Addr == "" {
-		l.logger.Warn("sin dirección de la líder: la réplica no copia", "topic", k.topic,
-			"partition", k.partition, "leader", st.leader, "leader_epoch", st.epoch)
-		return nil
-	}
-	client, err := l.cfg.Peers.Client(b.Addr)
+	client, err := l.cfg.Peers.Client(st.leader)
 	if err != nil {
-		l.logger.Error("no se pudo preparar la copia", "topic", k.topic, "partition", k.partition, "err", err)
+		l.logger.Error("la réplica no copia", "topic", k.topic, "partition", k.partition,
+			"leader", st.leader, "leader_epoch", st.epoch, "err", err)
 		return nil
 	}
 	return &fetcher{k: k, node: l.cfg.Node, leader: st.leader, epoch: st.epoch,

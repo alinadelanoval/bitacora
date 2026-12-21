@@ -21,8 +21,8 @@ bitacorad --node-id n1 --cluster-id dev --raft-addr 127.0.0.1:7101 \
 |---|---|
 | `--node-id` | Identificador del nodo |
 | `--cluster-id` | Identificador del grupo; el directorio solo se usa con el mismo |
-| `--raft-addr` | Dirección donde escucha el servicio interno Raft |
-| `--addr` | Dirección para clientes, donde se sirve `Admin`. Si se da, el nodo se registra en el controlador con ella y le envía un heartbeat cada segundo; sin ella, solo forma parte del grupo de metadatos |
+| `--raft-addr` | Dirección interna, solo para los demás nodos: sirve `Raft`, `Controller` y `Replication` |
+| `--addr` | Dirección para clientes, donde se sirven `Log` y `Admin`. Si se da, el nodo se registra en el controlador con ella y le envía un heartbeat cada segundo; sin ella, solo forma parte del grupo de metadatos |
 | `--peers` | Los demás nodos, `id=host:puerto` separados por comas |
 | `--data-dir` | Directorio del estado: `node.json`, `raft-state.json`, `raft-log` y `applied.ndjson` |
 | `--init` | Crea la identidad del directorio si no existe; nunca sobre un estado existente |
@@ -33,8 +33,8 @@ bitacorad --node-id n1 --cluster-id dev --raft-addr 127.0.0.1:7101 \
 Con `--tokens` y `--cluster-token-file`, toda llamada debe traer un token
 ([`docs/confianza.md`](../../docs/confianza.md)). Los servicios internos de
 `--raft-addr` solo aceptan el token de clúster, que el nodo envía también en
-sus propias llamadas a los demás: el transporte Raft, el registro y los
-heartbeats y el reenvío de `CreateTopic`. El servicio público de `--addr`
+sus propias llamadas a los demás: el transporte Raft, la copia de
+las seguidoras, el registro y los heartbeats y el reenvío de `CreateTopic`. El servicio público de `--addr`
 acepta los tokens de cliente según su rol. Cada rechazo y cada `CreateTopic`
 dejan un evento `auditoría` en el log del nodo. Sin los dos flags, el nodo no
 autentica a nadie (perfil básico) y lo avisa al arrancar.
