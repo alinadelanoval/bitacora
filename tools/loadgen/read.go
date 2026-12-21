@@ -5,18 +5,16 @@ import (
 	"fmt"
 	"time"
 
-	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
-	"github.com/alinadelanoval/bitacora/pkg/client"
 	"github.com/alinadelanoval/bitacora/tools/history"
 )
 
 // readRange lee [from, to) de una partición y devuelve sus registros como
 // entradas read del lector dado, sin escribirlas todavía.
-func readRange(ctx context.Context, c *client.Client, topic string, part int32, reader string, from, to int64,
+func readRange(ctx context.Context, rt *router, part int32, reader string, from, to int64,
 ) ([]history.Entry, error) {
 	var out []history.Entry
 	for off := from; off < to; {
-		recs, _, err := c.Fetch(ctx, topic, part, off, fetchBytes, 0)
+		recs, _, err := rt.fetch(ctx, part, off)
 		if err != nil {
 			return nil, err
 		}
@@ -31,7 +29,7 @@ func readRange(ctx context.Context, c *client.Client, topic string, part int32, 
 				// Un hueco o un desorden se registra tal cual: lo juzga el Checker.
 				off = r.Offset
 			}
-			out = append(out, history.Entry{Op: history.OpRead, TS: now(), Topic: topic, Partition: part,
+			out = append(out, history.Entry{Op: history.OpRead, TS: now(), Topic: rt.topic, Partition: part,
 				Reader: reader, Offset: history.Int64(r.Offset), Value: string(r.Value)})
 			off++
 		}
@@ -45,7 +43,7 @@ func readRange(ctx context.Context, c *client.Client, topic string, part int32, 
 // se leen antes y después de él, que es lo que permite evaluar I-01. Los
 // errores (por ejemplo NOT_LEADER durante un cambio de líder) se cuentan y la
 // pasada se repite en el siguiente intervalo desde el mismo punto.
-func probe(ctx context.Context, c *client.Client, w Workload, out *history.Writer) (passes, errs int) {
+func probe(ctx context.Context, rt *router, w Workload, out *history.Writer) (passes, errs int) {
 	tick := time.NewTicker(time.Duration(w.ProbeIntervalMs) * time.Millisecond)
 	defer tick.Stop()
 	prev := make([]int64, w.Partitions) // HW leído en la última pasada correcta
@@ -56,10 +54,10 @@ func probe(ctx context.Context, c *client.Client, w Workload, out *history.Write
 		case <-tick.C:
 		}
 		for p := range w.Partitions {
-			hw, err := c.ListOffsets(ctx, w.Topic, p, pb.OffsetPosition_OFFSET_POSITION_LATEST, 0)
+			_, hw, err := rt.bounds(ctx, p)
 			if err == nil {
 				var es []history.Entry
-				if es, err = readRange(ctx, c, w.Topic, p, probeReader, max(0, prev[p]-w.ProbeWindow), hw); err == nil {
+				if es, err = readRange(ctx, rt, p, probeReader, max(0, prev[p]-w.ProbeWindow), hw); err == nil {
 					for _, e := range es {
 						if err = out.Write(e); err != nil {
 							break
@@ -83,13 +81,13 @@ func probe(ctx context.Context, c *client.Client, w Workload, out *history.Write
 // finalRead lee la partición desde el inicio hasta el HW y, solo si la lectura
 // se completa, escribe sus registros y final_read_done. Ante un error vuelve
 // a empezar: una lectura a medias repetida duplicaría offsets en el historial.
-func finalRead(ctx context.Context, c *client.Client, topic string, part int32, timeout time.Duration,
+func finalRead(ctx context.Context, rt *router, part int32, timeout time.Duration,
 	out *history.Writer) FinalRead {
 	fr := FinalRead{Partition: part}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	for {
-		start, hw, es, err := readAll(ctx, c, topic, part)
+		start, hw, es, err := readAll(ctx, rt, part)
 		if err == nil {
 			for _, e := range es {
 				if err = out.Write(e); err != nil {
@@ -97,7 +95,7 @@ func finalRead(ctx context.Context, c *client.Client, topic string, part int32, 
 				}
 			}
 			if err == nil {
-				err = out.Write(history.Entry{Op: history.OpFinalReadDone, TS: now(), Topic: topic, Partition: part,
+				err = out.Write(history.Entry{Op: history.OpFinalReadDone, TS: now(), Topic: rt.topic, Partition: part,
 					StartOffset: history.Int64(start), HighWatermark: history.Int64(hw)})
 			}
 			if err != nil {
@@ -111,23 +109,16 @@ func finalRead(ctx context.Context, c *client.Client, topic string, part int32, 
 		select {
 		case <-ctx.Done():
 			return fr
-		case <-time.After(backoff):
+		case <-time.After(errorPause):
 		}
 	}
 }
 
-func readAll(ctx context.Context, c *client.Client, topic string, part int32) (int64, int64, []history.Entry, error) {
-	start, err := c.ListOffsets(ctx, topic, part, pb.OffsetPosition_OFFSET_POSITION_EARLIEST, 0)
+func readAll(ctx context.Context, rt *router, part int32) (int64, int64, []history.Entry, error) {
+	start, hw, err := rt.bounds(ctx, part)
 	if err != nil {
 		return 0, 0, nil, err
 	}
-	hw, err := c.ListOffsets(ctx, topic, part, pb.OffsetPosition_OFFSET_POSITION_LATEST, 0)
-	if err != nil {
-		return 0, 0, nil, err
-	}
-	if start < 0 {
-		start = hw // partición vacía
-	}
-	es, err := readRange(ctx, c, topic, part, history.FinalReader, start, hw)
+	es, err := readRange(ctx, rt, part, history.FinalReader, start, hw)
 	return start, hw, es, err
 }
