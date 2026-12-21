@@ -48,7 +48,8 @@ type LeaderConfig struct {
 	Replicas []string // réplicas asignadas a la partición, incluida esta
 	ISR      []string // réplicas sincronizadas, incluida esta
 	// MinISR es cuántas réplicas debe tener el ISR para aceptar una escritura
-	// que espera a todas (AppendCommitted). Un valor menor que 1 equivale a 1.
+	// que espera a todas (AppendCommitted) y para confirmar lo escrito. Un
+	// valor menor que 1 equivale a 1.
 	MinISR int
 }
 
@@ -118,8 +119,8 @@ func (p *Partition) Append(ctx context.Context, batch []byte) (int64, error) {
 //
 // Con menos réplicas que MinISR en el ISR devuelve ErrNotEnoughReplicas sin
 // escribir. Una vez escrito, si vence el contexto devuelve su error y, si la
-// réplica deja de ser la líder o el ISR baja del mínimo, ErrUnconfirmed: en los
-// tres casos el lote está en el log y puede acabar confirmado o no.
+// réplica deja de ser la líder, ErrUnconfirmed: en los dos casos el lote está
+// en el log y puede acabar confirmado o no.
 func (p *Partition) AppendCommitted(ctx context.Context, batch []byte) (int64, error) {
 	if n := p.isrSize(); n < p.cfg.MinISR {
 		return 0, fmt.Errorf("%w: hay %d y hacen falta %d", ErrNotEnoughReplicas, n, p.cfg.MinISR)
@@ -159,17 +160,10 @@ func (p *Partition) AppendCommitted(ctx context.Context, batch []byte) (int64, e
 func (p *Partition) committed(end int64) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	switch {
-	case p.retired:
+	if p.retired {
 		return false, fmt.Errorf("%w: esta réplica dejó de ser la líder", ErrUnconfirmed)
-	case p.log.HighWatermark() < end:
-		return false, nil
-	case len(p.isr) < p.cfg.MinISR:
-		// El ISR se redujo mientras se esperaba: el lote está en todas sus
-		// réplicas, pero son menos de las que se prometieron.
-		return false, fmt.Errorf("%w: el ISR bajó a %d y hacen falta %d", ErrUnconfirmed, len(p.isr), p.cfg.MinISR)
 	}
-	return true, nil
+	return p.log.HighWatermark() >= end, nil
 }
 
 func (p *Partition) isrSize() int {
@@ -189,12 +183,14 @@ func (p *Partition) setISR(isr []string) error {
 
 // advance lleva el high watermark al menor LEO del ISR. Una réplica del ISR
 // que todavía no ha pedido nada en esta época puede no tener lo último, así
-// que mientras falte alguna no avanza. Un valor menor que el actual se ignora:
-// el high watermark no retrocede.
+// que mientras falte alguna no avanza. Tampoco avanza con el ISR por debajo
+// del mínimo: lo confirmado tiene siempre ese número de copias, o todas las de
+// la partición si son menos. Un valor menor que el actual se ignora: el high
+// watermark no retrocede.
 func (p *Partition) advance() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.retired {
+	if p.retired || len(p.isr) < min(p.cfg.MinISR, len(p.cfg.Replicas)) {
 		return nil
 	}
 	hw := p.log.LogEndOffset()
