@@ -34,9 +34,9 @@ func NewLogService(replicas replica.Manager) *LogService {
 
 // Produce escribe un lote en la réplica líder de la partición y responde
 // según acks: con ACKS_NONE, al aceptar el lote y sin offset (-1); con
-// ACKS_LEADER y ACKS_ALL, cuando el lote está escrito y confirmado, con el
-// offset de su primer registro. Si timeout_ms vence antes, REQUEST_TIMED_OUT:
-// el lote pudo escribirse.
+// ACKS_LEADER, cuando la líder lo ha escrito, y con ACKS_ALL, cuando lo tienen
+// todas las réplicas sincronizadas, con el offset de su primer registro. Si
+// timeout_ms vence antes, REQUEST_TIMED_OUT: el lote pudo escribirse.
 func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.ProduceResponse, error) {
 	switch {
 	case req.Partition == nil,
@@ -74,7 +74,11 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	base, err := p.Append(wctx, req.GetRecordBatch())
+	write := p.Append
+	if req.GetAcks() == pb.Acks_ACKS_ALL {
+		write = p.AppendCommitted
+	}
+	base, err := write(wctx, req.GetRecordBatch())
 	if err != nil {
 		return produceError(ctx, err)
 	}
@@ -168,6 +172,12 @@ func errorCode(err error) (pb.ErrorCode, bool) {
 		return pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION, true
 	case errors.Is(err, replica.ErrNotLeader):
 		return pb.ErrorCode_ERROR_CODE_NOT_LEADER, true
+	case errors.Is(err, replica.ErrNotEnoughReplicas):
+		return pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS, true
+	case errors.Is(err, replica.ErrUnconfirmed):
+		return pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT, true
+	case errors.Is(err, replica.ErrNotReplica):
+		return pb.ErrorCode_ERROR_CODE_INVALID_REQUEST, true
 	case errors.Is(err, storage.ErrOffsetOutOfRange):
 		return pb.ErrorCode_ERROR_CODE_OFFSET_OUT_OF_RANGE, true
 	}
