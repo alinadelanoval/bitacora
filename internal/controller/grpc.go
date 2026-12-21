@@ -128,12 +128,47 @@ func (s *GRPCServer) CreateTopic(ctx context.Context, req *controllerv1.CreateTo
 func TopicMetadata(t metadata.Topic) *bitacorav1.TopicMetadata {
 	out := &bitacorav1.TopicMetadata{Topic: t.Name}
 	for _, p := range t.Partitions {
-		out.Partitions = append(out.Partitions, &bitacorav1.PartitionMetadata{
-			Partition: p.Index, LeaderId: p.Leader, LeaderEpoch: p.LeaderEpoch,
-			ReplicaIds: p.Replicas, IsrIds: p.ISR,
-		})
+		out.Partitions = append(out.Partitions, partitionMetadata(p))
 	}
 	return out
+}
+
+// partitionMetadata devuelve la partición p de la imagen como metadatos del
+// contrato.
+func partitionMetadata(p metadata.Partition) *bitacorav1.PartitionMetadata {
+	return &bitacorav1.PartitionMetadata{
+		Partition: p.Index, LeaderId: p.Leader, LeaderEpoch: p.LeaderEpoch,
+		ReplicaIds: p.Replicas, IsrIds: p.ISR,
+	}
+}
+
+// ElectLeader atiende una petición de cambio de líder de una partición.
+func (s *GRPCServer) ElectLeader(ctx context.Context, req *controllerv1.ElectLeaderRequest) (*controllerv1.ElectLeaderResponse, error) {
+	if req.GetTopic() == "" || req.GetLeaderId() == "" {
+		return &controllerv1.ElectLeaderResponse{Error: bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
+	}
+	p, applied, err := s.c.ElectLeader(ctx, req.GetTopic(), req.GetPartition(), req.GetLeaderId())
+	code := func(c bitacorav1.ErrorCode) *controllerv1.ElectLeaderResponse {
+		return &controllerv1.ElectLeaderResponse{Error: c}
+	}
+	var nc *metadata.NotControllerError
+	switch {
+	case err == nil:
+		return &controllerv1.ElectLeaderResponse{Partition: partitionMetadata(p), AppliedIndex: applied}, nil
+	case errors.As(err, &nc):
+		setControllerTrailer(ctx, nc)
+		resp := code(bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER)
+		resp.ControllerId = nc.Leader
+		return resp, nil
+	case errors.Is(err, ErrUnknownPartition):
+		return code(bitacorav1.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION), nil
+	case errors.Is(err, ErrIneligibleLeader):
+		return code(bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST), nil
+	case errors.Is(err, metadata.ErrResultUnknown), ctx.Err() != nil:
+		return code(bitacorav1.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT), nil
+	default:
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
 }
 
 // setControllerTrailer añade a la respuesta la dirección del controlador, si

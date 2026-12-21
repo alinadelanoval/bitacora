@@ -35,16 +35,19 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
 
 	"google.golang.org/grpc"
 
+	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/controller"
 	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/raft"
+	"github.com/alinadelanoval/bitacora/internal/replica"
 	"github.com/alinadelanoval/bitacora/internal/server"
 )
 
@@ -206,6 +209,8 @@ func run(args []string) int {
 	defer srv.Stop()
 
 	var agent *controller.Agent
+	var replicas *replica.Local
+	stopPublic := func() {}
 	if o.addr != "" {
 		peers := map[string]string{o.nodeID: lis.Addr().String()}
 		for id, addr := range o.peers {
@@ -217,10 +222,14 @@ func run(args []string) int {
 		if err != nil {
 			return fail("no se pudo escuchar en --addr", err)
 		}
+		replicas = replica.NewLocal(replica.LocalConfig{
+			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base,
+		}, ml)
 		pub := grpc.NewServer(publicOpts...)
 		server.NewAdmin(ml, fwd).Register(pub)
+		pb.RegisterLogServer(pub, server.NewLogService(replicas))
 		go pub.Serve(pubLis)
-		defer pub.Stop()
+		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
 		acfg.Logger = base
 		acfg.DialOptions = nodeCreds
@@ -242,7 +251,17 @@ func run(args []string) int {
 	if agent != nil {
 		wg.Go(func() { agent.Run(ctx) })
 	}
+	if replicas != nil {
+		wg.Go(func() {
+			if err := replicas.Run(ctx); err != nil {
+				logger.Error("no se pudieron cerrar todas las réplicas", "err", err)
+			}
+		})
+	}
+	// El servidor público se detiene antes que las réplicas: ninguna petición
+	// llega a un log ya cerrado.
 	stop := func() {
+		stopPublic()
 		cancel()
 		wg.Wait()
 		node.Stop()

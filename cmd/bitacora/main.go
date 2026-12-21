@@ -6,6 +6,7 @@
 //	bitacora topics create pedidos --partitions 6 --replication-factor 4 --addr 127.0.0.1:9101
 //	bitacora topics list --addr 127.0.0.1:9101
 //	bitacora topics describe pedidos --addr 127.0.0.1:9101
+//	bitacora partitions elect pedidos --partition 2 --leader n4 --addr 127.0.0.1:7101
 //
 // cluster status pregunta al nodo de --addr, en su puerto interno, por los
 // nodos registrados, el controlador y el término de Raft. Responde con su
@@ -17,6 +18,11 @@
 // el de --request-id: si la respuesta no llega, repetir la orden con el
 // mismo --request-id no crea un segundo tema. list y describe muestran los
 // metadatos tal como los ve el nodo que responde.
+//
+// partitions elect pide al controlador, en su puerto interno, que la
+// partición pase a tener por líder el nodo de --leader, que debe estar en su
+// ISR. El epoch de líder sube en uno y cada nodo cambia el rol de su réplica
+// al aplicarlo. Si --addr no es el controlador, la orden dice cuál es.
 //
 // Si el clúster exige autenticación, cada orden envía el token de --token o,
 // si no se da, el de la variable de entorno BITACORA_TOKEN: un token con el
@@ -50,6 +56,7 @@ const usage = `uso:
   bitacora topics create TEMA [--partitions N] [--replication-factor N] [--request-id ID] --addr host:puerto [--token T]
   bitacora topics list --addr host:puerto [--token T]
   bitacora topics describe TEMA --addr host:puerto [--token T]
+  bitacora partitions elect TEMA --partition N --leader NODO --addr host:puerto [--token T]
 
 --token, o la variable BITACORA_TOKEN, es el token si el clúster exige autenticación.`
 
@@ -70,6 +77,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		case "create", "list", "describe":
 			return runTopics(args[1], args[2:], stdout, stderr)
 		}
+	}
+	if len(args) >= 2 && args[0] == "partitions" && args[1] == "elect" {
+		return runElect(args[2:], stdout, stderr)
 	}
 	fmt.Fprintln(stderr, usage)
 	return 2

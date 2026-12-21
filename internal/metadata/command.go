@@ -18,6 +18,7 @@ const (
 	TypeUnfenceBroker  CommandType = "UnfenceBroker"
 	TypeBarrier        CommandType = "Barrier"
 	TypeCreateTopic    CommandType = "CreateTopic"
+	TypeLeaderChange   CommandType = "LeaderChange"
 )
 
 // commandVersion es la versión del formato de todos los comandos. Un nodo
@@ -83,6 +84,20 @@ type PartitionAssignment struct {
 	Replicas []string `json:"replicas"`
 }
 
+// LeaderChange da a una partición un líder nuevo. Se aplica solo si
+// LeaderEpoch es el epoch de líder actual de la partición: así, dos cambios
+// decididos sobre la misma imagen no se aplican los dos, y un reintento del
+// mismo cambio no sube el epoch dos veces. Al aplicarse, el epoch de líder y
+// el de partición suben en uno y el ISR pasa a ser ISR, que debe contener al
+// líder nuevo y estar formado por réplicas de la partición.
+type LeaderChange struct {
+	Topic       string   `json:"topic"`
+	Partition   int32    `json:"partition"`
+	Leader      string   `json:"leader"`
+	ISR         []string `json:"isr"`
+	LeaderEpoch int32    `json:"leader_epoch"` // epoch que el cambio sustituye
+}
+
 // Type devuelve TypeRegisterBroker.
 func (RegisterBroker) Type() CommandType { return TypeRegisterBroker }
 
@@ -97,6 +112,9 @@ func (Barrier) Type() CommandType { return TypeBarrier }
 
 // Type devuelve TypeCreateTopic.
 func (CreateTopic) Type() CommandType { return TypeCreateTopic }
+
+// Type devuelve TypeLeaderChange.
+func (LeaderChange) Type() CommandType { return TypeLeaderChange }
 
 // envelope es la forma de cada entrada en el log: el tipo y la versión
 // delante, para saber cómo leer los datos antes de leerlos.
@@ -142,6 +160,8 @@ func Decode(b []byte) (Command, error) {
 		c, err = decodePayload[Barrier](env.Payload)
 	case TypeCreateTopic:
 		c, err = decodePayload[CreateTopic](env.Payload)
+	case TypeLeaderChange:
+		c, err = decodePayload[LeaderChange](env.Payload)
 	default:
 		return nil, fmt.Errorf("%w: tipo %q", ErrUnknownCommand, env.Type)
 	}
