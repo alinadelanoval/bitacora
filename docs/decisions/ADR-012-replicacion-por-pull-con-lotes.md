@@ -94,6 +94,10 @@ productor.
   con cinco procesos `bitacorad`, las dos seguidoras de una partición con tres
   réplicas acaban con los mismos bytes que la líder, antes y después de un
   cambio de líder, y cada lote conserva su época (0 o 1).
+- `TestReplicationProcesses_WithTokens_FollowersCopyWithTheClusterToken`:
+  con autenticación, `ReplicaFetch` solo se acepta con el token de clúster y
+  las seguidoras copian; sin pasar las credenciales de nodo a la copia, no
+  copian (comprobado quitándolas).
 
 ## Trazabilidad
 

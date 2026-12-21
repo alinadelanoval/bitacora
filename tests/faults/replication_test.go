@@ -9,8 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
 	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/record"
 )
 
@@ -128,5 +132,54 @@ func TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLead
 		if got[i] != want[i] {
 			t.Fatalf("épocas de los lotes %v; se esperaba %v", got, want)
 		}
+	}
+}
+
+// Con autenticación, ReplicaFetch solo lo acepta el rol node: las seguidoras
+// tienen que pedir con el token de clúster, o no copian nada.
+func TestReplicationProcesses_WithTokens_FollowersCopyWithTheClusterToken(t *testing.T) {
+	a := newAuthFiles(t)
+	c := newClusterAuth(t, true, a)
+	ctrl := c.controllerNode(nil)
+	waitFor(t, "cinco nodos disponibles", func() bool { return c.allAvailable(ctrl) })
+	dial := func(n *node, role auth.Role) *grpc.ClientConn {
+		conn, err := grpc.NewClient("passthrough:///"+n.clientAddr,
+			grpc.WithTransportCredentials(insecure.NewCredentials()), auth.WithToken(a.tokens[role]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return conn
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	resp, err := bitacorav1.NewAdminClient(dial(c.nodes[0], auth.RoleAdmin)).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+		RequestId: "r-copia-tokens", Topic: "pedidos", Partitions: 1, ReplicationFactor: 3,
+	})
+	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
+		t.Fatalf("CreateTopic: %v, %v", resp, err)
+	}
+	p := resp.GetMetadata().GetPartitions()[0]
+	var replicas []*node
+	for _, id := range p.GetReplicaIds() {
+		replicas = append(replicas, c.byID(id))
+	}
+	producer := bitacorav1.NewLogClient(dial(replicas[0], auth.RoleProducer))
+	partition := int32(0)
+	for _, v := range []string{"a", "b", "c"} {
+		b, err := record.Encode([]record.Record{{TimestampMs: time.Now().UnixMilli(), Value: []byte(v)}}, record.NoProducer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := &bitacorav1.ProduceRequest{Topic: "pedidos", Partition: &partition,
+			Acks: bitacorav1.Acks_ACKS_LEADER, TimeoutMs: 3000, RecordBatch: b}
+		waitFor(t, "la líder acepta el lote "+v, func() bool {
+			r, err := producer.Produce(ctx, req)
+			return err == nil && r.GetError() == bitacorav1.ErrorCode_ERROR_CODE_NONE
+		})
+	}
+	data := waitIdentical(t, replicas[0], replicas, "las seguidoras copian con el token de clúster")
+	if got := len(epochs(t, data)); got != 3 {
+		t.Fatalf("hay %d lotes; se esperaban 3", got)
 	}
 }

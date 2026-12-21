@@ -223,7 +223,10 @@ func run(args []string) int {
 		if err != nil {
 			return fail("no se pudo escuchar en --addr", err)
 		}
-		peersData := replica.NewPeers(grpc.WithTransportCredentials(insecure.NewCredentials()))
+		// Las seguidoras llaman a ReplicaFetch, reservado a los nodos: llevan
+		// el token de clúster cuando hay autenticación.
+		peersData := replica.NewPeers(append([]grpc.DialOption{
+			grpc.WithTransportCredentials(insecure.NewCredentials())}, nodeCreds...)...)
 		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
 			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base, Peers: peersData,
