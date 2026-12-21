@@ -2,10 +2,10 @@
 // bitacora.v1 con cualquier implementación (el gateway del prototipo Ray o
 // bitacorad) sin saber cuál hay detrás.
 //
-// Esta versión es mínima: una conexión, una operación por método y los errores
-// del contrato como valores de Go. El productor con descubrimiento de líderes,
-// particionado, lotes y reintentos llega con BIT-50, y el consumidor con
-// grupos, con BIT-51 y BIT-70.
+// Client es la conexión mínima con un endpoint: una operación por método y
+// los errores del contrato como valores de Go. Producer publica sin conocer la
+// topología: descubre a los líderes, reparte por clave, agrupa en lotes y
+// reintenta. El consumidor llega con BIT-51.
 package client
 
 import (
