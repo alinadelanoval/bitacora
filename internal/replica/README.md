@@ -30,7 +30,8 @@ mueve. Con las réplicas n1 (líder), n2 y n3:
 
 - `advance` se llama tras escribir, tras cada petición de una seguidora y tras
   un cambio de ISR. Una réplica del ISR que no ha pedido nada en esta época lo
-  detiene: puede no tener lo último.
+  detiene: puede no tener lo último. También lo detiene un ISR por debajo del
+  mínimo, para que lo confirmado tenga siempre ese número de copias.
 - `AppendCommitted` rechaza el lote sin escribirlo si el ISR tiene menos de
   `MinISR` réplicas (`ErrNotEnoughReplicas`). Después de escribir, solo termina
   con el lote confirmado, con el contexto vencido o con `ErrUnconfirmed`; en
