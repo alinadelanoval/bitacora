@@ -32,6 +32,18 @@ service Controller {
   // y sin cercar. Sube el epoch de líder en uno. Si ya es el líder, no
   // escribe nada y devuelve la partición tal como está.
   rpc ElectLeader(ElectLeaderRequest) returns (ElectLeaderResponse);
+  // InitProducerId da un identificador de productor sin usar. Cualquier nodo
+  // que recibe Admin.InitProducerId lo reenvía aquí con la misma petición;
+  // repetirla devuelve el mismo identificador.
+  rpc InitProducerId(InitProducerIdRequest) returns (InitProducerIdResponse);
+}
+
+message InitProducerIdRequest {
+  bitacora.v1.InitProducerIdRequest request = 1;
+}
+
+message InitProducerIdResponse {
+  bitacora.v1.InitProducerIdResponse response = 1;
 }
 
 message RegisterBrokerRequest {

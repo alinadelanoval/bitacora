@@ -25,6 +25,8 @@ const (
 	TypeGroupChange    CommandType = "GroupChange"
 	TypeCommitOffsets  CommandType = "CommitOffsets"
 	TypeResetOffsets   CommandType = "ResetOffsets"
+
+	TypeAllocateProducerID CommandType = "AllocateProducerID"
 )
 
 // commandVersion es la versión del formato de todos los comandos. Un nodo
@@ -158,6 +160,13 @@ type PartitionOffset struct {
 	Next int64 `json:"next"`
 }
 
+// AllocateProducerID reserva para un productor el siguiente identificador que
+// nadie ha usado. RequestID identifica la petición: si es una de las últimas
+// atendidas, el comando no reserva otro.
+type AllocateProducerID struct {
+	RequestID string `json:"request_id"`
+}
+
 // Type devuelve TypeRegisterBroker.
 func (RegisterBroker) Type() CommandType { return TypeRegisterBroker }
 
@@ -187,6 +196,9 @@ func (CommitOffsets) Type() CommandType { return TypeCommitOffsets }
 
 // Type devuelve TypeResetOffsets.
 func (ResetOffsets) Type() CommandType { return TypeResetOffsets }
+
+// Type devuelve TypeAllocateProducerID.
+func (AllocateProducerID) Type() CommandType { return TypeAllocateProducerID }
 
 // envelope es la forma de cada entrada en el log: el tipo y la versión
 // delante, para saber cómo leer los datos antes de leerlos.
@@ -242,6 +254,8 @@ func Decode(b []byte) (Command, error) {
 		c, err = decodePayload[CommitOffsets](env.Payload)
 	case TypeResetOffsets:
 		c, err = decodePayload[ResetOffsets](env.Payload)
+	case TypeAllocateProducerID:
+		c, err = decodePayload[AllocateProducerID](env.Payload)
 	default:
 		return nil, fmt.Errorf("%w: tipo %q", ErrUnknownCommand, env.Type)
 	}

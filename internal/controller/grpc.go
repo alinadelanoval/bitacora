@@ -171,6 +171,24 @@ func (s *GRPCServer) ElectLeader(ctx context.Context, req *controllerv1.ElectLea
 	}
 }
 
+// InitProducerId atiende una petición de identidad reenviada por un nodo. Un
+// resultado desconocido es UNAVAILABLE, que hace que ese nodo la repita.
+func (s *GRPCServer) InitProducerId(ctx context.Context, req *controllerv1.InitProducerIdRequest) (*controllerv1.InitProducerIdResponse, error) {
+	id, err := s.c.InitProducerID(ctx, req.GetRequest().GetRequestId())
+	resp := &bitacorav1.InitProducerIdResponse{ProducerId: id}
+	var nc *metadata.NotControllerError
+	switch {
+	case err == nil:
+	case errors.As(err, &nc):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER
+	case errors.Is(err, ErrInvalidRequest):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST
+	default:
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	return &controllerv1.InitProducerIdResponse{Response: resp}, nil
+}
+
 // setControllerTrailer añade a la respuesta la dirección del controlador, si
 // se conoce.
 func setControllerTrailer(ctx context.Context, nc *metadata.NotControllerError) {

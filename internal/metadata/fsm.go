@@ -60,6 +60,10 @@ var ErrStaleGroup = errors.New("metadata: revisión del grupo obsoleta")
 // grupo que tiene miembros. El comando no cambia la imagen.
 var ErrInvalidGroup = errors.New("metadata: cambio de grupo no válido")
 
+// ErrNoRequestID indica que una reserva de identificador no dice de qué petición
+// es. El comando no cambia la imagen.
+var ErrNoRequestID = errors.New("metadata: petición sin identificador")
+
 // FSM es la máquina de estados de metadatos: aplica los comandos del log en
 // orden y publica una imagen nueva tras cada uno.
 //
@@ -174,6 +178,8 @@ func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
 		return setOffsets(cur, index, c.Group, c.Revision, c.Offsets, false)
 	case ResetOffsets:
 		return setOffsets(cur, index, c.Group, c.Revision, c.Offsets, true)
+	case AllocateProducerID:
+		return allocateProducer(cur, index, c)
 	default:
 		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
 	}

@@ -21,13 +21,20 @@ type TopicCreator interface {
 
 // Admin es el servicio público bitacora.v1.Admin. GetMetadata responde con
 // la imagen de metadatos de este nodo; CreateTopic y ResetGroupOffsets se
-// llevan al controlador. InitProducerId responde UNIMPLEMENTED hasta que exista
-// la identidad de productor.
+// llevan al controlador, y también InitProducerId si se activa con
+// ServeProducerIDs; si no, responde UNIMPLEMENTED.
 type Admin struct {
 	pb.UnimplementedAdminServer
 	ml      metadata.MetadataLog
 	creator TopicCreator
 	groups  *Groups
+
+	producers ProducerIDs // nil: InitProducerId no se atiende
+}
+
+// ProducerIDs lleva una petición de InitProducerId al controlador activo.
+type ProducerIDs interface {
+	InitProducerID(ctx context.Context, req *pb.InitProducerIdRequest) (*pb.InitProducerIdResponse, error)
 }
 
 // NewAdmin devuelve el servicio Admin que lee de ml, crea temas con creator y
@@ -35,6 +42,11 @@ type Admin struct {
 func NewAdmin(ml metadata.MetadataLog, creator TopicCreator, groups *Groups) *Admin {
 	return &Admin{ml: ml, creator: creator, groups: groups}
 }
+
+// ServeProducerIDs hace que InitProducerId se atienda con p. Debe activarse solo
+// si las líderes descartan los lotes repetidos: un productor con identidad da
+// por hecho que reintentar no duplica. Se llama antes de Register.
+func (a *Admin) ServeProducerIDs(p ProducerIDs) { a.producers = p }
 
 // Register registra el servicio en srv.
 func (a *Admin) Register(srv *grpc.Server) { pb.RegisterAdminServer(srv, a) }
@@ -108,4 +120,13 @@ func (a *Admin) CreateTopic(ctx context.Context, req *pb.CreateTopicRequest) (*p
 // activo.
 func (a *Admin) ResetGroupOffsets(ctx context.Context, req *pb.ResetGroupOffsetsRequest) (*pb.ResetGroupOffsetsResponse, error) {
 	return a.groups.ResetGroupOffsets(ctx, req)
+}
+
+// InitProducerId da una identidad a un productor a través del controlador
+// activo. La época es siempre 0: cada petición recibe un identificador nuevo.
+func (a *Admin) InitProducerId(ctx context.Context, req *pb.InitProducerIdRequest) (*pb.InitProducerIdResponse, error) {
+	if a.producers == nil {
+		return a.UnimplementedAdminServer.InitProducerId(ctx, req)
+	}
+	return a.producers.InitProducerID(ctx, req)
 }
