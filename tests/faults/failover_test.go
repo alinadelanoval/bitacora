@@ -37,7 +37,7 @@ func readAll(t *testing.T, n *node, topic string) map[int64]string {
 		Topic: topic, Partition: &partition, MaxBytes: 16 << 20,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
-		t.Fatalf("Fetch en %s: %v, %v", n.id, resp.GetError(), err)
+		t.Fatalf("Fetch en %s: %v, %v", n.ID, resp.GetError(), err)
 	}
 	batches, err := record.Split(resp.GetRecordBatches())
 	if err != nil {
@@ -75,7 +75,7 @@ func TestFailoverProcesses_LeaderKilledWhileProducing_NothingConfirmedIsLost(t *
 			defer cancel()
 			for i := 0; topic == ""; i++ {
 				name := fmt.Sprintf("t%d", i)
-				resp, err := bitacorav1.NewAdminClient(public(t, c.nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+				resp, err := bitacorav1.NewAdminClient(public(t, c.Nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 					RequestId: name, Topic: name, Partitions: 1, ReplicationFactor: 3,
 				})
 				if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
@@ -107,10 +107,10 @@ func TestFailoverProcesses_LeaderKilledWhileProducing_NothingConfirmedIsLost(t *
 			}
 			before := len(confirmed)
 			killed := time.Now()
-			c.kill(victim)
+			c.Kill(victim)
 
 			var alive []*node
-			for _, n := range c.nodes {
+			for _, n := range c.Nodes {
 				if n != victim {
 					alive = append(alive, n)
 				}
@@ -119,7 +119,7 @@ func TestFailoverProcesses_LeaderKilledWhileProducing_NothingConfirmedIsLost(t *
 			for leader == nil && time.Since(killed) < 20*time.Second {
 				for _, n := range alive {
 					m := partitionMeta(t, n, topic, 0)
-					if id := m.GetLeaderId(); id != "" && id != victim.id && write(c.byID(id)) {
+					if id := m.GetLeaderId(); id != "" && id != victim.ID && write(c.byID(id)) {
 						leader = c.byID(id)
 						break
 					}
@@ -164,7 +164,7 @@ func TestFailoverProcesses_FollowerKilled_WritesResumeWithTwoReplicas(t *testing
 	waitFor(t, "cinco nodos disponibles", func() bool { return c.allAvailable(ctrl) })
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	resp, err := bitacorav1.NewAdminClient(public(t, c.nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+	resp, err := bitacorav1.NewAdminClient(public(t, c.Nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 		RequestId: "r-f1", Topic: "pedidos", Partitions: 1, ReplicationFactor: 3,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
@@ -177,7 +177,7 @@ func TestFailoverProcesses_FollowerKilled_WritesResumeWithTwoReplicas(t *testing
 		return ok
 	})
 	killed := time.Now()
-	c.kill(follower)
+	c.Kill(follower)
 	waitFor(t, "se vuelve a confirmar sin la seguidora", func() bool {
 		if time.Since(killed) < time.Second {
 			return false // lo que ya estaba en camino
@@ -187,7 +187,7 @@ func TestFailoverProcesses_FollowerKilled_WritesResumeWithTwoReplicas(t *testing
 	})
 	t.Logf("se vuelve a confirmar %v después de matar a la seguidora", time.Since(killed))
 	m := partitionMeta(t, leader, "pedidos", 0)
-	if m.GetLeaderId() != leader.id || m.GetLeaderEpoch() != 0 || len(m.GetIsrIds()) != 2 {
+	if m.GetLeaderId() != leader.ID || m.GetLeaderEpoch() != 0 || len(m.GetIsrIds()) != 2 {
 		t.Fatalf("metadatos %v; se esperaba la misma líder y época, con dos réplicas en el ISR", m)
 	}
 }

@@ -69,19 +69,10 @@ func newAuthFiles(t *testing.T) *clusterAuth {
 	return a
 }
 
-// nodeToken es la credencial de las conexiones de la prueba con los puertos
-// internos: el token de clúster si la prueba usa autenticación.
-func (c *cluster) nodeToken() grpc.DialOption {
-	if c.auth == nil {
-		return grpc.EmptyDialOption{}
-	}
-	return auth.WithToken(c.auth.clusterToken)
-}
-
 // auditEvents devuelve los eventos de auditoría del log de n.
 func auditEvents(t *testing.T, n *node) []map[string]any {
 	t.Helper()
-	f, err := os.Open(filepath.Join(n.dir, "bitacorad.log"))
+	f, err := os.Open(n.Log())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,16 +104,16 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 	a := newAuthFiles(t)
 	c := newClusterAuth(t, true, a)
 	ctrl := c.controllerNode(nil)
-	for _, n := range c.nodes {
-		waitFor(t, n.id+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
+	for _, n := range c.Nodes {
+		waitFor(t, n.ID+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
 	}
 	// Un nodo que no es el controlador, para que CreateTopic se reenvíe.
-	entry := c.nodes[0]
+	entry := c.Nodes[0]
 	if entry == ctrl {
-		entry = c.nodes[1]
+		entry = c.Nodes[1]
 	}
 	dial := func(token string) *client.Client {
-		cl, err := client.Dial(entry.clientAddr, client.WithToken(token))
+		cl, err := client.Dial(entry.ClientAddr, client.WithToken(token))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +122,7 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 	}
 
 	if _, err := dial(a.tokens[auth.RoleAdmin]).CreateTopic(adminCtx(t), "r-pedidos", "pedidos", 2, 3); err != nil {
-		t.Fatalf("CreateTopic con token de admin en %s: %v", entry.id, err)
+		t.Fatalf("CreateTopic con token de admin en %s: %v", entry.ID, err)
 	}
 	for name, token := range map[string]string{"consumer": a.tokens[auth.RoleConsumer],
 		"producer": a.tokens[auth.RoleProducer], "sin token": "", "de clúster": a.clusterToken} {
@@ -143,9 +134,9 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 	}
 
 	// El tema permitido llega a todos los nodos; el rechazado, a ninguno.
-	for _, n := range c.nodes {
+	for _, n := range c.Nodes {
 		md := func() []*pb.TopicMetadata {
-			cl, err := client.Dial(n.clientAddr, client.WithToken(a.tokens[auth.RoleAdmin]))
+			cl, err := client.Dial(n.ClientAddr, client.WithToken(a.tokens[auth.RoleAdmin]))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,7 +147,7 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 			}
 			return resp.GetTopics()
 		}
-		waitFor(t, n.id+" ve el tema pedidos", func() bool {
+		waitFor(t, n.ID+" ve el tema pedidos", func() bool {
 			for _, tp := range md() {
 				if tp.GetTopic() == "pedidos" {
 					return true
@@ -166,13 +157,13 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 		})
 		for _, tp := range md() {
 			if tp.GetTopic() == "intruso" {
-				t.Errorf("%s tiene el tema que se rechazó", n.id)
+				t.Errorf("%s tiene el tema que se rechazó", n.ID)
 			}
 		}
 	}
 
 	// Los puertos internos: sin token, o con uno de cliente, no.
-	plain, err := grpc.NewClient("passthrough:///"+entry.addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	plain, err := grpc.NewClient("passthrough:///"+entry.RaftAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +171,7 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 	if _, err := controllerv1.NewControllerClient(plain).ClusterStatus(adminCtx(t), &controllerv1.ClusterStatusRequest{}); grpcstatus.Code(err) != codes.PermissionDenied {
 		t.Errorf("ClusterStatus sin token: %v; se esperaba PermissionDenied", err)
 	}
-	asAdmin, err := grpc.NewClient("passthrough:///"+entry.addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+	asAdmin, err := grpc.NewClient("passthrough:///"+entry.RaftAddr, grpc.WithTransportCredentials(insecure.NewCredentials()),
 		auth.WithToken(a.tokens[auth.RoleAdmin]))
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +195,7 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 		}
 	}
 	if denied != 6 || allowed != 1 {
-		t.Errorf("auditoría de %s: %d rechazos y %d CreateTopic permitidos; se esperaban 6 y 1", entry.id, denied, allowed)
+		t.Errorf("auditoría de %s: %d rechazos y %d CreateTopic permitidos; se esperaban 6 y 1", entry.ID, denied, allowed)
 	}
 	// El cambio de líder es de la administración: el controlador lo acepta con
 	// el token de admin y lo rechaza con el de consumidor.
@@ -222,7 +213,7 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 		}
 	}
 	for _, role := range []auth.Role{auth.RoleConsumer, auth.RoleAdmin} {
-		conn, err := grpc.NewClient("passthrough:///"+ctrl.addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+		conn, err := grpc.NewClient("passthrough:///"+ctrl.RaftAddr, grpc.WithTransportCredentials(insecure.NewCredentials()),
 			auth.WithToken(a.tokens[role]))
 		if err != nil {
 			t.Fatal(err)
@@ -243,14 +234,14 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 	for _, tok := range a.tokens {
 		secrets = append(secrets, tok)
 	}
-	for _, n := range c.nodes {
-		data, err := os.ReadFile(filepath.Join(n.dir, "bitacorad.log"))
+	for _, n := range c.Nodes {
+		data, err := os.ReadFile(n.Log())
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, s := range secrets {
 			if strings.Contains(string(data), s) || strings.Contains(string(data), auth.HashToken(s)) {
-				t.Errorf("el log de %s contiene un token o su hash", n.id)
+				t.Errorf("el log de %s contiene un token o su hash", n.ID)
 			}
 		}
 	}
@@ -262,32 +253,30 @@ func TestAuthProcesses_NodeWithWrongClusterToken_IsLeftOut(t *testing.T) {
 	a := newAuthFiles(t)
 	c := newClusterAuth(t, true, a)
 	c.controllerNode(nil)
-	for _, n := range c.nodes {
-		waitFor(t, n.id+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
+	for _, n := range c.Nodes {
+		waitFor(t, n.ID+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
 	}
 
 	// n5 vuelve a arrancar con otro token de clúster.
-	n5 := c.nodes[4]
-	c.kill(n5)
-	wrong := *a
-	wrong.clusterToken = randomToken(t)
-	wrong.clusterTokenPath = filepath.Join(t.TempDir(), "otro-token")
-	if err := os.WriteFile(wrong.clusterTokenPath, []byte(wrong.clusterToken), 0o600); err != nil {
+	n5 := c.Nodes[4]
+	c.Kill(n5)
+	wrong := filepath.Join(t.TempDir(), "otro-token")
+	if err := os.WriteFile(wrong, []byte(randomToken(t)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c.auth = &wrong
-	c.start(n5, false)
-	c.auth = a
+	if err := c.Restart(n5, "--cluster-token-file", wrong); err != nil {
+		t.Fatal(err)
+	}
 
 	// Los demás lo cercan al dejar de recibir sus heartbeats, y sus llamadas
 	// quedan en la auditoría como token desconocido.
-	n1 := c.nodes[0]
+	n1 := c.Nodes[0]
 	waitFor(t, "n1 ve cercado a n5", func() bool {
-		fenced, found := fencedIn(status(n1), n5.id)
+		fenced, found := fencedIn(status(n1), n5.ID)
 		return found && fenced
 	})
 	waitFor(t, "un rechazo del token de n5 en la auditoría de algún nodo", func() bool {
-		for _, n := range c.nodes[:4] {
+		for _, n := range c.Nodes[:4] {
 			for _, e := range auditEvents(t, n) {
 				if e["event"] == "denied" && e["reason"] == "token desconocido" {
 					return true

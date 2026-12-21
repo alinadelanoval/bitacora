@@ -3,7 +3,7 @@
 - **Estado:** propuesta
 - **Fecha:** 2026-12-21
 - **Responsables:** equipo de Bitácora
-- **Requisitos / historias relacionados:** RF-05, BIT-60, BIT-94
+- **Requisitos / historias relacionados:** RF-05, RNF-08, BIT-60, BIT-94
 
 ## Contexto
 
