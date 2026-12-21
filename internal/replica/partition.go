@@ -11,6 +11,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/alinadelanoval/bitacora/internal/record"
 	"github.com/alinadelanoval/bitacora/internal/storage"
@@ -36,6 +38,11 @@ type Manager interface {
 type Partition struct {
 	log   storage.Log
 	epoch int32
+
+	// Copia de las seguidoras (followers.go): se crean con la primera petición.
+	mu        sync.Mutex
+	followers map[string]followerState // por identificador de nodo
+	now       func() time.Time         // reloj; nil es time.Now
 }
 
 // NewLeader crea la réplica líder de una partición sobre su log, con la época

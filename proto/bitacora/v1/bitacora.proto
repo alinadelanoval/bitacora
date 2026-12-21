@@ -267,9 +267,14 @@ message ReplicaFetchRequest {
 
 message ReplicaFetchResponse {
   ErrorCode error = 1;
+  // Obsoleto desde ADR-012: no se rellena. Los datos viajan en record_batches.
   repeated OffsetRecord records = 2;
   int64 high_watermark = 3;
   int32 leader_epoch = 4;
+  // Lotes completos, concatenados tal como están en el log de la líder, desde
+  // el que contiene fetch_offset. La seguidora los añade sin modificarlos, de
+  // modo que conserva sus offsets, su época y su CRC (ADR-012).
+  bytes record_batches = 5;
 }
 
 message OffsetForLeaderEpochRequest {
