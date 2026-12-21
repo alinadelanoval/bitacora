@@ -147,16 +147,41 @@ func TestSetISR_SlowReplicaLeaves_PendingBatchIsCommitted(t *testing.T) {
 	wantHW(t, p, 1, "n1 y n2 tienen el lote")
 }
 
-// Si el ISR baja del mínimo con el lote ya escrito, no se responde «OK»: hay
-// menos copias de las prometidas.
-func TestSetISR_BelowMinimumAfterWriting_Unconfirmed(t *testing.T) {
+// Con el ISR por debajo del mínimo no se confirma nada, aunque lo tengan todas
+// las réplicas que quedan en él: habría menos copias de las prometidas. Al
+// recuperarse, se confirma.
+func TestSetISR_BelowMinimumAfterWriting_NothingConfirmedUntilItRecovers(t *testing.T) {
 	p := openNotifying(t, 1)
 	out := appendCommitted(context.Background(), t, p, "a")
 	if err := p.setISR([]string{"n1"}); err != nil {
 		t.Fatal(err)
 	}
-	if r := result(t, out); !errors.Is(r.err, ErrUnconfirmed) {
-		t.Fatalf("resultado %+v; se esperaba ErrUnconfirmed", r)
+	wantPending(t, out, "el ISR es solo la líder")
+	wantHW(t, p, 0, "una sola copia")
+	if err := p.setISR([]string{"n1", "n2"}); err != nil {
+		t.Fatal(err)
+	}
+	fetchFrom(t, p, "n2", 1)
+	if r := result(t, out); r.err != nil || r.base != 0 {
+		t.Fatalf("resultado %+v; se esperaba el offset 0", r)
+	}
+}
+
+// Un tema con menos réplicas que el mínimo rechaza ACKS_ALL, pero lo que
+// escribe con ACKS_LEADER se confirma y se puede leer.
+func TestHighWatermark_FewerReplicasThanMinimum_AdvancesWithAllOfThem(t *testing.T) {
+	l, err := storage.Open(storage.Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	p := NewReplicatedLeader(l, LeaderConfig{Node: "n1", Replicas: []string{"n1"}, ISR: []string{"n1"}, MinISR: 2})
+	if _, err := p.Append(context.Background(), batch(t, "a")); err != nil {
+		t.Fatal(err)
+	}
+	wantHW(t, p, 1, "una réplica de una")
+	if _, err := p.AppendCommitted(context.Background(), batch(t, "b")); !errors.Is(err, ErrNotEnoughReplicas) {
+		t.Fatalf("%v; se esperaba ErrNotEnoughReplicas", err)
 	}
 }
 
