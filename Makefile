@@ -2,7 +2,7 @@ GO ?= go
 PYTHON ?= python3
 BUF ?= buf
 
-.PHONY: all build vet test race python-test verify contract buf-install proto cluster stop clean
+.PHONY: all build vet test race python-test verify contract contract-native buf-install proto cluster stop clean
 
 all: verify
 
@@ -27,6 +27,9 @@ verify: proto build vet test race python-test
 # Pruebas públicas de contrato contra el gateway del prototipo Ray.
 contract: proto
 	$(PYTHON) scripts/test/contract_ray.py
+
+contract-native:
+	$(PYTHON) scripts/test/contract_native.py
 
 buf-install:
 	$(GO) install github.com/bufbuild/buf/cmd/buf@v1.75.0
