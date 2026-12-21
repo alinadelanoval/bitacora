@@ -8,6 +8,55 @@ para reproducir cada ejecución. La salida se guarda en
 
 La limpieza se limita a directorios explícitos de datos locales.
 
+## `scenario` (versión nativa)
+
+Arranca los nodos `bitacorad` con la red intermediada, lanza el LoadGen, ejecuta
+los pasos de un archivo en cuanto hay escrituras confirmadas, espera a la
+lectura final y pasa el Checker:
+
+```sh
+go run ./scripts/experiments/scenario -out evidence/local/f05-1 \
+  -scenario scripts/experiments/scenarios/f05-lider-en-minoria.txt
+```
+
+| Opción | Para qué |
+|---|---|
+| `-workload`, `-acks`, `-duration` | Elegir la carga y sustituir sus valores |
+| `-nodes` | Número de nodos; por defecto, 5 |
+| `-node-args` | Argumentos para todos los nodos, como `"--min-insync-replicas 1"` |
+
+La carga tiene que durar más que el escenario. El código de salida es el del
+Checker, o 2 si la ejecución no se completó y no se puede juzgar.
+
+### Pasos
+
+Uno por línea; lo que sigue a `#` es un comentario.
+
+| Paso | Qué hace |
+|---|---|
+| `wait 10s` | Deja pasar el tiempo |
+| `name old leader` | Llama `old` al nodo que ahora lidera, para referirse a él después |
+| `kill X`, `restart X` | `SIGKILL`, y volver a arrancar sobre la misma carpeta |
+| `stop X`, `cont X`, `pause X 5s` | `SIGSTOP`, `SIGCONT` y los dos con una espera en medio |
+| `partition X,Y \| Z,rest` | Corta la red entre los dos grupos |
+| `cut X->Y`, `delay X->Y 200ms`, `drop X->Y` | Corta, retrasa o pierde las respuestas de lo que X pide a Y |
+| `heal` | Deshace todos los cambios en la red |
+
+Un nodo se nombra por su identificador (`n1`) o por su papel en la partición 0
+del tema de la carga en ese momento: `leader`, `follower` (la primera del ISR),
+`spare` (uno que no es réplica) o `controller`. En `partition` valen también
+`followers`, `rest` (los nodos que faltan) y `load`, la carga.
+
+### Lo que guarda
+
+| Archivo | Contenido |
+|---|---|
+| `config.json`, `scenario.txt` | Opciones, commit y pasos |
+| `faults.ndjson` | Cada paso con su hora y el nodo que tenía cada papel |
+| `history.ndjson`, `summary.json`, `loadgen.txt` | Lo que hizo la carga |
+| `checker.json`, `checker.txt` | El veredicto |
+| `nodes/` | El registro de cada nodo |
+
 ## `leader_loss.py` (EXP-001 a EXP-003)
 
 Una ejecución por llamada, con una carpeta de datos nueva y un nodo Ray propio:

@@ -1,0 +1,6 @@
+# El cliente se queda sin red y el clúster sigue sano.
+wait 5s
+partition load | rest
+wait 5s
+heal
+wait 5s

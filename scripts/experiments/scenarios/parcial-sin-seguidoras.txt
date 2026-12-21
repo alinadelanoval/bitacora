@@ -1,0 +1,7 @@
+# Partición parcial: la líder no llega a sus seguidoras, pero sí al controlador.
+# No se puede ejecutar si el controlador es una de ellas: se repite.
+wait 5s
+partition leader | followers
+wait 10s
+heal
+wait 5s
