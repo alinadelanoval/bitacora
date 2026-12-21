@@ -1,5 +1,6 @@
 // Package cluster arranca un clúster de procesos bitacorad reales en
-// 127.0.0.1 y permite provocarles fallos: matarlos, pausarlos y reiniciarlos.
+// 127.0.0.1 y permite provocarles fallos: matarlos, pausarlos, reiniciarlos y
+// cortar, retrasar o descartar lo que se envían.
 //
 // Lo usan las pruebas de tests/faults y los experimentos. No depende del
 // paquete testing: cada operación devuelve su error.
@@ -35,6 +36,9 @@ type Config struct {
 	// Clients da a cada nodo una dirección para clientes: se registra en el
 	// controlador y sirve temas. Sin ella, solo forma parte del grupo Raft.
 	Clients bool
+	// Network hace pasar el tráfico entre nodos por intermediarios, para poder
+	// cortarlo o retrasarlo con Cluster.Net.
+	Network bool
 	// Args son argumentos que se añaden a todos los nodos.
 	Args []string
 	// DialOptions se añaden a la conexión interna de cada nodo (Node.Conn).
@@ -67,6 +71,7 @@ func (n *Node) Log() string { return filepath.Join(n.Dir, LogFile) }
 // Cluster es un clúster en marcha.
 type Cluster struct {
 	Nodes []*Node
+	Net   *Network // nil sin Config.Network
 	cfg   Config
 }
 
@@ -110,6 +115,20 @@ func Start(cfg Config) (*Cluster, error) {
 		}
 		c.Nodes = append(c.Nodes, n)
 	}
+	if cfg.Network {
+		c.Net = newNetwork()
+		for _, to := range c.Nodes {
+			c.Net.targets[to.ID] = to.ClientAddr
+			for _, from := range c.Nodes {
+				if from == to {
+					continue
+				}
+				if _, err := c.Net.link(from.ID, to.ID, to.RaftAddr); err != nil {
+					return nil, errors.Join(err, c.Close())
+				}
+			}
+		}
+	}
 	for _, n := range c.Nodes {
 		if err := c.run(n, "--init"); err != nil {
 			return nil, errors.Join(err, c.Close())
@@ -132,9 +151,14 @@ func (c *Cluster) Node(id string) *Node {
 func (c *Cluster) run(n *Node, extra ...string) error {
 	var peers []string
 	for _, o := range c.Nodes {
-		if o != n {
-			peers = append(peers, o.ID+"="+o.RaftAddr)
+		if o == n {
+			continue
 		}
+		addr := o.RaftAddr
+		if c.Net != nil {
+			addr = c.Net.Link(n.ID, o.ID).Addr()
+		}
+		peers = append(peers, o.ID+"="+addr)
 	}
 	args := []string{"--node-id", n.ID, "--cluster-id", "tests", "--raft-addr", n.RaftAddr,
 		"--peers", strings.Join(peers, ","), "--data-dir", n.Dir}
@@ -203,6 +227,9 @@ func (c *Cluster) Close() error {
 	for _, n := range c.Nodes {
 		c.Kill(n)
 		n.Conn.Close()
+	}
+	if c.Net != nil {
+		return c.Net.close()
 	}
 	return nil
 }
