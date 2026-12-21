@@ -55,8 +55,10 @@ type Client struct {
 }
 
 // Dial abre una conexión sin TLS (el contrato deja TLS fuera de alcance).
-func Dial(target string) (*Client, error) {
-	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+// opts se añaden a la conexión; con autenticación, WithToken(token).
+func Dial(target string, opts ...grpc.DialOption) (*Client, error) {
+	conn, err := grpc.NewClient(target, append([]grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials())}, opts...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,3 +139,23 @@ func (c *Client) ListOffsets(ctx context.Context, topic string, partition int32,
 	}
 	return resp.GetOffset(), check("ListOffsets", resp.GetError())
 }
+
+// WithToken envía el token en cada llamada de la conexión, como
+// «authorization: Bearer <token>» (contrato, «Administración y
+// autenticación»). Con un token vacío no envía nada.
+func WithToken(token string) grpc.DialOption {
+	if token == "" {
+		return grpc.EmptyDialOption{}
+	}
+	return grpc.WithPerRPCCredentials(bearer(token))
+}
+
+// bearer es la credencial por llamada de WithToken.
+type bearer string
+
+func (t bearer) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"authorization": "Bearer " + string(t)}, nil
+}
+
+// RequireTransportSecurity es false: el contrato deja TLS fuera de alcance.
+func (bearer) RequireTransportSecurity() bool { return false }

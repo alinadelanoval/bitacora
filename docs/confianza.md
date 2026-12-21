@@ -86,6 +86,20 @@ sin decidir. Lo que no está en la tabla está prohibido para todos.
 consumidor lo necesitan para encontrar a la líder de cada partición; solo
 lee metadatos que no son secretos.
 
+## Despliegue
+
+Cada nodo arranca con dos archivos: el de los tokens de los clientes, con el
+hash de cada uno, y el del token de clúster, que debe ser legible solo por el
+usuario que ejecuta el nodo; si no lo es, el nodo se niega a arrancar. Todos
+los nodos de un clúster usan los mismos dos archivos. Los clientes y la CLI
+envían su token en cada llamada; la CLI lo toma de la variable
+`BITACORA_TOKEN` para que no quede en el historial del intérprete de órdenes.
+
+Un nodo arrancado sin esos archivos no autentica a nadie: es el perfil
+básico del contrato, útil para desarrollo, y el nodo lo avisa en su log al
+arrancar. Un nodo con un token de clúster distinto del de los demás no entra
+en el grupo: sus llamadas se rechazan y los demás lo dan por caído.
+
 ## Repetición de una petición capturada
 
 Un token es una credencial al portador: quien lo tenga puede usarlo. Por eso
@@ -135,8 +149,13 @@ repetición tenga efecto es la propia operación:
   archivo entero ante cualquier error; y los interceptores sobre un servidor
   gRPC real, con servicios que cuentan sus llamadas para demostrar que una
   llamada rechazada no los alcanza.
-- El experimento de F20 (pendiente hasta que los nodos usen los tokens): un
-  token de consumidor intenta `Produce` y
+- Pruebas con cinco procesos `bitacorad` reales (`tests/faults`): con
+  tokens, el grupo se forma y los nodos se registran; un administrador crea
+  un tema desde un nodo que no es el controlador y los demás roles, o una
+  llamada sin token, reciben `PERMISSION_DENIED` sin que el tema aparezca en
+  ningún nodo; los puertos internos rechazan las credenciales de cliente; y un
+  nodo con otro token de clúster queda fuera mientras los demás siguen.
+- El experimento de F20 (pendiente): un token de consumidor intenta `Produce` y
   `CreateTopic` contra un clúster real; se espera `PERMISSION_DENIED`, el
   estado sin cambios y un evento de auditoría por intento, sin secretos.
 - La comprobación 10 de `contracttest/` (también pendiente): tokens inválidos y roles

@@ -29,7 +29,8 @@ type GRPCTransport struct {
 // NewGRPCTransport crea un GRPCTransport hacia los pares de peers (nodo →
 // dirección host:puerto). No abre conexiones: cada una se establece con la
 // primera llamada a ese par y se restablece sola si se cae. Close las cierra.
-func NewGRPCTransport(peers map[NodeID]string) (*GRPCTransport, error) {
+// opts se añaden a cada conexión; bitacorad pasa ahí el token de clúster.
+func NewGRPCTransport(peers map[NodeID]string, opts ...grpc.DialOption) (*GRPCTransport, error) {
 	t := &GRPCTransport{
 		conns:   make(map[NodeID]*grpc.ClientConn, len(peers)),
 		clients: make(map[NodeID]raftv1.RaftClient, len(peers)),
@@ -37,11 +38,11 @@ func NewGRPCTransport(peers map[NodeID]string) (*GRPCTransport, error) {
 	for id, addr := range peers {
 		// passthrough entrega la dirección al transporte sin resolverla, así
 		// que no hay varias direcciones entre las que elegir.
-		conn, err := grpc.NewClient("passthrough:///"+addr,
+		conn, err := grpc.NewClient("passthrough:///"+addr, append([]grpc.DialOption{
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
 			grpc.WithDisableRetry(),
 			grpc.WithDisableServiceConfig(),
-		)
+		}, opts...)...)
 		if err != nil {
 			t.Close()
 			return nil, fmt.Errorf("raft: cliente gRPC para %s (%s): %w", id, addr, err)

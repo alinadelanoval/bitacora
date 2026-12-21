@@ -8,6 +8,7 @@ import (
 	"time"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/auth"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -34,7 +35,9 @@ func loggerFrom(ctx context.Context) *slog.Logger {
 }
 
 // Logging devuelve un interceptor unario que da a cada llamada un logger con
-// request_id, node y method y, si la petición los lleva, topic y partition.
+// request_id, node y method, el principal si la llamada está autenticada (el
+// interceptor de internal/auth va antes) y, si la petición los lleva, topic y
+// partition.
 // Los servicios lo toman del contexto, de modo que todo lo que anoten durante
 // la llamada lleva esos atributos. Al terminar anota una línea con la
 // duración y el resultado: en Debug si fue bien, en Info con un error de
@@ -44,6 +47,9 @@ func Logging(logger *slog.Logger, node string) grpc.UnaryServerInterceptor {
 		id := requestID(ctx)
 		grpc.SetHeader(ctx, metadata.Pairs(RequestIDHeader, id))
 		attrs := []any{"request_id", id, "node", node, "method", info.FullMethod}
+		if p, ok := auth.FromContext(ctx); ok {
+			attrs = append(attrs, "principal", p.Name)
+		}
 		if m, ok := req.(proto.Message); ok {
 			attrs = append(attrs, partitionAttrs(m.ProtoReflect())...)
 		}

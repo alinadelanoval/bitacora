@@ -17,6 +17,11 @@
 // el de --request-id: si la respuesta no llega, repetir la orden con el
 // mismo --request-id no crea un segundo tema. list y describe muestran los
 // metadatos tal como los ve el nodo que responde.
+//
+// Si el clúster exige autenticación, cada orden envía el token de --token o,
+// si no se da, el de la variable de entorno BITACORA_TOKEN: un token con el
+// rol admin (docs/confianza.md). Pasarlo por la variable evita que quede en
+// el historial del intérprete de órdenes.
 package main
 
 import (
@@ -33,6 +38,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
+	"github.com/alinadelanoval/bitacora/pkg/client"
 )
 
 func main() {
@@ -40,10 +46,18 @@ func main() {
 }
 
 const usage = `uso:
-  bitacora cluster status --addr host:puerto
-  bitacora topics create TEMA [--partitions N] [--replication-factor N] [--request-id ID] --addr host:puerto
-  bitacora topics list --addr host:puerto
-  bitacora topics describe TEMA --addr host:puerto`
+  bitacora cluster status --addr host:puerto [--token T]
+  bitacora topics create TEMA [--partitions N] [--replication-factor N] [--request-id ID] --addr host:puerto [--token T]
+  bitacora topics list --addr host:puerto [--token T]
+  bitacora topics describe TEMA --addr host:puerto [--token T]
+
+--token, o la variable BITACORA_TOKEN, es el token si el clúster exige autenticación.`
+
+// tokenFlag añade a fs el flag --token, con BITACORA_TOKEN como valor por
+// defecto.
+func tokenFlag(fs *flag.FlagSet) *string {
+	return fs.String("token", os.Getenv("BITACORA_TOKEN"), "token del principal; por defecto, la variable BITACORA_TOKEN")
+}
 
 // run ejecuta la orden de args y devuelve el código de salida: 0 si fue bien,
 // 1 si el nodo no respondió o rechazó la orden y 2 si la orden no es válida.
@@ -67,6 +81,7 @@ func runClusterStatus(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del nodo al que preguntar")
 	timeout := fs.Duration("timeout", 3*time.Second, "plazo de la consulta")
+	token := tokenFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -76,7 +91,7 @@ func runClusterStatus(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	resp, err := clusterStatus(ctx, *addr)
+	resp, err := clusterStatus(ctx, *addr, *token)
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %s no respondió: %v\n", *addr, err)
 		return 1
@@ -85,12 +100,14 @@ func runClusterStatus(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// clusterStatus llama a Controller.ClusterStatus en addr.
-func clusterStatus(ctx context.Context, addr string) (*controllerv1.ClusterStatusResponse, error) {
+// clusterStatus llama a Controller.ClusterStatus en addr, con token si no
+// está vacío.
+func clusterStatus(ctx context.Context, addr, token string) (*controllerv1.ClusterStatusResponse, error) {
 	conn, err := grpc.NewClient("passthrough:///"+addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDisableRetry(),
 		grpc.WithDisableServiceConfig(),
+		client.WithToken(token),
 	)
 	if err != nil {
 		return nil, err
