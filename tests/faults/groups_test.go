@@ -4,12 +4,17 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/tools/history"
 )
 
 const groupPartitions = 4
@@ -172,6 +177,27 @@ func TestGroupProcesses_Churn_OneUserPerPartitionAndNoProgressLost(t *testing.T)
 	defer cancel()
 	stop := time.Now().Add(16 * time.Second)
 
+	start := time.Now()
+	path := filepath.Join(t.TempDir(), "history.ndjson")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	hist := history.NewWriter(f)
+	// note anota un evento de m; took es lo que duró, si fue una petición.
+	note := func(op string, m *consumer, p int32, offset *int64, result string, took time.Duration) {
+		e := history.Entry{Op: op, TS: time.Now().Format(time.RFC3339Nano), Topic: topic, Partition: p, Group: "g",
+			Member: m.id, MemberEpoch: m.epoch, Offset: offset, Result: result, LatencyUs: took.Microseconds(),
+			ElapsedUs: time.Since(start).Microseconds()}
+		if op == history.OpRead {
+			e.Reader = m.id
+		}
+		if err := hist.Write(e); err != nil {
+			t.Error(err)
+		}
+	}
+
 	var mu sync.Mutex
 	users := map[int32]string{}    // quién usa cada partición, según los consumidores
 	confirmed := map[int32]int64{} // mayor progreso confirmado
@@ -183,6 +209,7 @@ func TestGroupProcesses_Churn_OneUserPerPartitionAndNoProgressLost(t *testing.T)
 		for p, id := range users {
 			if id == m.id && !slices.Contains(parts, p) {
 				delete(users, p)
+				note(history.OpRelease, m, p, nil, "", 0)
 			}
 		}
 		for _, p := range parts {
@@ -190,6 +217,7 @@ func TestGroupProcesses_Churn_OneUserPerPartitionAndNoProgressLost(t *testing.T)
 				t.Errorf("la partición %d la usan %s y %s", p, other, m.id)
 			} else if other == "" {
 				moves++
+				note(history.OpAcquire, m, p, nil, "", 0)
 			}
 			users[p] = m.id
 		}
@@ -220,7 +248,17 @@ func TestGroupProcesses_Churn_OneUserPerPartitionAndNoProgressLost(t *testing.T)
 						if got < want {
 							t.Errorf("%s lee el progreso %d en la partición %d; ya se había confirmado %d", m.id, got, p, want)
 						}
-						if code, err := m.commit(ctx, t, p, got+1); err == nil && code == bitacorav1.ErrorCode_ERROR_CODE_NONE {
+						// El consumidor empieza por el progreso que acaba de recibir.
+						note(history.OpRead, m, p, &got, "", 0)
+						sent, result, next := time.Now(), history.ResultOK, got+1
+						code, err := m.commit(ctx, t, p, next)
+						if err != nil {
+							result = history.ResultIndeterminate
+						} else if code != bitacorav1.ErrorCode_ERROR_CODE_NONE {
+							result = history.ResultFail
+						}
+						note(history.OpCommit, m, p, &next, result, time.Since(sent))
+						if result == history.ResultOK {
 							mu.Lock()
 							confirmed[p] = max(confirmed[p], got+1)
 							commits++
@@ -245,4 +283,11 @@ func TestGroupProcesses_Churn_OneUserPerPartitionAndNoProgressLost(t *testing.T)
 	if moves < 10 || commits < 50 {
 		t.Errorf("solo %d cambios de dueño y %d confirmaciones: la prueba no ejercitó el grupo", moves, commits)
 	}
+	out, err := exec.Command("go", "run", "../../tools/checker", "-history", path).CombinedOutput()
+	for _, id := range []string{"I-06", "I-07"} {
+		if ok, _ := regexp.Match(id+` .* verified `, out); err != nil || !ok {
+			t.Errorf("%s no queda comprobada: %v", id, err)
+		}
+	}
+	t.Logf("checker:\n%s", out)
 }
