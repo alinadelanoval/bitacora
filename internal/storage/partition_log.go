@@ -40,16 +40,20 @@ type Options struct {
 	// SegmentAge es la edad a partir de la cual se empieza un segmento nuevo
 	// con la siguiente escritura (log.segment.ms). Por defecto, 24 h.
 	SegmentAge time.Duration
+	// HWCheckpointInterval es cada cuánto se guarda el high watermark, si ha
+	// cambiado (replica.high.watermark.checkpoint.interval.ms). Por defecto,
+	// 5 s.
+	HWCheckpointInterval time.Duration
 
 	now func() time.Time // reloj; lo sustituyen las pruebas
 }
 
 const maxSegmentBytes = 1 << 31
 
-// hwCheckpointFile guarda el high watermark al cerrar, para recuperarlo al
-// abrir. Tras una caída vale el último guardado, que nunca supera el real:
-// los consumidores pueden tardar un poco más en ver lo confirmado, pero nunca
-// ven algo sin confirmar.
+// hwCheckpointFile guarda el high watermark cada HWCheckpointInterval y al
+// cerrar, para recuperarlo al abrir. Tras una caída vale el último guardado,
+// que nunca supera el real: los consumidores pueden tardar un poco más en ver
+// lo confirmado, pero nunca ven algo sin confirmar.
 const hwCheckpointFile = "hw-checkpoint"
 
 // PartitionLog implementa Log sobre un segmento en disco.
@@ -80,6 +84,7 @@ type PartitionLog struct {
 	hw       atomic.Int64
 	queue    chan writeReq
 	done     chan struct{} // se cierra cuando el escritor termina
+	saved    chan struct{} // se cierra cuando checkpointer termina
 	closing  chan struct{} // se cierra al empezar Close
 	once     sync.Once
 	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
@@ -110,6 +115,9 @@ func Open(opts Options) (*PartitionLog, error) {
 	if opts.SegmentAge <= 0 {
 		opts.SegmentAge = 24 * time.Hour
 	}
+	if opts.HWCheckpointInterval <= 0 {
+		opts.HWCheckpointInterval = 5 * time.Second
+	}
 	if opts.now == nil {
 		opts.now = time.Now
 	}
@@ -117,7 +125,7 @@ func Open(opts Options) (*PartitionLog, error) {
 		return nil, err
 	}
 	l := &PartitionLog{opts: opts, queue: make(chan writeReq, opts.QueueSize),
-		done: make(chan struct{}), closing: make(chan struct{})}
+		done: make(chan struct{}), saved: make(chan struct{}), closing: make(chan struct{})}
 	segs, err := l.recover()
 	if err != nil {
 		return nil, err
@@ -126,6 +134,7 @@ func Open(opts Options) (*PartitionLog, error) {
 	signal := make(chan struct{})
 	l.hwSignal.Store(&signal)
 	go l.writer()
+	go l.checkpointer()
 	return l, nil
 }
 
@@ -215,6 +224,26 @@ func writeHighWatermark(dir string, hw int64) error {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, hwCheckpointFile))
+}
+
+// checkpointer guarda el HW cada HWCheckpointInterval si ha cambiado, hasta
+// Close. Un fallo al guardar no detiene el log: queda el valor anterior, que es
+// menor y por tanto seguro, y se reintenta en la siguiente vuelta.
+func (l *PartitionLog) checkpointer() {
+	defer close(l.saved)
+	t := time.NewTicker(l.opts.HWCheckpointInterval)
+	defer t.Stop()
+	last := l.hw.Load()
+	for {
+		select {
+		case <-l.closing:
+			return
+		case <-t.C:
+			if hw := l.hw.Load(); hw != last && writeHighWatermark(l.opts.Dir, hw) == nil {
+				last = hw
+			}
+		}
+	}
 }
 
 // active es el segmento que recibe las escrituras.
@@ -621,6 +650,7 @@ func (l *PartitionLog) Close() error {
 		close(l.closing)
 		l.signalHighWatermark(true) // quien espera datos nuevos se entera del cierre
 		<-l.done
+		<-l.saved // nadie más escribe el archivo del HW
 		err = writeHighWatermark(l.opts.Dir, l.hw.Load())
 		for _, seg := range append(*l.segments.Load(), l.retired...) {
 			err = errors.Join(err, seg.close())

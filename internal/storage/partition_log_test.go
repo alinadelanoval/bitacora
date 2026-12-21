@@ -568,3 +568,32 @@ func TestHighWatermarkAdvanced_ConcurrentAdvancesAndWaiters_NoLostWakeups(t *tes
 		t.Fatalf("HW %d", l.HighWatermark())
 	}
 }
+
+// Sin cerrar el log (una caída), el archivo tiene el high watermark guardado
+// en la última vuelta.
+func TestHighWatermarkCheckpoint_WhileOpen_SavedPeriodically(t *testing.T) {
+	dir := t.TempDir()
+	l, err := Open(Options{Dir: dir, HWCheckpointInterval: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	appendLeader(t, l, 1, "a", "b", "c")
+	if err := l.SetHighWatermark(2); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		hw, err := readHighWatermark(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hw == 2 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("hw-checkpoint contiene %d; se esperaba 2", hw)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
