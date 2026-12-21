@@ -128,7 +128,36 @@ func (e *env) topic(partitions, replicationFactor int32) string {
 	if _, err := e.c.CreateTopic(ctx, name("req"), topic, partitions, replicationFactor); err != nil {
 		e.t.Fatalf("CreateTopic: %v", err)
 	}
+	e.waitUsable(topic, partitions)
 	return topic
+}
+
+// waitUsable espera a que cada partición del tema atienda lecturas en su
+// líder. Crear un tema es asíncrono en los líderes (docs/contract.md,
+// «Operaciones», CreateTopic): justo después, el líder puede no haber abierto
+// aún su réplica y responder UNKNOWN_TOPIC_OR_PARTITION o NOT_LEADER, como en
+// Kafka. La espera solo decide cuándo empieza la prueba; no cambia lo que se
+// comprueba. Donde el tema es utilizable al crearse, como en el prototipo,
+// termina en la primera lectura.
+func (e *env) waitUsable(topic string, partitions int32) {
+	e.t.Helper()
+	deadline := time.Now().Add(createTimeout)
+	for p := range partitions {
+		for {
+			_, _, err := e.on(topic, p).Fetch(e.ctx(), topic, p, 0, 1, 0)
+			if err == nil {
+				break
+			}
+			if code := client.Code(err); code != pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION &&
+				code != pb.ErrorCode_ERROR_CODE_NOT_LEADER {
+				e.t.Fatalf("partición %d de %s recién creada: %v", p, topic, err)
+			}
+			if time.Now().After(deadline) {
+				e.t.Fatalf("la partición %d de %s no es utilizable %v después de crearla: %v", p, topic, createTimeout, err)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 }
 
 // produce escribe registros con ACKS_ALL y devuelve el offset del primero.

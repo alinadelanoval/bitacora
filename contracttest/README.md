@@ -19,8 +19,20 @@ sin cambiar sus expectativas contra el gateway Ray y contra el servidor Go.
 
 ```sh
 make contract                                        # contra el gateway del prototipo Ray
+make contract-native                                 # contra cinco procesos bitacorad
 BITACORA_ENDPOINTS=127.0.0.1:9091 BITACORA_PROFILE=basic go test -count=1 ./contracttest/
 ```
+
+`make contract-native` compila `bitacorad`, arranca cinco nodos en puertos
+libres con carpetas temporales y sin autenticación, espera a que los cinco se
+registren, ejecuta la suite contra el primero y los detiene. Mientras la
+versión nativa no tenga `ListOffsets` ni grupos, esas pruebas fallan con
+`UNIMPLEMENTED` y la orden termina con error; el resto debe pasar.
+
+Después de crear un tema, cada prueba espera a que todas sus particiones
+respondan en su líder: en la versión nativa el líder abre la réplica un momento
+después de que `CreateTopic` responda (contrato, «Operaciones»). La espera solo
+decide cuándo empieza la prueba.
 
 `BITACORA_PROFILE` declara el perfil de la implementación: `basic` (por
 defecto) o `complete`. Sin `BITACORA_ENDPOINTS` las pruebas se saltan, de modo

@@ -37,6 +37,11 @@ especifica la semántica de sus operaciones.
   [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md)):** `GetMetadataResponse`
   anuncia los nodos disponibles con su dirección para clientes, para llegar al
   líder de cada partición. Es un campo nuevo: los clientes 1.0 lo ignoran.
+- **Aclaración propuesta
+  ([ADR-011](decisions/ADR-011-creacion-de-temas-asincrona-en-los-lideres.md)):**
+  crear un tema es asíncrono en los líderes. Justo después de `CreateTopic`,
+  una partición puede responder `UNKNOWN_TOPIC_OR_PARTITION` o `NOT_LEADER`
+  hasta que su líder la abre, y el cliente reintenta. No cambia la API.
 - **Decisiones relacionadas:**
   [ADR-001](decisions/ADR-001-formato-de-lote-en-el-contrato.md), formato de
   lote;
@@ -67,19 +72,25 @@ implementación del perfil básico; nunca como superadas.
 
 | Operación | Perfil | `prototype/` (básico) | `bitacorad` (completo) | Caso en `contracttest/` |
 |---|---|---|---|---|
-| `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | pendiente | 1, 6 y `ACKS_NONE` |
-| `Fetch` | Básico | superada | pendiente | 1, 2, 6 |
+| `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | básico: superada; completo: pendiente | 1, 6 y `ACKS_NONE` |
+| `Fetch` | Básico | superada | superada | 1, 2, 6 |
 | `ListOffsets` | Básico | superada | pendiente | 3 |
 | `Heartbeat` | Básico | superada | pendiente | 4, 5 |
 | `CommitOffsets`, `FetchCommittedOffsets` | Básico | superada | pendiente | 4, 5 |
-| `GetMetadata`, `CreateTopic` | Básico; épocas e ISR: completo | básico: superada; completo: no aplica | pendiente | `CreateTopic` y `GetMetadata` |
-| `InitProducerId` | Completo | `UNIMPLEMENTED`, comprobado | pendiente | `InitProducerId` en el perfil básico |
+| `GetMetadata`, `CreateTopic` | Básico; épocas e ISR: completo | básico: superada; completo: no aplica | básico: superada; completo: pendiente | `CreateTopic` y `GetMetadata` |
+| `InitProducerId` | Completo | `UNIMPLEMENTED`, comprobado | `UNIMPLEMENTED`, comprobado; completo: pendiente | `InitProducerId` en el perfil básico |
 | `ResetGroupOffsets` | Básico | superada | pendiente | 3 (reprocesamiento) |
 
 «Pendiente» indica que la regla todavía no se ha comprobado, no que sea
 opcional. Los números son los de la tabla «Conformidad»; la prueba de cada uno
 está en [`contracttest/README.md`](../contracttest/README.md). Estado del
-prototipo: `make contract` del 15/11/2026 (13 pruebas, todas superadas).
+prototipo: `make contract` del 15/11/2026 (13 pruebas, todas superadas); el
+20/12/2026, tras añadir la espera de `CreateTopic`, sigue en 13 de 13. Estado de
+`bitacorad`: `make contract-native` del 20/12/2026, con cinco nodos en el perfil
+básico: 8 pruebas superadas (las de `Produce`, `Fetch`, `CreateTopic`,
+`GetMetadata` e `InitProducerId`, tres ejecuciones seguidas); las 5 restantes
+fallan con `UNIMPLEMENTED` porque `ListOffsets`, el servicio `Groups` y
+`ResetGroupOffsets` aún no existen en la versión nativa.
 
 ## Operaciones
 
@@ -97,12 +108,22 @@ implementadas.
 | `CommitOffsets` | Miembro y época de miembro vigentes; particiones asignadas al miembro | Por partición, el mayor entre el offset confirmado y el pedido | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí | En `FetchCommittedOffsets` |
 | `FetchCommittedOffsets` | — | Offset confirmado por partición; las particiones sin commit no aparecen | `INVALID_REQUEST` | Sí | — |
 | `GetMetadata` | — | Líder, época, réplicas e ISR por partición; nodos disponibles con su dirección (vacío si un solo endpoint atiende todas las particiones) | `UNKNOWN_TOPIC_OR_PARTITION` | Sí | — |
-| `CreateTopic` | Nombre válido (ver «Nombres»); `partitions ≥ 1`; factor de replicación válido | Metadatos del tema | `TOPIC_ALREADY_EXISTS`, `INVALID_REPLICATION_FACTOR`, `INVALID_REQUEST` | Sí, con el mismo `request_id` | En `GetMetadata` |
+| `CreateTopic` | Nombre válido (ver «Nombres»); `partitions ≥ 1`; factor de replicación válido | Metadatos del tema | `TOPIC_ALREADY_EXISTS`, `INVALID_REPLICATION_FACTOR`, `INVALID_REQUEST` | Sí, con el mismo `request_id` | En `GetMetadata`; cada partición, en cuanto su líder la abre (ver nota) |
 | `InitProducerId` | Perfil completo | Identidad y época del productor | — | Sí, con el mismo `request_id` | — |
 | `ResetGroupOffsets` | Grupo vacío | Nuevas posiciones de lectura | `GROUP_NOT_EMPTY`, `INVALID_REQUEST` | Sí, con el mismo `request_id` y posiciones | En `FetchCommittedOffsets` |
 
 Con autenticación (perfil completo), cualquier operación puede devolver además
 `ERROR_CODE_PERMISSION_DENIED`.
+
+**Crear un tema es asíncrono en los líderes.** `CreateTopic` responde cuando el
+tema está en los metadatos, pero cada partición acepta lecturas y escrituras
+cuando su líder ha abierto la réplica, lo que en una implementación
+distribuida puede tardar un momento más. Justo después de crear un tema, una
+operación sobre una de sus particiones puede recibir
+`ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION` o `ERROR_CODE_NOT_LEADER`; el cliente
+la reintenta tras refrescar los metadatos, como en Kafka. Una implementación
+en la que el tema es utilizable al responder, como el prototipo, también
+cumple esta regla ([ADR-011](decisions/ADR-011-creacion-de-temas-asincrona-en-los-lideres.md)).
 
 El servicio `Replication` es interno entre nodos y no forma parte de este
 contrato. Sus peticiones requieren credenciales de nodo y no deben exponerse a
