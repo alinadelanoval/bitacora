@@ -579,11 +579,15 @@ func (n *Node) setRole(r Role) {
 		return
 	}
 	n.log.Info("cambio de papel", "from", n.role.String(), "to", r.String(), "term", n.state.CurrentTerm)
-	if n.role == Leader {
-		n.failPending()
-	}
+	wasLeader := n.role == Leader
 	n.role = r
 	n.publish()
+	// Las propuestas pendientes se responden después de publicar el papel
+	// nuevo: quien recibe «resultado desconocido» y consulta Status ya no ve
+	// a este nodo como líder.
+	if wasLeader {
+		n.failPending()
+	}
 }
 
 // publish actualiza la instantánea que devuelve Status.
