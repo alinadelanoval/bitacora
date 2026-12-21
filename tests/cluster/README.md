@@ -34,5 +34,5 @@ solo se nota como retraso.
 
 `ParseScenario` lee una lista de pasos y `Scenario.Run` los ejecuta sobre el
 clúster, anotando cada uno con su hora. Los papeles, como `leader`, se resuelven
-al llegar a su paso, con la función que da quien lo ejecuta. El formato está en
+al llegar a su paso, preguntando a los nodos con un `Watcher`. El formato está en
 [`scripts/experiments`](../../scripts/experiments/README.md#pasos).
