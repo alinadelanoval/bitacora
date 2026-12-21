@@ -319,10 +319,10 @@ func TestProducer_NoKey_StickyBatchesSpreadOverAllPartitions(t *testing.T) {
 	c.mu.Lock()
 	batches := len(c.attempts)
 	c.mu.Unlock()
-	// La partición se elige en Send y el lote se cierra en el bucle del
-	// productor, así que varios lotes seguidos pueden ir a la misma partición
-	// (como en Kafka); que cambie de partición al cerrar el lote lo prueba
-	// TestSticky_SamePartitionUntilItsBatchCloses.
+	// El bucle elige la partición al añadir cada mensaje a un lote, así que
+	// tras cerrar un lote el siguiente mensaje ya va a otra partición, por
+	// deprisa que llegue la ráfaga. Con la elección en Send, una ráfaga más
+	// rápida que el bucle iba entera a una partición (falla con -cpu 1).
 	if used < 2 {
 		t.Fatalf("solo se usó %d partición de 4", used)
 	}

@@ -225,6 +225,10 @@ func (p *Producer) Produce(ctx context.Context, msg Message) DeliveryResult {
 // Send entrega msg al productor y devuelve su entrega pendiente. Solo espera
 // para conocer las particiones del tema, si no están en caché, y si la cola
 // del productor está llena; ctx acota esas esperas.
+// stickyPending es la partición de un mensaje sin clave ni partición
+// explícita mientras va de Send al bucle del productor, que es quien la elige.
+const stickyPending int32 = -1
+
 func (p *Producer) Send(ctx context.Context, msg Message) *Delivery {
 	d := newDelivery()
 	fail := func(part int32, err error) *Delivery {
@@ -248,7 +252,8 @@ func (p *Producer) Send(ctx context.Context, msg Message) *Delivery {
 	case msg.Key != nil:
 		part = keyPartition(msg.Key, n)
 	default:
-		part = p.sticky.partition(msg.Topic, n)
+		// La elige el bucle al añadirlo a un lote (ver add).
+		part = stickyPending
 	}
 	ts := msg.TimestampMs
 	if ts == 0 {
@@ -351,6 +356,13 @@ func (p *Producer) run() {
 		dispatch(tp)
 	}
 	add := func(pm pending) {
+		// Un mensaje sin clave elige partición aquí, en la goroutine que
+		// cierra los lotes: así ve siempre el cierre del lote anterior. Si la
+		// eligiera Send, una ráfaga más rápida que este bucle elegiría la
+		// misma partición entera antes de que se cerrara el primer lote.
+		if pm.tp.partition == stickyPending {
+			pm.tp.partition = p.sticky.partition(pm.tp.topic, pm.partitions)
+		}
 		outstanding++
 		b := open[pm.tp]
 		if b == nil {
