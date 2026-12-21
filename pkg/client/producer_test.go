@@ -32,6 +32,8 @@ type fakeCluster struct {
 	maxInflight int
 	hook        func(node int, tp topicPartition, n int) pb.ErrorCode // n: intentos previos a esa partición
 	delay       time.Duration
+	fetchCalls  []attempt // lecturas recibidas (consumer_test.go)
+	fetchHook   func(node int, tp topicPartition) pb.ErrorCode
 }
 
 type attempt struct {
