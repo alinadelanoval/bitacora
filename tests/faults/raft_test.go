@@ -78,19 +78,28 @@ type cluster struct {
 	auth *clusterAuth
 }
 
-// freeAddrs reserva n puertos libres de 127.0.0.1. Se cierran antes de lanzar
-// los procesos, así que otro programa podría ocuparlos entre medias; en una
-// máquina de pruebas es improbable.
+// freeAddrs reserva n puertos libres y distintos de 127.0.0.1. Todos siguen
+// abiertos hasta tener los n: si cada uno se cerrara antes de pedir el
+// siguiente, el sistema podría devolver el mismo puerto dos veces, y dos
+// procesos chocarían. Se cierran antes de lanzar los procesos, así que otro
+// programa podría ocuparlos entre medias; en una máquina de pruebas es
+// improbable.
 func freeAddrs(t *testing.T, n int) []string {
 	t.Helper()
 	out := make([]string, n)
+	ls := make([]net.Listener, 0, n)
+	defer func() {
+		for _, l := range ls {
+			l.Close()
+		}
+	}()
 	for i := range out {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
+		ls = append(ls, l)
 		out[i] = l.Addr().String()
-		l.Close()
 	}
 	return out
 }
