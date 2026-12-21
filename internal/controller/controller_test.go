@@ -77,7 +77,11 @@ func startGroup(t *testing.T, size int, cfg Config) *group {
 			}
 		}
 		rc := raft.DefaultConfig(id, peers, t.TempDir())
-		rc.ElectionTimeout = 100 * time.Millisecond
+		// El plazo de elección deja margen a una máquina cargada: con 100 ms,
+		// una pausa del planificador o del recolector en la integración
+		// continua bastaba para que el líder se retirara a mitad de una prueba
+		// y la siguiente llamada al controlador devolviera NotController.
+		rc.ElectionTimeout = 300 * time.Millisecond
 		rc.HeartbeatInterval = 10 * time.Millisecond
 		rc.RPCTimeout = 20 * time.Millisecond
 		rc.Logger = discardLogger
