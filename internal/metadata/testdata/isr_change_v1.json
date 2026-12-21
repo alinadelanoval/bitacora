@@ -1,0 +1,1 @@
+{"type":"IsrChange","v":1,"payload":{"topic":"pedidos","partition":0,"isr":["n1","n2"],"leader_epoch":2,"partition_epoch":5}}

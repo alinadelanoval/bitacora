@@ -20,7 +20,7 @@ type Partition struct {
 	Index          int32    // número de la partición dentro del tema
 	Replicas       []string // nodos con una copia; el primero es el líder preferido
 	ISR            []string // réplicas sincronizadas con el líder
-	Leader         string   // nodo líder de la partición
+	Leader         string   // nodo líder de la partición; vacío si no tiene
 	LeaderEpoch    int32    // crece cada vez que cambia el líder
 	PartitionEpoch int32    // crece con cualquier cambio de la partición
 }

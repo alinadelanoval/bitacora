@@ -6,7 +6,8 @@ los aplica y la interfaz con la que los demás componentes leen y escriben
 metadatos.
 
 - `command.go`: los comandos (`RegisterBroker`, `FenceBroker`,
-  `UnfenceBroker`, `Barrier` y `CreateTopic`) y su codificación. Cada
+  `UnfenceBroker`, `Barrier`, `CreateTopic`, `LeaderChange` e `IsrChange`) y su
+  codificación. Cada
   entrada del log es un sobre JSON `{"type":"RegisterBroker","v":1,"payload":{…}}`; `Decode` rechaza una versión o un
   tipo desconocidos en lugar de ignorarlos. `testdata/` guarda la forma
   exacta de cada comando para detectar un cambio de formato accidental.
@@ -27,6 +28,10 @@ metadatos.
   el mismo identificador no cambia nada y, con otro, se rechaza
   (`ErrTopicExists`). Así el efecto y su deduplicación están en la misma
   entrada del log y sobreviven a reinicios y cambios de controlador.
+  `LeaderChange` cambia el líder y sube su época; solo puede conservar o
+  reducir el ISR, y sin líder deja la partición sin nadie que la lidere.
+  `IsrChange` cambia el ISR sin tocar al líder. Los dos traen las épocas sobre
+  las que se decidieron: si ya no son las actuales, se rechazan.
 - `log.go`: `MetadataLog`, la interfaz para los demás componentes, y `Log`,
   su implementación sobre `raft.Node`:
   - `Current` devuelve la imagen aplicada localmente, que puede ir por detrás

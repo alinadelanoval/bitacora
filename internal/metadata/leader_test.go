@@ -111,3 +111,91 @@ func TestEncodeDecode_LeaderChange_RoundTrip(t *testing.T) {
 		t.Fatalf("Decode = %#v; se esperaba %#v", got, c)
 	}
 }
+
+// Una réplica que salió del ISR puede no tener todo lo confirmado: un cambio
+// de líder decidido antes de que saliera no la devuelve a él ni la nombra.
+func TestFSMApply_LeaderChangeDecidedOnAnOldISR_Rejected(t *testing.T) {
+	f := pedidosCreated(t)
+	if err := applyAt(t, f, 7, ISRChange{Topic: "pedidos", ISR: []string{"n1", "n2"}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []LeaderChange{
+		{Topic: "pedidos", Leader: "n3", ISR: []string{"n2", "n3"}},
+		{Topic: "pedidos", Leader: "n2", ISR: []string{"n1", "n2", "n3"}},
+	} {
+		if err := applyAt(t, f, uint64(8+i), c); !errors.Is(err, ErrInvalidLeader) {
+			t.Fatalf("%+v: %v; se esperaba ErrInvalidLeader", c, err)
+		}
+	}
+}
+
+func TestFSMApply_LeaderChangeWithoutLeader_KeepsTheISR(t *testing.T) {
+	f := pedidosCreated(t)
+	if err := applyAt(t, f, 7, LeaderChange{Topic: "pedidos", ISR: []string{"n1", "n2", "n3"}}); err != nil {
+		t.Fatal(err)
+	}
+	tp, _ := f.Current().Topic("pedidos")
+	if p := tp.Partitions[0]; p.Leader != "" || p.LeaderEpoch != 1 || len(p.ISR) != 3 {
+		t.Fatalf("p0 = %+v; se esperaba sin líder, epoch 1 y el mismo ISR", p)
+	}
+}
+
+func TestFSMApply_ISRChange_OnlyISRAndPartitionEpoch(t *testing.T) {
+	f := pedidosCreated(t)
+	if err := applyAt(t, f, 7, ISRChange{Topic: "pedidos", ISR: []string{"n1", "n3"}}); err != nil {
+		t.Fatal(err)
+	}
+	tp, _ := f.Current().Topic("pedidos")
+	p := tp.Partitions[0]
+	if p.Leader != "n1" || p.LeaderEpoch != 0 || p.PartitionEpoch != 1 || !slices.Equal(p.ISR, []string{"n1", "n3"}) {
+		t.Fatalf("p0 = %+v; se esperaba líder n1, epochs 0 y 1, ISR [n1 n3]", p)
+	}
+	// n2 puede volver cuando está disponible; un nodo recién registrado
+	// empieza cercado.
+	b, _ := f.Current().Broker("n2")
+	if err := applyAt(t, f, 8, UnfenceBroker{Node: "n2", Epoch: b.Epoch}); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyAt(t, f, 9, ISRChange{Topic: "pedidos", ISR: []string{"n1", "n2", "n3"}, PartitionEpoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFSMApply_ISRChangeInvalid_Rejected(t *testing.T) {
+	tests := []struct {
+		name string
+		c    ISRChange
+		want error
+	}{
+		{"tema desconocido", ISRChange{Topic: "otro", ISR: []string{"n1"}}, ErrUnknownPartition},
+		{"partición fuera de rango", ISRChange{Topic: "pedidos", Partition: 2, ISR: []string{"n1"}}, ErrUnknownPartition},
+		{"epoch de líder viejo", ISRChange{Topic: "pedidos", ISR: []string{"n1"}, LeaderEpoch: 0, PartitionEpoch: 2}, ErrStaleLeaderEpoch},
+		{"epoch de partición viejo", ISRChange{Topic: "pedidos", ISR: []string{"n1"}, LeaderEpoch: 1, PartitionEpoch: 1}, ErrStalePartitionEpoch},
+		{"sin el líder", ISRChange{Topic: "pedidos", ISR: []string{"n2"}, LeaderEpoch: 1, PartitionEpoch: 2}, ErrInvalidISR},
+		{"vacío", ISRChange{Topic: "pedidos", LeaderEpoch: 1, PartitionEpoch: 2}, ErrInvalidISR},
+		{"repetido", ISRChange{Topic: "pedidos", ISR: []string{"n1", "n1"}, LeaderEpoch: 1, PartitionEpoch: 2}, ErrInvalidISR},
+		{"no es réplica", ISRChange{Topic: "pedidos", ISR: []string{"n1", "n5"}, LeaderEpoch: 1, PartitionEpoch: 2}, ErrInvalidISR},
+		{"añade un nodo cercado", ISRChange{Topic: "pedidos", ISR: []string{"n1", "n2"}, LeaderEpoch: 1, PartitionEpoch: 2}, ErrInvalidISR},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := pedidosCreated(t)
+			for i, c := range []Command{ // n2 está cercado: solo se ha registrado
+				LeaderChange{Topic: "pedidos", Leader: "n1", ISR: []string{"n1", "n2", "n3"}},
+				ISRChange{Topic: "pedidos", ISR: []string{"n1", "n3"}, LeaderEpoch: 1, PartitionEpoch: 1},
+			} {
+				if err := applyAt(t, f, uint64(7+i), c); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := f.Current().Topic("pedidos")
+			if err := applyAt(t, f, 9, tt.c); !errors.Is(err, tt.want) {
+				t.Fatalf("error %v; se esperaba %v", err, tt.want)
+			}
+			after, _ := f.Current().Topic("pedidos")
+			if after.Partitions[0].PartitionEpoch != before.Partitions[0].PartitionEpoch {
+				t.Fatalf("la partición cambió: %+v", after.Partitions[0])
+			}
+		})
+	}
+}

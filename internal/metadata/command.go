@@ -19,6 +19,7 @@ const (
 	TypeBarrier        CommandType = "Barrier"
 	TypeCreateTopic    CommandType = "CreateTopic"
 	TypeLeaderChange   CommandType = "LeaderChange"
+	TypeISRChange      CommandType = "IsrChange"
 )
 
 // commandVersion es la versión del formato de todos los comandos. Un nodo
@@ -89,13 +90,31 @@ type PartitionAssignment struct {
 // decididos sobre la misma imagen no se aplican los dos, y un reintento del
 // mismo cambio no sube el epoch dos veces. Al aplicarse, el epoch de líder y
 // el de partición suben en uno y el ISR pasa a ser ISR, que debe contener al
-// líder nuevo y estar formado por réplicas de la partición.
+// líder nuevo y no puede tener réplicas que no estén en el ISR actual: una que
+// salió de él puede no tener todo lo confirmado.
+//
+// Con Leader vacío, la partición se queda sin líder: ninguna réplica de su ISR
+// está disponible. El ISR se conserva, porque dice quién puede volver a
+// liderarla sin perder nada.
 type LeaderChange struct {
 	Topic       string   `json:"topic"`
 	Partition   int32    `json:"partition"`
 	Leader      string   `json:"leader"`
 	ISR         []string `json:"isr"`
 	LeaderEpoch int32    `json:"leader_epoch"` // epoch que el cambio sustituye
+}
+
+// ISRChange cambia el ISR de una partición sin cambiar su líder, para sacar a
+// una réplica o para readmitirla. Se aplica solo si LeaderEpoch y
+// PartitionEpoch son los actuales de la partición; entonces el epoch de
+// partición sube en uno. El ISR nuevo debe contener al líder y no puede añadir
+// un nodo cercado.
+type ISRChange struct {
+	Topic          string   `json:"topic"`
+	Partition      int32    `json:"partition"`
+	ISR            []string `json:"isr"`
+	LeaderEpoch    int32    `json:"leader_epoch"`
+	PartitionEpoch int32    `json:"partition_epoch"` // epoch que el cambio sustituye
 }
 
 // Type devuelve TypeRegisterBroker.
@@ -115,6 +134,9 @@ func (CreateTopic) Type() CommandType { return TypeCreateTopic }
 
 // Type devuelve TypeLeaderChange.
 func (LeaderChange) Type() CommandType { return TypeLeaderChange }
+
+// Type devuelve TypeISRChange.
+func (ISRChange) Type() CommandType { return TypeISRChange }
 
 // envelope es la forma de cada entrada en el log: el tipo y la versión
 // delante, para saber cómo leer los datos antes de leerlos.
@@ -162,6 +184,8 @@ func Decode(b []byte) (Command, error) {
 		c, err = decodePayload[CreateTopic](env.Payload)
 	case TypeLeaderChange:
 		c, err = decodePayload[LeaderChange](env.Payload)
+	case TypeISRChange:
+		c, err = decodePayload[ISRChange](env.Payload)
 	default:
 		return nil, fmt.Errorf("%w: tipo %q", ErrUnknownCommand, env.Type)
 	}

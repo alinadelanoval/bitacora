@@ -37,10 +37,19 @@ var ErrUnknownPartition = errors.New("metadata: tema o partición desconocidos")
 // cambia la imagen.
 var ErrStaleLeaderEpoch = errors.New("metadata: epoch de líder obsoleto")
 
+// ErrStalePartitionEpoch indica que un ISRChange se decidió sobre un epoch de
+// partición que ya no es el actual. El comando no cambia la imagen.
+var ErrStalePartitionEpoch = errors.New("metadata: epoch de partición obsoleto")
+
 // ErrInvalidLeader indica que un LeaderChange trae un líder que no está en
-// su ISR, o un ISR vacío o con nodos que no son réplicas de la partición. El
-// comando no cambia la imagen.
+// su ISR, o un ISR vacío, repetido o con réplicas que no estaban en el ISR
+// actual. El comando no cambia la imagen.
 var ErrInvalidLeader = errors.New("metadata: líder o ISR no válidos")
+
+// ErrInvalidISR indica que un ISRChange trae un ISR sin el líder, repetido,
+// con nodos que no son réplicas o que añade un nodo cercado. El comando no
+// cambia la imagen.
+var ErrInvalidISR = errors.New("metadata: ISR no válido")
 
 // FSM es la máquina de estados de metadatos: aplica los comandos del log en
 // orden y publica una imagen nueva tras cada uno.
@@ -148,6 +157,8 @@ func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
 		return createTopic(cur, index, c)
 	case LeaderChange:
 		return leaderChange(cur, index, c)
+	case ISRChange:
+		return isrChange(cur, index, c)
 	default:
 		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
 	}
@@ -214,15 +225,48 @@ func leaderChange(cur *Image, index uint64, c LeaderChange) (*Image, error) {
 		return cur.at(index), fmt.Errorf("%w: %s-%d tiene epoch %d, el cambio trae %d",
 			ErrStaleLeaderEpoch, c.Topic, c.Partition, p.LeaderEpoch, c.LeaderEpoch)
 	}
-	if !slices.Contains(c.ISR, c.Leader) || !subset(c.ISR, p.Replicas) || hasDuplicates(c.ISR) {
-		return cur.at(index), fmt.Errorf("%w: %s-%d, líder %q, ISR %v, réplicas %v",
-			ErrInvalidLeader, c.Topic, c.Partition, c.Leader, c.ISR, p.Replicas)
+	led := c.Leader == "" || slices.Contains(c.ISR, c.Leader)
+	if len(c.ISR) == 0 || !led || !subset(c.ISR, p.ISR) || hasDuplicates(c.ISR) {
+		return cur.at(index), fmt.Errorf("%w: %s-%d, líder %q, ISR %v, ISR actual %v",
+			ErrInvalidLeader, c.Topic, c.Partition, c.Leader, c.ISR, p.ISR)
 	}
 	t = t.clone()
 	p = t.Partitions[c.Partition]
 	p.Leader = c.Leader
 	p.ISR = slices.Clone(c.ISR)
 	p.LeaderEpoch++
+	p.PartitionEpoch++
+	t.Partitions[c.Partition] = p
+	return cur.withTopic(index, t), nil
+}
+
+// isrChange da a la partición de c su ISR nuevo si c se decidió sobre los
+// epochs actuales.
+func isrChange(cur *Image, index uint64, c ISRChange) (*Image, error) {
+	t, ok := cur.topics[c.Topic]
+	if !ok || c.Partition < 0 || int(c.Partition) >= len(t.Partitions) {
+		return cur.at(index), fmt.Errorf("%w: %s-%d", ErrUnknownPartition, c.Topic, c.Partition)
+	}
+	p := t.Partitions[c.Partition]
+	switch {
+	case c.LeaderEpoch != p.LeaderEpoch:
+		return cur.at(index), fmt.Errorf("%w: %s-%d tiene epoch %d, el cambio trae %d",
+			ErrStaleLeaderEpoch, c.Topic, c.Partition, p.LeaderEpoch, c.LeaderEpoch)
+	case c.PartitionEpoch != p.PartitionEpoch:
+		return cur.at(index), fmt.Errorf("%w: %s-%d tiene epoch de partición %d, el cambio trae %d",
+			ErrStalePartitionEpoch, c.Topic, c.Partition, p.PartitionEpoch, c.PartitionEpoch)
+	case p.Leader == "" || !slices.Contains(c.ISR, p.Leader) || !subset(c.ISR, p.Replicas) || hasDuplicates(c.ISR):
+		return cur.at(index), fmt.Errorf("%w: %s-%d, líder %q, ISR %v, réplicas %v",
+			ErrInvalidISR, c.Topic, c.Partition, p.Leader, c.ISR, p.Replicas)
+	}
+	for _, node := range c.ISR {
+		if cur.brokers[node].Fenced && !slices.Contains(p.ISR, node) {
+			return cur.at(index), fmt.Errorf("%w: %s-%d, %s está cercado", ErrInvalidISR, c.Topic, c.Partition, node)
+		}
+	}
+	t = t.clone()
+	p = t.Partitions[c.Partition]
+	p.ISR = slices.Clone(c.ISR)
 	p.PartitionEpoch++
 	t.Partitions[c.Partition] = p
 	return cur.withTopic(index, t), nil
