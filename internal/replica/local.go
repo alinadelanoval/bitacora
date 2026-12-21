@@ -69,6 +69,10 @@ type LocalConfig struct {
 	// Peers da la conexión con la líder de cada partición seguidora. Si es
 	// nil, las seguidoras no copian (solo en pruebas).
 	Peers *Peers
+	// MinInsyncReplicas es cuántas réplicas debe tener el ISR de una partición
+	// para aceptar escrituras que esperan a todas. Un valor menor que 1
+	// equivale a 1.
+	MinInsyncReplicas int
 }
 
 // Local es el Manager de un nodo: abre las réplicas que la imagen de
@@ -195,7 +199,7 @@ topics:
 					l.logger.Error("no se pudo abrir la réplica", "topic", k.topic, "partition", k.partition, "err", err)
 					continue
 				}
-				st := newState(log, want, p.Leader, p.LeaderEpoch)
+				st := l.newState(log, want, p)
 				st.fetch = l.newFetcher(img, k, st)
 				set(k, st)
 				l.logger.Info("réplica abierta", "topic", k.topic, "partition", k.partition,
@@ -205,15 +209,22 @@ topics:
 				// ignora en lugar de devolver la réplica a un epoch pasado.
 				continue
 			case want != old.role || p.LeaderEpoch != old.epoch:
-				// La copia anterior para antes de que nadie más escriba en el
-				// log: cada partición tiene un único escritor.
+				// La copia o la época de líder anteriores terminan antes de que
+				// nadie más escriba en el log: cada partición tiene un único
+				// escritor.
 				old.fetch.stop()
-				st := newState(old.log, want, p.Leader, p.LeaderEpoch)
+				old.part.retire()
+				st := l.newState(old.log, want, p)
 				st.fetch = l.newFetcher(img, k, st)
 				set(k, st)
 				l.logger.Info("cambio de rol", "topic", k.topic, "partition", k.partition,
 					"from", old.role.String(), "role", want.String(), "leader", p.Leader,
 					"from_epoch", old.epoch, "leader_epoch", p.LeaderEpoch, "index", img.Index())
+			case old.part != nil:
+				// Misma época: solo puede haber cambiado el ISR.
+				if err := old.part.setISR(p.ISR); err != nil {
+					l.logger.Error("no se pudo adoptar el ISR", "topic", k.topic, "partition", k.partition, "err", err)
+				}
 			}
 		}
 	}
@@ -234,11 +245,12 @@ topics:
 }
 
 // newState crea el estado de una réplica con su rol. Una réplica líder
-// escribe con epoch; una follower no escribe lotes de productores.
-func newState(log *notifyingLog, role Role, leader string, epoch int32) *replicaState {
-	st := &replicaState{log: log, role: role, leader: leader, epoch: epoch}
+// escribe con la época de la imagen; una follower no escribe lotes de productores.
+func (l *Local) newState(log *notifyingLog, role Role, p metadata.Partition) *replicaState {
+	st := &replicaState{log: log, role: role, leader: p.Leader, epoch: p.LeaderEpoch}
 	if role == Leader {
-		st.part = NewLeader(log, epoch)
+		st.part = NewReplicatedLeader(log, LeaderConfig{Node: l.cfg.Node, Epoch: p.LeaderEpoch,
+			Replicas: p.Replicas, ISR: p.ISR, MinISR: l.cfg.MinInsyncReplicas})
 	}
 	return st
 }
@@ -284,6 +296,7 @@ func (l *Local) closeAll() error {
 	l.replicas.Store(&empty)
 	for _, st := range cur {
 		st.fetch.stop() // antes de cerrar el log en el que escribe
+		st.part.retire()
 	}
 	var errs []error
 	for k, st := range cur {

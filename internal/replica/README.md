@@ -11,14 +11,34 @@ replicación y confirmaciones a sus invariantes.
   la partición y `ErrNotLeader` si la tiene pero no la lidera.
 - `Partition` es la réplica líder de una partición: su log y la época de
   líder con la que se escriben los lotes. `Append` escribe un lote de un
-  productor y lo da por confirmado.
+  productor y responde; `AppendCommitted` espera además a que esté confirmado.
 
-Por ahora cada partición tiene una única réplica, así que un lote queda
-confirmado en cuanto se escribe: `Append` mueve el high watermark al final del
-lote (HW = LEO). Con varias escrituras a la vez, una puede confirmar antes que
-otra anterior; da igual, porque el escritor es único y el high watermark nunca
-retrocede. Cuando lleguen las seguidoras, `Append` esperará a las réplicas
-sincronizadas antes de confirmar, sin cambiar a quien lo llama.
+## Confirmación
+
+Un lote queda confirmado cuando lo tienen todas las réplicas del ISR
+([ADR-013](../../docs/decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md)).
+El high watermark (HW) es el menor LEO de ese conjunto, y solo `advance` lo
+mueve. Con las réplicas n1 (líder), n2 y n3:
+
+| Ocurre | LEO de n1, n2, n3 | HW |
+|---|---|---|
+| n1 escribe tres registros | 3, 0, 0 | 0 |
+| n2 pide desde el 3 | 3, 3, 0 | 0 |
+| n3 pide desde el 3 | 3, 3, 3 | 3 |
+| n1 escribe otro y n3 se congela; n2 lo copia | 4, 4, 3 | 3 |
+| n3 sale del ISR | 4, 4, — | 4 |
+
+- `advance` se llama tras escribir, tras cada petición de una seguidora y tras
+  un cambio de ISR. Una réplica del ISR que no ha pedido nada en esta época lo
+  detiene: puede no tener lo último.
+- `AppendCommitted` rechaza el lote sin escribirlo si el ISR tiene menos de
+  `MinISR` réplicas (`ErrNotEnoughReplicas`). Después de escribir, solo termina
+  con el lote confirmado, con el contexto vencido o con `ErrUnconfirmed`; en
+  los dos últimos casos el lote puede acabar confirmado o no.
+- `retire` termina la época: espera a las escrituras en marcha, rechaza las
+  siguientes con `ErrNotLeader` y despierta a quien esperaba. `Local` la llama
+  antes de dar el log a otro dueño, así que la época anterior nunca escribe ni
+  mueve el HW a la vez que la nueva.
 
 ## Réplicas de cada nodo: `Local`
 
@@ -66,6 +86,6 @@ Cada réplica seguidora copia el log de su líder pidiéndoselo
 - **Conexiones.** `Peers` mantiene una conexión por nodo líder; cada partición
   seguida usa su propio stream sobre ella, para que una partición sin
   escrituras no retenga a las demás.
-- **Límites.** Un lote se confirma todavía en cuanto la líder lo escribe;
-  `lastCaughtUp` aún no se usa; una seguidora con más datos que su líder no
+- **Límites.** `lastCaughtUp` aún no se usa, así que una réplica caída o
+  congelada sigue en el ISR y detiene las confirmaciones; una seguidora con más datos que su líder no
   avanza hasta que exista el truncamiento por época.
