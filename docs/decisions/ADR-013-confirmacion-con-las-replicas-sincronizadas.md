@@ -31,11 +31,16 @@ Hay que decidir cuándo queda confirmado un lote, quién lo decide, cómo espera
    watermark lo alcanza.
 4. **Mínimo.** `bitacorad --min-insync-replicas` (2 por defecto) es cuántas
    réplicas debe tener el ISR para aceptar una escritura con `ACKS_ALL`. Se
-   aplica sin excepciones: un tema con una sola réplica la rechaza.
+   aplica sin excepciones: un tema con una sola réplica la rechaza. Con el ISR
+   por debajo del mínimo tampoco avanza el high watermark, así que
+   «confirmado» significa siempre ese número de copias, también para quien
+   escribió con `ACKS_LEADER` y para quien lee. Un tema con menos réplicas que
+   el mínimo confirma cuando lo tienen todas las suyas.
 5. **Respuestas.** ISR por debajo del mínimo antes de escribir:
-   `NOT_ENOUGH_REPLICAS`, sin efecto. Una vez escrito, si vence el plazo, si el
-   ISR baja del mínimo o si la réplica deja de ser la líder:
-   `REQUEST_TIMED_OUT`, porque el lote puede acabar confirmado o no.
+   `NOT_ENOUGH_REPLICAS`, sin efecto. Una vez escrito, si vence el plazo o si
+   la réplica deja de ser la líder: `REQUEST_TIMED_OUT`, porque el lote puede
+   acabar confirmado o no. Si el ISR baja del mínimo mientras se espera, la
+   espera sigue: puede recuperarse dentro del plazo.
 6. **Fin de una época.** Al cambiar el papel o la época, la réplica líder
    anterior se retira: espera a las escrituras en marcha, rechaza las
    siguientes, despierta a quien esperaba y deja de mover el high watermark.
@@ -54,6 +59,9 @@ Hay que decidir cuándo queda confirmado un lote, quién lo decide, cómo espera
   contrato y el comando de metadatos.
 - **Reducir el mínimo al factor de replicación** cuando el tema tiene menos
   réplicas: `ACKS_ALL` significaría una sola copia sin que el cliente lo sepa.
+- **Dejar avanzar el high watermark con el ISR por debajo del mínimo:** los
+  consumidores seguirían viendo lo que se escribe con `ACKS_LEADER`, pero
+  leerían registros con una sola copia.
 - **Responder `NOT_ENOUGH_REPLICAS` también después de escribir:** es ambiguo,
   porque el cliente no puede saber si la escritura tuvo efecto.
 
@@ -73,9 +81,9 @@ Hay que decidir cuándo queda confirmado un lote, quién lo decide, cómo espera
 ## Verificación
 
 - `internal/replica/isr_test.go`: el high watermark es el menor LEO del ISR;
-  la espera termina al copiar la réplica que falta, al vencer el plazo, al
-  bajar el ISR del mínimo y al retirarse la líder; una petición rechazada no
-  cuenta.
+  la espera termina al copiar la réplica que falta, al vencer el plazo y al
+  retirarse la líder; con el ISR por debajo del mínimo no se confirma nada; una
+  petición rechazada no cuenta.
 - `TestHighWatermarkCheckpoint_WhileOpen_SavedPeriodically`.
 - `TestISRProcesses_FollowerStopped_NothingConfirmedUntilItCopies`: con cinco
   procesos y tres réplicas, una seguidora congelada con `SIGSTOP` impide
