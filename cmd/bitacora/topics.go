@@ -38,6 +38,7 @@ func runTopics(cmd string, args []string, stdout, stderr io.Writer) int {
 	partitions := fs.Int("partitions", 1, "número de particiones")
 	rf := fs.Int("replication-factor", defaultReplicationFactor, "copias de cada partición")
 	requestID := fs.String("request-id", "", "identificador de la petición; repetirlo hace segura la reejecución")
+	token := tokenFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -45,7 +46,7 @@ func runTopics(cmd string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "falta --addr\n"+usage)
 		return 2
 	}
-	c, err := client.Dial(*addr)
+	c, err := client.Dial(*addr, client.WithToken(*token))
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %v\n", err)
 		return 2

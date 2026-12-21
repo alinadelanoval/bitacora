@@ -38,6 +38,9 @@ type AgentConfig struct {
 	// Logger recibe los cambios de registro y de cercado. Si es nil, se usa
 	// slog.Default.
 	Logger *slog.Logger
+	// DialOptions se añaden a cada conexión con el servicio Controller;
+	// bitacorad pasa ahí el token de clúster.
+	DialOptions []grpc.DialOption
 }
 
 // DefaultAgentConfig devuelve la configuración del agente con heartbeats
@@ -85,11 +88,11 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 		a.logger = slog.Default()
 	}
 	for _, id := range a.order {
-		conn, err := grpc.NewClient("passthrough:///"+cfg.Peers[id],
+		conn, err := grpc.NewClient("passthrough:///"+cfg.Peers[id], append([]grpc.DialOption{
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
 			grpc.WithDisableRetry(),
 			grpc.WithDisableServiceConfig(),
-		)
+		}, cfg.DialOptions...)...)
 		if err != nil {
 			a.close()
 			return nil, fmt.Errorf("controller: cliente gRPC para %s: %w", id, err)
