@@ -135,6 +135,19 @@ func TestLocalReconcile_ImagesSkipped_SameRoleNewEpochIsAChange(t *testing.T) {
 	}
 }
 
+func TestLocalReconcile_Cancelled_ImageNotMarkedApplied(t *testing.T) {
+	ml := cluster(t)
+	l := newLocal(t, "n3", ml, t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l.reconcile(ctx, ml.Current())
+	if l.Applied() != 0 {
+		t.Fatalf("Applied = %d tras una pasada cancelada; se esperaba 0", l.Applied())
+	}
+	l.reconcile(context.Background(), ml.Current())
+	wantRole(t, l, 2, Leader, 0)
+}
+
 func TestLocalReconcile_OlderImage_Ignored(t *testing.T) {
 	ml := cluster(t)
 	l := newLocal(t, "n3", ml, t.TempDir())

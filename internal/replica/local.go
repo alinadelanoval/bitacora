@@ -163,10 +163,15 @@ func (l *Local) reconcile(ctx context.Context, img *metadata.Image) {
 		next[k] = st
 	}
 
+	complete := true
+topics:
 	for _, t := range img.Topics() {
 		for i, p := range t.Partitions {
 			if ctx.Err() != nil {
-				return // se está deteniendo: Run cierra lo abierto
+				// Se está deteniendo: se publica lo ya abierto para que Run
+				// lo cierre, sin dar la imagen por procesada.
+				complete = false
+				break topics
 			}
 			if !slices.Contains(p.Replicas, l.cfg.Node) {
 				continue
@@ -204,7 +209,9 @@ func (l *Local) reconcile(ctx context.Context, img *metadata.Image) {
 	if next != nil {
 		l.replicas.Store(&next)
 	}
-	l.applied.Store(img.Index())
+	if complete {
+		l.applied.Store(img.Index())
+	}
 }
 
 // newState crea el estado de una réplica con su rol. Una réplica líder
