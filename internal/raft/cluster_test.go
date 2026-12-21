@@ -256,9 +256,15 @@ func TestCluster_SameTimeouts_SplitVoteEndsWithLeader(t *testing.T) {
 		return cfg
 	}
 	c := newClusterWith(t, 5, noPreVote, tieIsolated)
-	waitFor(t, time.Second, "los cinco se presentan en el término 1", func() bool {
+	// Basta con que los cinco se hayan presentado al menos una vez: aislados,
+	// ninguno puede ganar, y el término 1 queda sin líder porque cada uno se
+	// votó a sí mismo. No se exige que estén todos en el término 1 a la vez:
+	// los nodos arrancan uno tras otro, y si arrancar tarda más que un plazo
+	// de elección, el primero ya se ha vuelto a presentar en el término 2
+	// cuando el último llega al 1.
+	waitFor(t, 3*time.Second, "los cinco se presentan aislados", func() bool {
 		for _, st := range c.statuses() {
-			if st.Term != 1 || st.Role != Candidate {
+			if st.Term < 1 || st.Role != Candidate {
 				return false
 			}
 		}
