@@ -42,6 +42,7 @@ func TestDecode_StoredEntries_StillDecode(t *testing.T) {
 		"barrier_v1.json":         Barrier{},
 		"create_topic_v1.json": CreateTopic{RequestID: "r-8f31", Topic: "pedidos", Partitions: []PartitionAssignment{
 			{Replicas: []string{"n1", "n2", "n3"}}, {Replicas: []string{"n2", "n3", "n4"}}}},
+		"leader_change_v1.json": LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n2", "n3"}, LeaderEpoch: 0},
 	}
 	for name, want := range cases {
 		b, err := os.ReadFile(filepath.Join("testdata", name))
