@@ -5,7 +5,8 @@
 // Client es la conexión mínima con un endpoint: una operación por método y
 // los errores del contrato como valores de Go. Producer publica sin conocer la
 // topología: descubre a los líderes, reparte por clave, agrupa en lotes y
-// reintenta. El consumidor llega con BIT-51.
+// reintenta. Consumer lee particiones asignadas a mano desde cualquier offset,
+// con la espera de Fetch. Los grupos de consumidores llegan más adelante.
 package client
 
 import (
@@ -99,7 +100,14 @@ func (c *Client) Produce(ctx context.Context, topic string, partition int32, ack
 // los anteriores del primer lote) y el high watermark de la respuesta.
 func (c *Client) Fetch(ctx context.Context, topic string, partition int32, offset int64, maxBytes,
 	maxWaitMs int32) ([]record.Record, int64, error) {
-	resp, err := c.Log.Fetch(ctx, &pb.FetchRequest{Topic: topic, Partition: &partition, Offset: offset,
+	return fetchRecords(ctx, c.Log, topic, partition, offset, maxBytes, maxWaitMs)
+}
+
+// fetchRecords hace un Fetch con lc y devuelve los registros desde offset
+// (descarta los anteriores del primer lote) y el high watermark.
+func fetchRecords(ctx context.Context, lc pb.LogClient, topic string, partition int32, offset int64, maxBytes,
+	maxWaitMs int32) ([]record.Record, int64, error) {
+	resp, err := lc.Fetch(ctx, &pb.FetchRequest{Topic: topic, Partition: &partition, Offset: offset,
 		MaxBytes: maxBytes, MaxWaitMs: maxWaitMs})
 	if err != nil {
 		return nil, 0, err
