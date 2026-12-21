@@ -46,5 +46,26 @@ los dos cada vez que la imagen cambia y lleva el real al deseado:
 - **Parada.** Al cancelar el contexto, `Run` vacía la tabla y cierra todos los
   logs. `bitacorad` detiene antes el servidor público.
 
-Todavía no hay replicación entre nodos: una follower abre su log y no copia
-nada de la líder. Tampoco se comprueba el `leader_epoch` de `ProduceRequest`.
+Tampoco se comprueba el `leader_epoch` de `ProduceRequest`.
+
+## Copia de las seguidoras
+
+Cada réplica seguidora copia el log de su líder pidiéndoselo
+([ADR-012](../../docs/decisions/ADR-012-replicacion-por-pull-con-lotes.md)):
+
+| Quién | Archivo | Qué hace |
+|---|---|---|
+| Seguidora | `fetcher.go` | Una goroutine por réplica seguidora: envía `ReplicaFetch` desde su LEO con su época, añade los lotes tal cual (`AppendAsFollower`) y fija su high watermark en `min(HW de la líder, su LEO)`. Tras un error espera 1 s |
+| Líder | `followers.go` | `Partition.ReplicaFetch` valida la época, anota `followerLEO` y `lastCaughtUp` de la seguidora y, si ya lo tiene todo, espera hasta 500 ms a que se escriba algo |
+| Nodo | `local.go` | Arranca la copia al abrir una réplica como seguidora y la para, esperando a que termine, antes de cambiarle el papel o cerrar el log: cada log tiene un único escritor |
+
+- **El aviso de escritura.** `Local` abre cada log dentro de `notifyingLog`,
+  un `storage.Log` que avisa cuando `AppendAsLeader` termina bien. La espera
+  de la líder no usa `HighWatermarkAdvanced`: cuando el high watermark dependa
+  de las copias, una copia que lo esperase no lo haría avanzar.
+- **Conexiones.** `Peers` mantiene una conexión por nodo líder; cada partición
+  seguida usa su propio stream sobre ella, para que una partición sin
+  escrituras no retenga a las demás.
+- **Límites.** Un lote se confirma todavía en cuanto la líder lo escribe;
+  `lastCaughtUp` aún no se usa; una seguidora con más datos que su líder no
+  avanza hasta que exista el truncamiento por época.

@@ -45,11 +45,12 @@ type key struct {
 // rol y el epoch de líder con el que lo adoptó. No cambia nunca: un cambio de
 // rol o de epoch publica un replicaState nuevo sobre el mismo log.
 type replicaState struct {
-	log    storage.Log
+	log    *notifyingLog // el mismo en todas las épocas; avisa al escribir
 	role   Role
-	leader string // líder de la partición según la imagen
-	epoch  int32  // epoch de líder de la imagen que dio este rol
-	part   *Partition
+	leader string     // líder de la partición según la imagen
+	epoch  int32      // epoch de líder de la imagen que dio este rol
+	part   *Partition // solo si es líder
+	fetch  *fetcher   // solo si es seguidora y hay con quién copiar
 }
 
 // LocalConfig configura Local.
@@ -65,6 +66,9 @@ type LocalConfig struct {
 	// Logger recibe una línea INFO por cada réplica abierta y cada cambio de
 	// rol. Si es nil, slog.Default.
 	Logger *slog.Logger
+	// Peers da la conexión con la líder de cada partición seguidora. Si es
+	// nil, las seguidoras no copian (solo en pruebas).
+	Peers *Peers
 }
 
 // Local es el Manager de un nodo: abre las réplicas que la imagen de
@@ -83,6 +87,7 @@ type Local struct {
 	replicas atomic.Pointer[map[key]*replicaState] // tabla publicada; nunca se modifica
 	applied  atomic.Uint64                         // índice de la última imagen procesada
 	done     chan struct{}                         // se cierra cuando Run termina
+	runCtx   context.Context                       // de Run: lo heredan las copias
 }
 
 // NewLocal crea el gestor de réplicas de cfg.Node sobre las imágenes de ml.
@@ -136,6 +141,7 @@ func (l *Local) Applied() uint64 { return l.applied.Load() }
 // la partición pudo cambiar de líder y volver.
 func (l *Local) Run(ctx context.Context) error {
 	defer close(l.done)
+	l.runCtx = ctx
 	watch := l.ml.Watch(ctx) // antes de leer la imagen: un cambio posterior deja aviso
 	l.reconcile(ctx, l.ml.Current())
 	for range watch { // se cierra al cancelar ctx
@@ -190,6 +196,7 @@ topics:
 					continue
 				}
 				st := newState(log, want, p.Leader, p.LeaderEpoch)
+				st.fetch = l.newFetcher(img, k, st)
 				set(k, st)
 				l.logger.Info("réplica abierta", "topic", k.topic, "partition", k.partition,
 					"role", want.String(), "leader", p.Leader, "leader_epoch", p.LeaderEpoch, "index", img.Index())
@@ -198,7 +205,11 @@ topics:
 				// ignora en lugar de devolver la réplica a un epoch pasado.
 				continue
 			case want != old.role || p.LeaderEpoch != old.epoch:
+				// La copia anterior para antes de que nadie más escriba en el
+				// log: cada partición tiene un único escritor.
+				old.fetch.stop()
 				st := newState(old.log, want, p.Leader, p.LeaderEpoch)
+				st.fetch = l.newFetcher(img, k, st)
 				set(k, st)
 				l.logger.Info("cambio de rol", "topic", k.topic, "partition", k.partition,
 					"from", old.role.String(), "role", want.String(), "leader", p.Leader,
@@ -208,6 +219,14 @@ topics:
 	}
 	if next != nil {
 		l.replicas.Store(&next)
+		// Las copias nuevas empiezan cuando la tabla ya dice que la réplica es
+		// seguidora: desde ese momento ninguna escritura nueva de productores
+		// llega a su log a través de Get.
+		for k, st := range next {
+			if st.fetch != nil && st != cur[k] {
+				st.fetch.start(l.runCtx)
+			}
+		}
 	}
 	if complete {
 		l.applied.Store(img.Index())
@@ -216,7 +235,7 @@ topics:
 
 // newState crea el estado de una réplica con su rol. Una réplica líder
 // escribe con epoch; una follower no escribe lotes de productores.
-func newState(log storage.Log, role Role, leader string, epoch int32) *replicaState {
+func newState(log *notifyingLog, role Role, leader string, epoch int32) *replicaState {
 	st := &replicaState{log: log, role: role, leader: leader, epoch: epoch}
 	if role == Leader {
 		st.part = NewLeader(log, epoch)
@@ -224,11 +243,38 @@ func newState(log storage.Log, role Role, leader string, epoch int32) *replicaSt
 	return st
 }
 
-// open abre el log de la réplica k en su carpeta.
-func (l *Local) open(k key) (storage.Log, error) {
+// newFetcher prepara, sin arrancarla, la copia de una réplica seguidora desde
+// su líder. Devuelve nil si la réplica es líder, si no hay con quién copiar o
+// si la imagen no da la dirección de la líder.
+func (l *Local) newFetcher(img *metadata.Image, k key, st *replicaState) *fetcher {
+	if st.role != Follower || l.cfg.Peers == nil {
+		return nil
+	}
+	b, ok := img.Broker(st.leader)
+	if !ok || b.Addr == "" {
+		l.logger.Warn("sin dirección de la líder: la réplica no copia", "topic", k.topic,
+			"partition", k.partition, "leader", st.leader, "leader_epoch", st.epoch)
+		return nil
+	}
+	client, err := l.cfg.Peers.Client(b.Addr)
+	if err != nil {
+		l.logger.Error("no se pudo preparar la copia", "topic", k.topic, "partition", k.partition, "err", err)
+		return nil
+	}
+	return &fetcher{k: k, node: l.cfg.Node, leader: st.leader, epoch: st.epoch,
+		log: st.log, client: client, logger: l.logger}
+}
+
+// open abre el log de la réplica k en su carpeta, envuelto para que las
+// copias que esperan despierten cada vez que un productor escribe.
+func (l *Local) open(k key) (*notifyingLog, error) {
 	opts := l.cfg.Storage
 	opts.Dir = filepath.Join(l.cfg.Dir, k.topic+"-"+strconv.Itoa(int(k.partition)))
-	return storage.Open(opts)
+	log, err := storage.Open(opts)
+	if err != nil {
+		return nil, err
+	}
+	return newNotifyingLog(log), nil
 }
 
 // closeAll cierra los logs de todas las réplicas y deja la tabla vacía.
@@ -236,6 +282,9 @@ func (l *Local) closeAll() error {
 	cur := *l.replicas.Load()
 	empty := map[key]*replicaState{}
 	l.replicas.Store(&empty)
+	for _, st := range cur {
+		st.fetch.stop() // antes de cerrar el log en el que escribe
+	}
 	var errs []error
 	for k, st := range cur {
 		if err := st.log.Close(); err != nil {
