@@ -27,6 +27,17 @@ bitacorad --node-id n1 --cluster-id dev --raft-addr 127.0.0.1:7101 \
 | `--data-dir` | Directorio del estado: `node.json`, `raft-state.json`, `raft-log` y `applied.ndjson` |
 | `--init` | Crea la identidad del directorio si no existe; nunca sobre un estado existente |
 | `--run-id` | Identificador de la ejecución, solo para los logs |
+| `--tokens` | Archivo JSON con los tokens de los clientes, guardados como hash SHA-256 ([`internal/auth`](../../internal/auth/README.md)). Va con `--cluster-token-file` |
+| `--cluster-token-file` | Archivo con el token de clúster, de al menos 32 caracteres. Debe ser legible solo por su dueño (`chmod 600`); si no, el nodo no arranca |
+
+Con `--tokens` y `--cluster-token-file`, toda llamada debe traer un token
+([`docs/confianza.md`](../../docs/confianza.md)). Los servicios internos de
+`--raft-addr` solo aceptan el token de clúster, que el nodo envía también en
+sus propias llamadas a los demás: el transporte Raft, el registro y los
+heartbeats y el reenvío de `CreateTopic`. El servicio público de `--addr`
+acepta los tokens de cliente según su rol. Cada rechazo y cada `CreateTopic`
+dejan un evento `auditoría` en el log del nodo. Sin los dos flags, el nodo no
+autentica a nadie (perfil básico) y lo avisa al arrancar.
 
 Códigos de salida: 0 tras `SIGTERM` o `SIGINT`; 1 si el nodo se detiene por un
 error de almacenamiento ([ADR-006](../../docs/decisions/ADR-006-recuperacion-del-log-de-metadatos.md))

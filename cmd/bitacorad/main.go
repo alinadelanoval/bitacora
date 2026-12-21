@@ -13,6 +13,12 @@
 // envía un heartbeat cada segundo. Sin --addr, solo forma parte del grupo de
 // metadatos.
 //
+// Con --tokens y --cluster-token-file, toda llamada debe traer un token
+// (docs/confianza.md): los servicios internos solo aceptan el token de
+// clúster, que el nodo envía también en sus propias llamadas a los demás, y
+// el servicio público acepta los tokens de cliente según su rol. Sin ellos, el
+// nodo no autentica a nadie (perfil básico) y lo avisa al arrancar.
+//
 // La primera vez, --init crea la identidad del directorio. Después el nodo
 // arranca solo si el directorio es suyo y su log no está dañado. El proceso
 // termina con código 0 al recibir SIGTERM o SIGINT, con 1 si el nodo se
@@ -37,6 +43,7 @@ import (
 	"google.golang.org/grpc"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/controller"
 	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/raft"
@@ -54,6 +61,10 @@ type options struct {
 	dataDir   string
 	init      bool
 	runID     string
+	// tokens es el archivo de tokens de los clientes y clusterToken, el del
+	// token de clúster. Van juntos: o los dos o ninguno.
+	tokens       string
+	clusterToken string
 }
 
 func parseFlags(args []string) (options, error) {
@@ -68,6 +79,8 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.dataDir, "data-dir", "", "directorio del estado del nodo")
 	fs.BoolVar(&o.init, "init", false, "crear la identidad del directorio si no existe")
 	fs.StringVar(&o.runID, "run-id", "", "identificador de la ejecución, solo para los logs")
+	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
+	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -80,6 +93,8 @@ func parseFlags(args []string) (options, error) {
 		return o, errors.New("falta --raft-addr")
 	case o.dataDir == "":
 		return o, errors.New("falta --data-dir")
+	case (o.tokens == "") != (o.clusterToken == ""):
+		return o, errors.New("--tokens y --cluster-token-file van juntos")
 	}
 	o.peers = map[raft.NodeID]string{}
 	if peers != "" {
@@ -121,6 +136,30 @@ func run(args []string) int {
 		return 2
 	}
 
+	// Autenticación: los interceptores de los dos servidores y la credencial
+	// con la que este nodo llama a los demás.
+	var internalOpts, publicOpts []grpc.ServerOption
+	var nodeCreds []grpc.DialOption
+	if o.tokens != "" {
+		secret, err := readClusterToken(o.clusterToken)
+		if err != nil {
+			return fail("token de clúster no válido", err)
+		}
+		tokens, err := auth.LoadTokens(o.tokens, secret)
+		if err != nil {
+			return fail("archivo de tokens no válido", err)
+		}
+		authz := auth.NewAuthorizer(tokens, logger)
+		internalOpts = []grpc.ServerOption{grpc.ChainUnaryInterceptor(authz.Unary()),
+			grpc.ChainStreamInterceptor(authz.Stream())}
+		publicOpts = []grpc.ServerOption{grpc.ChainUnaryInterceptor(authz.Unary(), server.Logging(base, o.nodeID)),
+			grpc.ChainStreamInterceptor(authz.Stream())}
+		nodeCreds = []grpc.DialOption{auth.WithToken(secret)}
+	} else {
+		publicOpts = []grpc.ServerOption{grpc.ChainUnaryInterceptor(server.Logging(base, o.nodeID))}
+		logger.Warn("sin --tokens: el nodo no autentica ninguna llamada (perfil básico)")
+	}
+
 	if err := os.MkdirAll(o.dataDir, 0o755); err != nil {
 		return fail("no se pudo crear el directorio de datos", err)
 	}
@@ -139,7 +178,7 @@ func run(args []string) int {
 		return fail("no se pudo abrir el registro de lo aplicado", err)
 	}
 	defer journal.Close()
-	trans, err := raft.NewGRPCTransport(o.peers)
+	trans, err := raft.NewGRPCTransport(o.peers, nodeCreds...)
 	if err != nil {
 		return fail("no se pudo crear el transporte", err)
 	}
@@ -162,7 +201,7 @@ func run(args []string) int {
 	}
 	ml := metadata.NewLog(node, fsm, base)
 	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, base)
-	srv := grpc.NewServer()
+	srv := grpc.NewServer(internalOpts...)
 	raft.NewGRPCServer(node, node).Register(srv)
 	ctrlSrv := controller.NewGRPCServer(ctrl, ml, node.Status)
 	ctrlSrv.Register(srv)
@@ -177,7 +216,7 @@ func run(args []string) int {
 		for id, addr := range o.peers {
 			peers[string(id)] = addr
 		}
-		fwd := controller.NewForwarder(o.nodeID, ctrlSrv, peers, node.Status)
+		fwd := controller.NewForwarder(o.nodeID, ctrlSrv, peers, node.Status, nodeCreds...)
 		defer fwd.Close()
 		pubLis, err := net.Listen("tcp", o.addr)
 		if err != nil {
@@ -186,13 +225,14 @@ func run(args []string) int {
 		replicas = replica.NewLocal(replica.LocalConfig{
 			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base,
 		}, ml)
-		pub := grpc.NewServer()
+		pub := grpc.NewServer(publicOpts...)
 		server.NewAdmin(ml, fwd).Register(pub)
 		pb.RegisterLogServer(pub, server.NewLogService(replicas))
 		go pub.Serve(pubLis)
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
 		acfg.Logger = base
+		acfg.DialOptions = nodeCreds
 		if agent, err = controller.NewAgent(acfg); err != nil {
 			return fail("no se pudo crear el agente de registro", err)
 		}
@@ -247,4 +287,30 @@ func run(args []string) int {
 		}
 		return 0
 	}
+}
+
+// minClusterToken es la longitud mínima del token de clúster: 32 caracteres
+// hexadecimales son 128 bits de entropía.
+const minClusterToken = 32
+
+// readClusterToken lee el token de clúster de path. Es un secreto: el archivo
+// no puede ser legible por el grupo ni por otros, como una clave privada de
+// SSH, y el token debe tener al menos minClusterToken caracteres.
+func readClusterToken(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+		return "", fmt.Errorf("%s tiene permisos %#o; debe ser legible solo por su dueño (chmod 600)", path, perm)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	token := strings.TrimSpace(string(data))
+	if len(token) < minClusterToken {
+		return "", fmt.Errorf("%s: el token tiene %d caracteres; hacen falta al menos %d", path, len(token), minClusterToken)
+	}
+	return token, nil
 }
