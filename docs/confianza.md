@@ -156,8 +156,12 @@ repetición tenga efecto es la propia operación:
   llamada sin token, reciben `PERMISSION_DENIED` sin que el tema aparezca en
   ningún nodo; los puertos internos rechazan las credenciales de cliente; y un
   nodo con otro token de clúster queda fuera mientras los demás siguen.
-- El experimento de F20 (pendiente): un token de consumidor intenta `Produce` y
-  `CreateTopic` contra un clúster real; se espera `PERMISSION_DENIED`, el
-  estado sin cambios y un evento de auditoría por intento, sin secretos.
-- La comprobación 10 de `contracttest/` (también pendiente): tokens inválidos y roles
+- El experimento de F20
+  ([EXP-006](../evidence/phase-2-native/EXP-006-f20-operacion-no-autorizada/record.md)),
+  contra cinco nodos reales: de 1 200 intentos con un token de consumidor, sin
+  token o con un token inventado, los 1 200 recibieron `PERMISSION_DENIED`; el
+  estado no cambió en ningún nodo, cada intento dejó un evento de auditoría en
+  el nodo que lo recibió, ningún log ni respuesta contenía un token, y el
+  tráfico autorizado siguió sin errores. Rechazar costó 0,26 ms de mediana.
+- La comprobación 10 de `contracttest/` (pendiente): tokens inválidos y roles
   insuficientes rechazados sin exponer credenciales.

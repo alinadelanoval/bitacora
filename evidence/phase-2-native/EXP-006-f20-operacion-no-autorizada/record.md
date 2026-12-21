@@ -5,8 +5,9 @@
 - **Propiedades que pone a prueba:** `I-09` (una operación sin permiso se
   rechaza sin modificar el estado protegido y deja un evento de auditoría sin
   secretos)
-- **Commit / versión:** código `15af98a` más el arnés `tests/faults/exp006_test.go`;
-  predicción: el commit que añade este registro; ejecución: pendiente
+- **Commit / versión:** código `15af98a`; arnés `abe1040`; predicción
+  `f5213c2`; ejecutado el 2026-12-20 (23:03, UTC−4) sobre `f5213c2` con Go
+  1.26.10 (linux/amd64)
 - **Escenario (ID) y workload:** `F20`; tráfico autorizado de un productor
   durante el ataque
 - **Afirmación bajo prueba:** con cinco procesos `bitacorad` con
@@ -66,8 +67,45 @@
 
 ## Resultado
 
-Pendiente de ejecutar.
+- **Resultado observado** (`summary.json`):
+
+  | Medida | Predicho | Observado |
+  |---|---|---|
+  | Intentos rechazados con `PERMISSION_DENIED` | 1 200 de 1 200 | 1 200 de 1 200 |
+  | Aceptados / fallos del canal | 0 / 0 | 0 / 0 |
+  | High watermark por partición | 30, 30, 30 | 30, 30, 30 |
+  | Temas `intruso-*` en algún nodo | 0 | 0 |
+  | Eventos `denied` por nodo | 240 en cada uno | 240 en cada uno (n1 a n5) |
+  | Por motivo | 400 / 400 / 400 | `rol insuficiente` 400, `sin credenciales` 400, `token desconocido` 400 |
+  | Líneas de log o respuestas con un token o su hash | 0 | 0 y 0 |
+  | Escrituras autorizadas durante el ataque | 60 bien | 60 bien, 0 fallidas |
+  | Latencia de un rechazo | mediana < 1 ms, p99 < 5 ms, máx. < 20 ms | mediana 0,26 ms, p95 0,48 ms, p99 0,91 ms, máx. 2,95 ms |
+
+- **Propiedades:** `I-09` `verified`. Las 1 200 operaciones sin permiso se
+  rechazaron antes de llegar al servicio, el estado protegido (registros de
+  las particiones y metadatos de los temas) no cambió en ningún nodo, y cada
+  intento dejó un evento de auditoría sin secretos en el nodo que lo recibió.
+- **Diferencias con la predicción:** ninguna. La latencia quedó dentro de las
+  cotas, más cerca de la mediana de la ronda de prueba (0,3 ms) que del
+  margen previsto para WSL.
 
 ## Conclusión e incertidumbre
 
-Pendiente.
+- **Conclusión:** con la autenticación activa, un cliente con un token válido
+  pero de otro rol, sin token o con un token inventado no puede escribir ni
+  crear temas en ningún nodo, y lo que intenta queda registrado. Rechazar
+  cuesta menos de 1 ms en el 99 % de los casos y no afecta al tráfico
+  autorizado que llega a la vez.
+- **Límites:**
+  - una sola máquina, con los nodos en `127.0.0.1`;
+  - el experimento usa los tokens a través del canal gRPC; no comprueba qué ve
+    alguien que observe la red, donde los tokens viajan en claro (TLS está
+    fuera del modelo, `docs/confianza.md`);
+  - solo `Produce` y `CreateTopic`, las dos operaciones de F20; la tabla de
+    permisos completa la cubren las pruebas de `internal/auth`;
+  - la repetición de una petición autorizada capturada (F21) es otro
+    escenario y depende de la identidad de productor.
+- **Incertidumbre restante:** la latencia de un rechazo con mucha carga
+  concurrente no se ha medido; aquí las llamadas eran secuenciales.
+- **Acciones:** ninguna derivada. La comprobación 10 de `contracttest/` llevará
+  las mismas reglas a la suite del contrato.
