@@ -53,13 +53,20 @@ func TestPermissions_EveryMethodOfEveryService_HasARole(t *testing.T) {
 	}
 }
 
+// adminInternal son las RPC internas que también usa la CLI de
+// administración: la consulta de estado y el cambio de líder.
+var adminInternal = map[string]bool{
+	"/bitacora.controller.v1.Controller/ClusterStatus": true,
+	"/bitacora.controller.v1.Controller/ElectLeader":   true,
+}
+
 // Ningún rol concede las capacidades de otro: los clientes no llegan a los
-// servicios internos (salvo la consulta de estado para la administración) y
-// los nodos no usan la API pública.
+// servicios internos (salvo esas dos de la administración) y los nodos no
+// usan la API pública.
 func TestPermissions_ClientsAndNodes_StayOnTheirSideOfTheBoundary(t *testing.T) {
 	for _, m := range allMethods() {
 		for _, r := range []Role{RoleProducer, RoleConsumer, RoleAdmin} {
-			if !isPublic(m) && Allowed(r, m) && !(r == RoleAdmin && m == "/bitacora.controller.v1.Controller/ClusterStatus") {
+			if !isPublic(m) && Allowed(r, m) && !(r == RoleAdmin && adminInternal[m]) {
 				t.Errorf("el rol %s puede llamar al servicio interno %s", r, m)
 			}
 		}
@@ -90,6 +97,8 @@ func TestPermissions_ContractTable(t *testing.T) {
 		{"/bitacora.raft.v1.Raft/AppendEntries", []Role{RoleNode}},
 		{"/bitacora.controller.v1.Controller/CreateTopic", []Role{RoleNode}},
 		{"/bitacora.controller.v1.Controller/ClusterStatus", []Role{RoleAdmin, RoleNode}},
+		{"/bitacora.controller.v1.Controller/ElectLeader", []Role{RoleAdmin, RoleNode}},
+		{"/bitacora.controller.v1.Controller/RegisterBroker", []Role{RoleNode}},
 	}
 	for _, c := range cases {
 		for _, r := range allRoles {

@@ -58,7 +58,8 @@ Sobre ese estado, el sistema garantiza:
 - **Queda rastro.** Cada rechazo deja un evento de auditoría con el
   principal (si se pudo identificar), su rol, la operación, el motivo, la
   dirección de origen y el identificador de la petición. Cada acción
-  administrativa que cambia el estado (crear un tema, reiniciar offsets) deja
+  administrativa que cambia el estado (crear un tema, reiniciar offsets,
+  cambiar el líder de una partición) deja
   también un evento, con su resultado, aunque se permita.
 - **La comparación no da pistas.** El hash del token presentado se compara
   con todos los guardados en tiempo constante, sin detenerse en el primero que
@@ -79,7 +80,7 @@ sin decidir. Lo que no está en la tabla está prohibido para todos.
 |---|---|
 | `producer` | `Produce`, `InitProducerId`, `GetMetadata` |
 | `consumer` | `Fetch`, `ListOffsets`, el servicio `Groups` entero, `GetMetadata` |
-| `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets` y la consulta de estado del clúster |
+| `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets`, la consulta de estado del clúster y el cambio de líder de una partición |
 | `node` | Los servicios internos `Raft`, `Controller` y `Replication` |
 
 `GetMetadata` es de todos los roles de cliente porque un productor y un

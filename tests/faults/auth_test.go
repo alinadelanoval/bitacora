@@ -206,6 +206,38 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 	if denied != 6 || allowed != 1 {
 		t.Errorf("auditoría de %s: %d rechazos y %d CreateTopic permitidos; se esperaban 6 y 1", entry.id, denied, allowed)
 	}
+	// El cambio de líder es de la administración: el controlador lo acepta con
+	// el token de admin y lo rechaza con el de consumidor.
+	cl := dial(a.tokens[auth.RoleAdmin])
+	md, err := cl.Admin.GetMetadata(adminCtx(t), &pb.GetMetadataRequest{Topics: []string{"pedidos"}})
+	if err != nil || len(md.GetTopics()) != 1 {
+		t.Fatalf("GetMetadata pedidos: %v %v", md, err)
+	}
+	p0 := md.GetTopics()[0].GetPartitions()[0]
+	var target string
+	for _, id := range p0.GetIsrIds() {
+		if id != p0.GetLeaderId() {
+			target = id
+			break
+		}
+	}
+	for _, role := range []auth.Role{auth.RoleConsumer, auth.RoleAdmin} {
+		conn, err := grpc.NewClient("passthrough:///"+ctrl.addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+			auth.WithToken(a.tokens[role]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := controllerv1.NewControllerClient(conn).ElectLeader(adminCtx(t),
+			&controllerv1.ElectLeaderRequest{Topic: "pedidos", Partition: 0, LeaderId: target})
+		conn.Close()
+		switch {
+		case role == auth.RoleConsumer && (err != nil || resp.GetError() != pb.ErrorCode_ERROR_CODE_PERMISSION_DENIED):
+			t.Errorf("ElectLeader con token de consumidor: %v (canal: %v); se esperaba PERMISSION_DENIED", resp.GetError(), err)
+		case role == auth.RoleAdmin && (err != nil || resp.GetError() != pb.ErrorCode_ERROR_CODE_NONE || resp.GetPartition().GetLeaderId() != target):
+			t.Errorf("ElectLeader con token de admin hacia %s: %v (canal: %v)", target, resp, err)
+		}
+	}
+
 	// Ningún log de ningún nodo contiene un token ni su hash.
 	secrets := []string{a.clusterToken}
 	for _, tok := range a.tokens {

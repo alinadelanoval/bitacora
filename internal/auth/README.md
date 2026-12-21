@@ -39,7 +39,7 @@ Cada rechazo deja un evento `auditoría` en `Warn` con `event=denied`, el
 motivo (`sin credenciales`, `credenciales mal formadas`, `token desconocido`
 o `rol insuficiente`), la operación, el principal y su rol si se
 identificaron, la dirección de origen y el `x-request-id` si lo hay. Cada
-`CreateTopic` y `ResetGroupOffsets` permitido deja un evento en `Info` con
+`CreateTopic`, `ResetGroupOffsets` y `ElectLeader` permitido deja un evento en `Info` con
 `event=allowed` y su resultado. Ni el token ni su hash se anotan nunca.
 
 ## Uso en `bitacorad`
