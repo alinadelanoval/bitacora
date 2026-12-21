@@ -22,13 +22,14 @@ type Step struct {
 const (
 	RoleLeader     = "leader"     // la líder de la partición
 	RoleFollower   = "follower"   // la primera réplica del ISR que no es la líder
+	RoleFollower2  = "follower2"  // la segunda réplica del ISR que no es la líder
 	RoleSpare      = "spare"      // el primer nodo que no es réplica
 	RoleController = "controller" // el controlador activo
 	RoleFollowers  = "followers"  // en partition, todas las réplicas menos la líder, separadas por comas
 	roleRest       = "rest"       // en partition, los nodos que no están en el otro grupo
 )
 
-var roles = []string{RoleLeader, RoleFollower, RoleSpare, RoleController}
+var roles = []string{RoleLeader, RoleFollower, RoleFollower2, RoleSpare, RoleController}
 
 // Scenario es una lista de pasos que se ejecutan en orden.
 type Scenario struct {
@@ -48,9 +49,10 @@ type Scenario struct {
 //	drop X->Y                 pierde las respuestas de Y a X
 //	heal                      deshace todos los cambios en la red
 //
-// X e Y son un nodo (n1…), un papel (leader, follower, spare, controller), un
-// nombre dado con name o, en la red, uno de clients. En partition valen además
-// followers, todas las réplicas menos la líder, y rest, los demás nodos.
+// X e Y son un nodo (n1…), un papel (leader, follower, follower2, spare,
+// controller), un nombre dado con name o, en la red, uno de clients. En
+// partition valen además followers, todas las réplicas menos la líder, y rest,
+// los demás nodos.
 func ParseScenario(text string, size int, clients ...string) (*Scenario, error) {
 	s := &Scenario{names: map[string]bool{}}
 	known := func(name string, net bool) bool {

@@ -1,0 +1,7 @@
+# Dos fallos simultáneos: caen dos seguidoras de la partición y no vuelven.
+wait 5s
+name f1 follower
+name f2 follower2
+kill f1
+kill f2
+wait 12s
