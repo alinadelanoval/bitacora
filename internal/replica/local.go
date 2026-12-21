@@ -256,11 +256,11 @@ func (l *Local) newState(log *notifyingLog, role Role, p metadata.Partition) *re
 }
 
 // newFetcher prepara, sin arrancarla, la copia de una réplica seguidora desde
-// su líder. Devuelve nil si la réplica es líder, si no hay con quién copiar o
+// su líder. Devuelve nil si la réplica es líder, si no hay de quién copiar o
 // si la imagen no da la dirección de la líder.
 func (l *Local) newFetcher(img *metadata.Image, k key, st *replicaState) *fetcher {
-	if st.role != Follower || l.cfg.Peers == nil {
-		return nil
+	if st.role != Follower || l.cfg.Peers == nil || st.leader == "" {
+		return nil // con la partición sin líder no hay de quién copiar
 	}
 	b, ok := img.Broker(st.leader)
 	if !ok || b.Addr == "" {
