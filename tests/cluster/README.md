@@ -29,3 +29,10 @@ respuestas, y las llamadas de n2 a n1 van por otro.
 
 No reproduce la pérdida de paquetes sueltos: TCP la oculta con retransmisiones y
 solo se nota como retraso.
+
+## Escenarios
+
+`ParseScenario` lee una lista de pasos y `Scenario.Run` los ejecuta sobre el
+clúster, anotando cada uno con su hora. Los papeles, como `leader`, se resuelven
+al llegar a su paso, con la función que da quien lo ejecuta. El formato está en
+[`scripts/experiments`](../../scripts/experiments/README.md#pasos).

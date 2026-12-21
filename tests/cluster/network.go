@@ -41,11 +41,10 @@ func (n *Network) link(from, to, target string) (*Link, error) {
 	return k, nil
 }
 
-// Dialer da a un cliente llamado name una forma de conectar con los nodos a
-// través de sus propios intermediarios, para poder cortarle la red a él solo.
-// Se pasa a gRPC con grpc.WithContextDialer. El cliente sigue usando las
-// direcciones que publican los nodos.
-func (n *Network) Dialer(name string) (func(context.Context, string) (net.Conn, error), error) {
+// Proxies crea los intermediarios de un cliente llamado name, uno por nodo, y
+// devuelve su dirección por la dirección para clientes de cada nodo. Así se le
+// puede cortar la red a él solo, aunque sea otro proceso.
+func (n *Network) Proxies(name string) (map[string]string, error) {
 	addrs := map[string]string{}
 	for to, target := range n.targets {
 		l, err := n.link(name, to, target)
@@ -53,6 +52,17 @@ func (n *Network) Dialer(name string) (func(context.Context, string) (net.Conn, 
 			return nil, err
 		}
 		addrs[target] = l.Addr()
+	}
+	return addrs, nil
+}
+
+// Dialer da a un cliente llamado name una forma de conectar con los nodos a
+// través de sus Proxies. Se pasa a gRPC con grpc.WithContextDialer. El cliente
+// sigue usando las direcciones que publican los nodos.
+func (n *Network) Dialer(name string) (func(context.Context, string) (net.Conn, error), error) {
+	addrs, err := n.Proxies(name)
+	if err != nil {
+		return nil, err
 	}
 	return func(ctx context.Context, addr string) (net.Conn, error) {
 		via, ok := addrs[addr]
