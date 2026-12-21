@@ -1,0 +1,46 @@
+{
+  "rounds": 20,
+  "attempts": 1200,
+  "denied": 1200,
+  "accepted": 0,
+  "channel_errs": 0,
+  "legit_ok": 60,
+  "legit_failed": 0,
+  "deny_ms_p50": 0.261,
+  "deny_ms_p95": 0.479,
+  "deny_ms_p99": 0.905,
+  "deny_ms_max": 2.947,
+  "hw_expected": [
+    30,
+    30,
+    30
+  ],
+  "hw_observed": [
+    30,
+    30,
+    30
+  ],
+  "intruder_topics": [],
+  "audit_denied": {
+    "n1": 240,
+    "n2": 240,
+    "n3": 240,
+    "n4": 240,
+    "n5": 240
+  },
+  "audit_expected": {
+    "n1": 240,
+    "n2": 240,
+    "n3": 240,
+    "n4": 240,
+    "n5": 240
+  },
+  "audit_by_reason": {
+    "rol insuficiente": 400,
+    "sin credenciales": 400,
+    "token desconocido": 400
+  },
+  "audit_with_secret": 0,
+  "secret_in_resp": 0,
+  "finished_at": "2026-12-21T03:03:31.273177145Z"
+}
