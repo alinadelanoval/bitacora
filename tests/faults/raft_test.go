@@ -73,6 +73,9 @@ type cluster struct {
 	t     *testing.T
 	nodes []*node
 	last  int // posición del último nodo que confirmó una propuesta
+	// auth, si no es nil, arranca los nodos con autenticación por token, y
+	// las conexiones de la prueba envían el token de clúster.
+	auth *clusterAuth
 }
 
 // freeAddrs reserva n puertos libres de 127.0.0.1. Se cierran antes de lanzar
@@ -101,17 +104,24 @@ func newCluster(t *testing.T) *cluster {
 // una dirección para clientes y se registra en el controlador.
 func newClusterWith(t *testing.T, register bool) *cluster {
 	t.Helper()
+	return newClusterAuth(t, register, nil)
+}
+
+// newClusterAuth es newClusterWith con autenticación si a no es nil.
+func newClusterAuth(t *testing.T, register bool, a *clusterAuth) *cluster {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("lanza cinco procesos reales")
 	}
 	addrs := freeAddrs(t, 10)
-	c := &cluster{t: t}
+	c := &cluster{t: t, auth: a}
 	for i, addr := range addrs[:5] {
 		n := &node{id: fmt.Sprintf("n%d", i+1), addr: addr, dir: dataDir(t)}
 		if register {
 			n.clientAddr = addrs[5+i]
 		}
-		conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+			c.nodeToken())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,6 +201,9 @@ func (c *cluster) start(n *node, init bool) {
 	}
 	if n.clientAddr != "" {
 		args = append(args, "--addr", n.clientAddr)
+	}
+	if c.auth != nil {
+		args = append(args, "--tokens", c.auth.tokensPath, "--cluster-token-file", c.auth.clusterTokenPath)
 	}
 	logf, err := os.OpenFile(filepath.Join(n.dir, "bitacorad.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {

@@ -3,13 +3,18 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
@@ -116,5 +121,47 @@ func TestLogging_TwoCalls_DistinctGeneratedIDs(t *testing.T) {
 	lines := logs.lines(t, "rpc")
 	if len(lines) != 2 || lines[0]["request_id"] == lines[1]["request_id"] {
 		t.Fatalf("líneas %v", lines)
+	}
+}
+
+// Con el interceptor de internal/auth delante, la línea lleva el principal
+// que hizo la llamada.
+func TestLogging_AfterAuthorizer_LineHasThePrincipal(t *testing.T) {
+	const token = "t-informes-0b1c"
+	path := filepath.Join(t.TempDir(), "tokens.json")
+	data := fmt.Sprintf(`{"principals":[{"name":"svc-informes","role":"consumer","token_sha256":%q}]}`, auth.HashToken(token))
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := auth.LoadTokens(path, "token-de-cluster-de-la-prueba")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &logBuffer{}
+	logger := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	authz := auth.NewAuthorizer(tokens, logger)
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer(grpc.ChainUnaryInterceptor(authz.Unary(), Logging(logger, "n3")))
+	pb.RegisterLogServer(srv, NewLogService(catalog{openPartition(t)}))
+	go srv.Serve(lis)
+	t.Cleanup(srv.Stop)
+	c, err := client.Dial(lis.Addr().String(), client.WithToken(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+
+	if _, _, err := c.Fetch(ctx(t), topic, 0, 0, 100, 0); err != nil {
+		t.Fatal(err)
+	}
+	lines := logs.lines(t, "rpc")
+	if len(lines) != 1 || lines[0]["principal"] != "svc-informes" || lines[0]["node"] != "n3" {
+		t.Fatalf("líneas %v", lines)
+	}
+	if strings.Contains(logs.buf.String(), token) {
+		t.Fatal("el log contiene el token")
 	}
 }

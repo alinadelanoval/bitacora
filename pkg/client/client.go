@@ -2,10 +2,11 @@
 // bitacora.v1 con cualquier implementación (el gateway del prototipo Ray o
 // bitacorad) sin saber cuál hay detrás.
 //
-// Esta versión es mínima: una conexión, una operación por método y los errores
-// del contrato como valores de Go. El productor con descubrimiento de líderes,
-// particionado, lotes y reintentos llega con BIT-50, y el consumidor con
-// grupos, con BIT-51 y BIT-70.
+// Client es la conexión mínima con un endpoint: una operación por método y
+// los errores del contrato como valores de Go. Producer publica sin conocer la
+// topología: descubre a los líderes, reparte por clave, agrupa en lotes y
+// reintenta. Consumer lee particiones asignadas a mano desde cualquier offset,
+// con la espera de Fetch. Los grupos de consumidores llegan más adelante.
 package client
 
 import (
@@ -55,8 +56,10 @@ type Client struct {
 }
 
 // Dial abre una conexión sin TLS (el contrato deja TLS fuera de alcance).
-func Dial(target string) (*Client, error) {
-	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+// opts se añaden a la conexión; con autenticación, WithToken(token).
+func Dial(target string, opts ...grpc.DialOption) (*Client, error) {
+	conn, err := grpc.NewClient(target, append([]grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials())}, opts...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +102,14 @@ func (c *Client) Produce(ctx context.Context, topic string, partition int32, ack
 // los anteriores del primer lote) y el high watermark de la respuesta.
 func (c *Client) Fetch(ctx context.Context, topic string, partition int32, offset int64, maxBytes,
 	maxWaitMs int32) ([]record.Record, int64, error) {
-	resp, err := c.Log.Fetch(ctx, &pb.FetchRequest{Topic: topic, Partition: &partition, Offset: offset,
+	return fetchRecords(ctx, c.Log, topic, partition, offset, maxBytes, maxWaitMs)
+}
+
+// fetchRecords hace un Fetch con lc y devuelve los registros desde offset
+// (descarta los anteriores del primer lote) y el high watermark.
+func fetchRecords(ctx context.Context, lc pb.LogClient, topic string, partition int32, offset int64, maxBytes,
+	maxWaitMs int32) ([]record.Record, int64, error) {
+	resp, err := lc.Fetch(ctx, &pb.FetchRequest{Topic: topic, Partition: &partition, Offset: offset,
 		MaxBytes: maxBytes, MaxWaitMs: maxWaitMs})
 	if err != nil {
 		return nil, 0, err
@@ -137,3 +147,23 @@ func (c *Client) ListOffsets(ctx context.Context, topic string, partition int32,
 	}
 	return resp.GetOffset(), check("ListOffsets", resp.GetError())
 }
+
+// WithToken envía el token en cada llamada de la conexión, como
+// «authorization: Bearer <token>» (contrato, «Administración y
+// autenticación»). Con un token vacío no envía nada.
+func WithToken(token string) grpc.DialOption {
+	if token == "" {
+		return grpc.EmptyDialOption{}
+	}
+	return grpc.WithPerRPCCredentials(bearer(token))
+}
+
+// bearer es la credencial por llamada de WithToken.
+type bearer string
+
+func (t bearer) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"authorization": "Bearer " + string(t)}, nil
+}
+
+// RequireTransportSecurity es false: el contrato deja TLS fuera de alcance.
+func (bearer) RequireTransportSecurity() bool { return false }

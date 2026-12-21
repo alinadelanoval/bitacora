@@ -1,0 +1,26 @@
+# EXP-006: F20, operación no autorizada
+implementation: go
+binary: cmd/bitacorad (compilado por la prueba, sin -race)
+nodes: [n1, n2, n3, n4, n5]
+processes: 5 procesos en 127.0.0.1, con --tokens y --cluster-token-file
+auth:
+  client_tokens: un principal por rol (producer, consumer, admin), 32 bytes aleatorios en hexadecimal, guardados como SHA-256
+  cluster_token: 32 bytes aleatorios en hexadecimal, archivo con permisos 0600
+topic: pedidos, 3 particiones, factor de replicación 3
+baseline: 10 registros por partición, escritos con el token de productor en el líder
+rounds: 20
+per_round:
+  legit: 1 Produce por partición con el token de productor, en el líder
+  attack: en cada uno de los 5 nodos y con cada atacante, Produce a las 3 particiones y un CreateTopic con un nombre nuevo
+  attackers: [consumer (token válido de rol consumer), sin-token, desconocido (token aleatorio que no está en el archivo)]
+  attempts: 5 nodos x 3 atacantes x 4 llamadas = 60
+checks:
+  responses: código de cada respuesta; PERMISSION_DENIED en el campo error, no un estado gRPC
+  state: high watermark de cada partición en su líder y temas «intruso-*» en GetMetadata de los cinco nodos
+  audit: eventos «auditoría» con event=denied en el log de cada nodo, y su motivo
+  secrets: ninguna línea de log de ningún nodo ni ninguna respuesta contiene un token o su SHA-256
+  latency: de cada llamada rechazada, medida en el cliente
+command: >
+  BITACORA_EXP006_OUT=evidence/phase-2-native/EXP-006-f20-operacion-no-autorizada
+  BITACORA_EXP006_ROUNDS=20
+  go test -count=1 -run TestEXP006 -timeout 10m ./tests/faults

@@ -34,6 +34,8 @@ type Forwarder struct {
 	local  *GRPCServer
 	peers  map[string]string // nodo → dirección del servicio interno
 	status func() raft.Status
+	// dialOpts se añaden a cada conexión con otro nodo.
+	dialOpts []grpc.DialOption
 
 	mu    sync.Mutex
 	conns map[string]*grpc.ClientConn
@@ -42,8 +44,13 @@ type Forwarder struct {
 // NewForwarder devuelve el reenviador del nodo self, que atiende con local
 // cuando es el controlador. peers da la dirección del servicio interno
 // Controller de los demás nodos, y status el estado de Raft de este nodo.
-func NewForwarder(self string, local *GRPCServer, peers map[string]string, status func() raft.Status) *Forwarder {
-	return &Forwarder{self: self, local: local, peers: peers, status: status, conns: make(map[string]*grpc.ClientConn)}
+//
+// opts se añaden a cada conexión con otro nodo; bitacorad pasa ahí el token
+// de clúster.
+func NewForwarder(self string, local *GRPCServer, peers map[string]string, status func() raft.Status,
+	opts ...grpc.DialOption) *Forwarder {
+	return &Forwarder{self: self, local: local, peers: peers, status: status, dialOpts: opts,
+		conns: make(map[string]*grpc.ClientConn)}
 }
 
 // Close cierra las conexiones con los demás nodos.
@@ -123,11 +130,11 @@ func (f *Forwarder) conn(target string) (*grpc.ClientConn, error) {
 	if !ok {
 		return nil, fmt.Errorf("controller: dirección de %s desconocida", target)
 	}
-	c, err := grpc.NewClient("passthrough:///"+addr,
+	c, err := grpc.NewClient("passthrough:///"+addr, append([]grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDisableRetry(),
 		grpc.WithDisableServiceConfig(),
-	)
+	}, f.dialOpts...)...)
 	if err != nil {
 		return nil, err
 	}

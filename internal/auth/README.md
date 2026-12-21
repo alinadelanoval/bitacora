@@ -39,10 +39,15 @@ Cada rechazo deja un evento `auditoría` en `Warn` con `event=denied`, el
 motivo (`sin credenciales`, `credenciales mal formadas`, `token desconocido`
 o `rol insuficiente`), la operación, el principal y su rol si se
 identificaron, la dirección de origen y el `x-request-id` si lo hay. Cada
-`CreateTopic` y `ResetGroupOffsets` permitido deja un evento en `Info` con
+`CreateTopic`, `ResetGroupOffsets` y `ElectLeader` permitido deja un evento en `Info` con
 `event=allowed` y su resultado. Ni el token ni su hash se anotan nunca.
 
-## Estado
+## Uso en `bitacorad`
 
-El paquete está completo y probado, pero `bitacorad` todavía no lo usa:
-conectarlo a los servidores y a las llamadas entre nodos es el paso siguiente.
+`bitacorad --tokens tokens.json --cluster-token-file cluster-token` instala
+el autorizador en sus dos servidores y envía el token de clúster con
+`WithToken` en todas sus llamadas a otros nodos (el transporte Raft, el agente
+de registro y el reenvío al controlador). Los clientes envían el suyo con
+`client.WithToken` de `pkg/client`; la CLI, con `--token` o la variable
+`BITACORA_TOKEN`. `make cluster` crea los tokens del clúster local en
+`data/dev/cluster/auth/`.
