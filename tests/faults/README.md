@@ -21,6 +21,11 @@ Escenarios de fallo controlado automatizados (`F1`, `F2`, `F5`, `F7`, `F8`,
 - `partition_test.go`: la líder de una partición queda en minoría por un corte de
   red, con clientes a los dos lados (`F5`), y la red sana (`F7`). Solo la mayoría
   confirma, y al sanar no falta nada de lo confirmado (`I-03`, `I-04`).
+- `groups_test.go`: grupos de consumidores contra cinco nodos. Un consumidor que
+  muere en silencio, el controlador parado, y consumidores que entran, salen y
+  mueren sin parar mientras muere el controlador (`F18`): ninguna partición la
+  usan dos consumidores vivos y ningún progreso confirmado se pierde (`I-06`,
+  `I-07`).
 - `exp005_test.go`: el arnés de `EXP-005`; solo se ejecuta con
   `BITACORA_EXP005_OUT`.
 
