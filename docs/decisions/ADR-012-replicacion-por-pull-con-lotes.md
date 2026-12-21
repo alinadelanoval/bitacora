@@ -73,7 +73,10 @@ productor.
   un lote se confirma en cuanto la líder lo escribe, también con `ACKS_ALL`.
 - Una seguidora con más datos que su líder (escritos con una líder anterior)
   recibe `OFFSET_OUT_OF_RANGE` y no avanza hasta que exista el truncamiento por
-  época.
+  época. Si la líder cambia antes de que una seguidora haya copiado todo, las
+  dos pueden tener logs distintos de la misma longitud, y la copia no lo
+  detecta: la seguidora sigue copiando a partir de su LEO. Lo resuelve el
+  truncamiento por época, que compara dónde termina cada época en las dos.
 - `lastCaughtUp` se calcula, pero todavía no se usa para sacar réplicas del
   conjunto de sincronizadas.
 
@@ -87,7 +90,14 @@ productor.
   `TestReplicaFetch_CaughtUp_ReturnsAsSoonAsTheLeaderWrites`,
   `TestReplicaFetch_NothingNew_EmptyAfterMaxWait` y
   `TestRecordFetch_LastCaughtUp_TwoRules`.
-- Pendiente: prueba con cinco procesos `bitacorad`.
+- `TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLeaderChange`:
+  con cinco procesos `bitacorad`, las dos seguidoras de una partición con tres
+  réplicas acaban con los mismos bytes que la líder, antes y después de un
+  cambio de líder, y cada lote conserva su época (0 o 1).
+- `TestReplicationProcesses_WithTokens_FollowersCopyWithTheClusterToken`:
+  con autenticación, `ReplicaFetch` solo se acepta con el token de clúster y
+  las seguidoras copian; sin pasar las credenciales de nodo a la copia, no
+  copian (comprobado quitándolas).
 
 ## Trazabilidad
 
