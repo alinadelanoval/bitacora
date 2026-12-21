@@ -83,8 +83,15 @@ func (n *Node) Propose(ctx context.Context, cmd []byte) (Result, error) {
 	case <-ctx.Done():
 		return Result{}, ErrResultUnknown
 	case <-n.stopCh:
-		// Si el nodo se detuvo al atender esta propuesta, su respuesta ya está
-		// en el canal y dice por qué; si no, el resultado es desconocido.
+		// Un error de almacenamiento al atender esta propuesta cierra stopCh
+		// antes de que la goroutine principal escriba la respuesta. Cuando esa
+		// goroutine termina, la respuesta ya está en el canal si llegó a
+		// atenderla; si no está, el resultado es desconocido.
+		select {
+		case <-n.doneCh:
+		case <-ctx.Done():
+			return Result{}, ErrResultUnknown
+		}
 		select {
 		case r = <-m.resp:
 		default:
