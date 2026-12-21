@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -136,6 +137,23 @@ func (g *group) controller(t *testing.T) *member {
 }
 
 // other devuelve un miembro distinto de m.
+// askFollower repite ask, con el controlador de ese momento y un seguidor suyo,
+// hasta que devuelve true. Un seguidor no siempre sabe quién es el líder: no lo
+// sabe antes de su primer latido, y lo olvida si, con la máquina cargada, vence
+// su plazo de elección. Comprobarlo antes de preguntar no basta, porque puede
+// olvidarlo entre las dos cosas.
+func (g *group) askFollower(t *testing.T, what string, ask func(f, c *member) bool) {
+	t.Helper()
+	eventually(t, what, func() bool {
+		for _, c := range g.members {
+			if c.log.IsController() {
+				return ask(g.other(c), c)
+			}
+		}
+		return false
+	})
+}
+
 func (g *group) other(m *member) *member {
 	for _, o := range g.members {
 		if o != m {
@@ -227,15 +245,11 @@ func TestControllerRegister_OtherIncarnationAfterSessionExpired_NewEpoch(t *test
 
 func TestControllerRegister_OnFollower_NotControllerWithLeader(t *testing.T) {
 	g := startGroup(t, 3, testConfig())
-	c := g.controller(t)
-	f := g.other(c)
-	eventually(t, "el seguidor conoce al líder", func() bool { return f.node.Status().Leader == raft.NodeID(c.id) })
-
-	_, err := f.c.Register(t.Context(), "n4", "a:4", "b7e2")
-	var nc *metadata.NotControllerError
-	if !errors.As(err, &nc) || nc.Leader != c.id {
-		t.Fatalf("err = %v; quiero NotControllerError con líder %s", err, c.id)
-	}
+	g.askFollower(t, "NotControllerError con el líder", func(f, c *member) bool {
+		_, err := f.c.Register(t.Context(), "n4", "a:4", "b7e2")
+		var nc *metadata.NotControllerError
+		return errors.As(err, &nc) && nc.Leader == c.id
+	})
 }
 
 func TestControllerHeartbeat_AppliedBelowEpoch_StaysFenced(t *testing.T) {
@@ -355,29 +369,18 @@ func call(t *testing.T, addr string) controllerv1.ControllerClient {
 
 func TestGRPCServer_RegisterOnFollower_NotControllerWithAddressInTrailer(t *testing.T) {
 	g := startGroup(t, 3, testConfig())
-	c := g.controller(t)
-	if _, err := c.c.Register(t.Context(), c.id, "127.0.0.1:9201", "x"); err != nil {
-		t.Fatalf("registrar el controlador: %v", err)
-	}
-	f := g.other(c)
-	eventually(t, "el seguidor conoce al controlador y su dirección", func() bool {
-		_, ok := f.log.Current().Broker(c.id)
-		return ok && f.node.Status().Leader == raft.NodeID(c.id)
+	g.askFollower(t, "NOT_CONTROLLER con el identificador y la dirección del controlador", func(f, c *member) bool {
+		addr := "127.0.0.1:9201"
+		if _, err := c.c.Register(t.Context(), c.id, addr, "x"); err != nil {
+			return false
+		}
+		var trailer grpcmd.MD
+		resp, err := call(t, f.addr).RegisterBroker(t.Context(),
+			&controllerv1.RegisterBrokerRequest{NodeId: "n4", ClientAddr: "a:4", IncarnationId: "b7e2"},
+			grpc.Trailer(&trailer))
+		return err == nil && resp.GetError() == bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER &&
+			resp.GetControllerId() == c.id && slices.Equal(trailer.Get(ControllerTrailer), []string{addr})
 	})
-
-	var trailer grpcmd.MD
-	resp, err := call(t, f.addr).RegisterBroker(t.Context(),
-		&controllerv1.RegisterBrokerRequest{NodeId: "n4", ClientAddr: "a:4", IncarnationId: "b7e2"},
-		grpc.Trailer(&trailer))
-	if err != nil {
-		t.Fatalf("RegisterBroker: %v", err)
-	}
-	if resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER || resp.GetControllerId() != c.id {
-		t.Errorf("respuesta = %v; quiero NOT_CONTROLLER con controller_id %s", resp, c.id)
-	}
-	if got := trailer.Get(ControllerTrailer); len(got) != 1 || got[0] != "127.0.0.1:9201" {
-		t.Errorf("trailer %s = %v; quiero [127.0.0.1:9201]", ControllerTrailer, got)
-	}
 }
 
 func TestGRPCServer_ClusterStatus_AnyNodeAnswersFromItsImage(t *testing.T) {
