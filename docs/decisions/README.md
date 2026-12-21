@@ -37,7 +37,7 @@ La columna *Fase 1 (Ray)* se completa con lo observado en
 | Membresía y detección de fallos | Runtime de Ray | Latidos y sesiones · lease · gossip | Pendiente | Pendiente | AI-01 | — | Por redactar |
 | Propiedad del estado de una partición | Actor por réplica | Líder por partición · primario/copia | Pendiente | Pendiente | I-04 | — | Por redactar |
 | Confirmación y durabilidad | Espera a réplicas vivas | Réplicas sincronizadas · quórum · confirmación local | Pendiente | Pendiente | I-03, AI-03 | — | Por redactar |
-| Replicación de datos | Envío del líder (*push*) | *Pull* de seguidores · quórum | Pendiente | Pendiente | I-03, AI-03 | — | Por redactar |
+| Replicación de datos | Envío del líder (*push*) | *Pull* de seguidores · quórum · *push* | *Pull*: cada seguidora pide desde su LEO por `ReplicaFetch` y añade los lotes tal como están en disco (`record_batches`); la líder espera hasta 500 ms si no hay nada nuevo y anota `followerLEO` y `lastCaughtUp` | La seguidora marca el ritmo; se conservan offsets, épocas y CRC de cada lote; una seguidora lenta solo se retrasa a sí misma | I-03, AI-03 | [ADR-012](ADR-012-replicacion-por-pull-con-lotes.md) | Propuesta |
 | Visibilidad de lecturas | Lectura hasta el límite del líder | Límite de visibilidad · lectura de cualquier réplica | Pendiente | Pendiente | I-03, AI-04 | — | Por redactar |
 | Elección de líder y cercado | Promoción por el `Controller` | Elección entre sincronizadas con época · sin cercado | Pendiente | Pendiente | I-04, AI-01, AI-02 | — | Por redactar |
 | Reconciliación tras cambio de líder | Ninguna | Truncamiento por posición · por época | Pendiente | Pendiente | I-03, I-04, AI-05 | — | Por redactar |
