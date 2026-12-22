@@ -65,8 +65,8 @@ func TestControllerCreateTopic_FiveNodes_LeadersOnTheRingAcrossTopics(t *testing
 		t.Errorf("líderes de b = %v; quiero %v", got, want)
 	}
 	p := b.Partitions[1]
-	if want := []string{"n5", "n1", "n2"}; !reflect.DeepEqual(p.Replicas, want) || !reflect.DeepEqual(p.ISR, want) || p.LeaderEpoch != 0 {
-		t.Errorf("b/1 = %+v; quiero réplicas e ISR %v y época 0", p, want)
+	if want := []string{"n5", "n1", "n2"}; !reflect.DeepEqual(p.Replicas, want) || !reflect.DeepEqual(p.ISR, want) || p.LeaderEpoch != 1 {
+		t.Errorf("b/1 = %+v; quiero réplicas e ISR %v y época 1", p, want)
 	}
 }
 

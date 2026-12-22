@@ -124,7 +124,7 @@ func TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLead
 	data := waitIdentical(t, second, replicas, "las tres réplicas tienen los nueve lotes")
 
 	got := epochs(t, data)
-	want := []int32{0, 0, 0, 0, 0, 0, 1, 1, 1}
+	want := []int32{1, 1, 1, 1, 1, 1, 2, 2, 2}
 	if len(got) != len(want) {
 		t.Fatalf("hay %d lotes; se esperaban %d", len(got), len(want))
 	}
