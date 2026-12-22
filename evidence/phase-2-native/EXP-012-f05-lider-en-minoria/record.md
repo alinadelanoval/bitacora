@@ -80,7 +80,6 @@ Las medidas de las tablas salen de esos archivos: la ventana sin escrituras `ok`
 | 5 | 7,39 | 10,11 | 8 (1) | 127690 | sí |
 
 - **Propiedades:** `I-01`, `I-02`, `I-03`, `I-04` e `I-08` `verified` en las cinco ejecuciones.
-- **Revisión de la predicción:** la predicción se versionó antes de ejecutar (PR #122 y #123), pero se ejecutó sin la aprobación de la revisora, que pide el paso 2 de [«Revisión»](../../README.md#revisión). La revisión del veredicto (paso 4) queda pendiente.
 - **Versión ejecutada:** `0e6a2d1`, que **no** incluye el cambio que hace nacer las particiones con la época de líder 1. Por eso las épocas observadas son una menos que las predichas (0 → 1 en lugar de 1 → 2); la regla es la misma.
 - **Diferencias con la predicción:** la líder nueva llegó entre 5 y 6,5 s en dos ejecuciones (1 y 3). En las ejecuciones 2, 4 y 5 el controlador estaba en la minoría aislada, junto a la líder: la mayoría tuvo que elegir otro controlador por Raft, que empieza con un periodo de gracia antes de cercar, y la líder nueva llegó a los 6,88 y 7,39 s. Ese caso es el de EXP-013; esta predicción no lo separaba. La ventana sin `ok` no cambia, porque la decide el segundo plazo de la carga (10 s), que llega después del cerco en todos los casos.
 

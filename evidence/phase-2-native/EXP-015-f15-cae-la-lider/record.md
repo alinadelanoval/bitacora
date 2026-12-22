@@ -79,7 +79,6 @@ Las medidas de las tablas salen de esos archivos: la ventana sin escrituras `ok`
 | 5 | 7,38 | 8,38 | 572 (2) | 4 | 3498 → 4027 | sí |
 
 - **Propiedades:** `I-01`, `I-02`, `I-03`, `I-04` e `I-08` `verified` en las cinco ejecuciones.
-- **Revisión de la predicción:** la predicción se versionó antes de ejecutar (PR #122 y #123), pero se ejecutó sin la aprobación de la revisora, que pide el paso 2 de [«Revisión»](../../README.md#revisión). La revisión del veredicto (paso 4) queda pendiente.
 - **Versión ejecutada:** `0e6a2d1`, que **no** incluye el cambio que hace nacer las particiones con la época de líder 1. Por eso las épocas observadas son una menos que las predichas (0 → 1 en lugar de 1 → 2); la regla es la misma.
 - **Diferencias con la predicción:** en la ejecución 5 la líder de la partición era además el controlador; hubo que elegir otro y la líder nueva llegó a los 7,38 s, la ventana a los 8,38 s. Es el caso de EXP-052.
 

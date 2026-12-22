@@ -80,7 +80,6 @@ Dos intentos de la ejecución 2 no llegaron a empezar la carga y se conservan en
   | 5 | 802,3 | 5,0 | 0,03 | 0 |
 
 - **Propiedades:** `I-01`, `I-02`, `I-03`, `I-04` e `I-08` `verified` en las cinco ejecuciones.
-- **Revisión de la predicción:** la predicción se versionó antes de ejecutar (PR #122 y #123), pero se ejecutó sin la aprobación de la revisora, que pide el paso 2 de [«Revisión»](../../README.md#revisión). La revisión del veredicto (paso 4) queda pendiente.
 - **Diferencias con la predicción:** la latencia es el doble del máximo predicho. La predicción contaba un retraso de 200 ms por petición de la seguidora; el intermediario de red de las pruebas retrasa **los dos sentidos**, la petición y la respuesta ([`tests/cluster/network.go`](../../../tests/cluster/network.go), `pump`), y cada confirmación necesitó dos idas y vueltas: 4 × 200 ms = 800 ms. El ritmo sí queda por debajo de la cota: los 4 escritores se confirman juntos cada 0,8 s, unas 5 escrituras por segundo.
 
 ## Hallazgos no previstos

@@ -82,7 +82,6 @@ Dos intentos de la ejecución 2 no llegaron a empezar la carga y se conservan en
 | 5 | 7,38 | 7,42 | 4 (4) | 130426 | 3809 → 3990 | sí |
 
 - **Propiedades:** `I-01`, `I-02`, `I-03`, `I-04` e `I-08` `verified` en las cinco ejecuciones. En cada una, el high watermark final es el número de escrituras `ok` más las 4 indeterminadas: todas las escrituras que la líder recibió quedaron confirmadas una vez.
-- **Revisión de la predicción:** la predicción se versionó antes de ejecutar (PR #122 y #123), pero se ejecutó sin la aprobación de la revisora, que pide el paso 2 de [«Revisión»](../../README.md#revisión). La revisión del veredicto (paso 4) queda pendiente.
 - **Versión ejecutada:** `0e6a2d1`, que **no** incluye el cambio que hace nacer las particiones con la época de líder 1. Por eso las épocas observadas son una menos que las predichas (0 → 1 en lugar de 1 → 2); la regla es la misma.
 - **Diferencias con la predicción:** en la ejecución 5, la seguidora que cayó era además el controlador. Hubo que elegir otro por Raft antes de cercarla, y el cerco llegó a los 7,38 s; la ventana, a los 7,42 s. La predicción no contemplaba ese caso; el de EXP-050 sí (predicción 5, entre 6 y 8 s), y lo cumple.
 

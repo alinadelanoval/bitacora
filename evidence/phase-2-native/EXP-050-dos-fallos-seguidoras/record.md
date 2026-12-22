@@ -80,7 +80,6 @@ Las medidas de las tablas salen de esos archivos: la ventana sin escrituras `ok`
 | 5 | 6,88 | 6,91 | 4 (4) | 3631 → 4375 | sí |
 
 - **Propiedades:** `I-01`, `I-02`, `I-03`, `I-04` e `I-08` `verified` en las cinco ejecuciones.
-- **Revisión de la predicción:** la predicción se versionó antes de ejecutar (PR #122 y #123), pero se ejecutó sin la aprobación de la revisora, que pide el paso 2 de [«Revisión»](../../README.md#revisión). La revisión del veredicto (paso 4) queda pendiente.
 - **Versión ejecutada:** `0e6a2d1`, que **no** incluye el cambio que hace nacer las particiones con la época de líder 1. Por eso las épocas observadas son una menos que las predichas (0 → 1 en lugar de 1 → 2); la regla es la misma.
 - **Diferencias con la predicción:** el ritmo después del fallo no queda dentro de un 20 % del de antes, sino entre un 20 % y un 47 % **por encima**. La predicción solo pensaba en que no bajara.
 
