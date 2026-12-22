@@ -1,0 +1,11 @@
+{"time":"2026-12-22T11:45:27.276165167+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n2"}
+{"time":"2026-12-22T11:45:27.276784243+01:00","level":"INFO","msg":"nodo arrancado","node":"n2","raft_addr":"127.0.0.1:44887","addr":"127.0.0.1:39491","last_index":0,"pid":51511}
+{"time":"2026-12-22T11:45:28.014365336+01:00","level":"INFO","msg":"voto concedido","node":"n2","term":1,"candidate":"n1"}
+{"time":"2026-12-22T11:45:28.014783977+01:00","level":"INFO","msg":"líder reconocido","node":"n2","term":1,"leader":"n1"}
+{"time":"2026-12-22T11:45:28.279499448+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n2","controller":"n1","broker_epoch":4,"incarnation":"ca726343afceb4ba02273c6645fe0c78"}
+{"time":"2026-12-22T11:45:29.278073519+01:00","level":"INFO","msg":"nodo disponible","node":"n2","broker_epoch":4}
+{"time":"2026-12-22T11:45:29.302943325+01:00","level":"INFO","msg":"rpc","request_id":"abc39d57d80b3a99","node":"n2","method":"/bitacora.v1.Admin/GetMetadata","duration":8453,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:45:29.302979411+01:00","level":"INFO","msg":"rpc","request_id":"2976ca34bc548682","node":"n2","method":"/bitacora.v1.Admin/GetMetadata","duration":4720,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:45:29.303013317+01:00","level":"INFO","msg":"rpc","request_id":"54bbc1121989eac9","node":"n2","method":"/bitacora.v1.Admin/GetMetadata","duration":5457,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:45:29.303029816+01:00","level":"INFO","msg":"rpc","request_id":"1b3e307d522ea206","node":"n2","method":"/bitacora.v1.Admin/GetMetadata","duration":12035,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:45:29.315762764+01:00","level":"INFO","msg":"réplica abierta","node":"n2","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}

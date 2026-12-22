@@ -1,0 +1,18 @@
+{"time":"2026-12-22T11:43:38.521294622+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-22T11:43:38.521964796+01:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:38589","addr":"127.0.0.1:44677","last_index":0,"pid":50228}
+{"time":"2026-12-22T11:43:39.160191058+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n1","term":0,"leader":""}
+{"time":"2026-12-22T11:43:39.160238996+01:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"follower","to":"candidate","term":0}
+{"time":"2026-12-22T11:43:39.16243341+01:00","level":"INFO","msg":"elección iniciada","node":"n1","term":1}
+{"time":"2026-12-22T11:43:39.162851629+01:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"candidate","to":"leader","term":1}
+{"time":"2026-12-22T11:43:39.163776605+01:00","level":"INFO","msg":"controlador activo","node":"n1","term":1,"applied_index":2}
+{"time":"2026-12-22T11:43:39.522921051+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n1","term":1,"brokers":0,"grace_ms":6000}
+{"time":"2026-12-22T11:43:39.524053291+01:00","level":"INFO","msg":"nodo registrado","node":"n2","broker_epoch":3,"client_addr":"127.0.0.1:38849"}
+{"time":"2026-12-22T11:43:39.524366096+01:00","level":"INFO","msg":"nodo registrado","node":"n1","broker_epoch":4,"client_addr":"127.0.0.1:44677"}
+{"time":"2026-12-22T11:43:39.524382809+01:00","level":"INFO","msg":"nodo registrado","node":"n4","broker_epoch":6,"client_addr":"127.0.0.1:42407"}
+{"time":"2026-12-22T11:43:39.52441428+01:00","level":"INFO","msg":"nodo registrado","node":"n5","broker_epoch":5,"client_addr":"127.0.0.1:40077"}
+{"time":"2026-12-22T11:43:39.524419204+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n1","controller":"n1","broker_epoch":4,"incarnation":"4e91b2653f239d0a93235392decb60ef"}
+{"time":"2026-12-22T11:43:40.523642068+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":4,"applied_index":6}
+{"time":"2026-12-22T11:43:40.523790495+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":4}
+{"time":"2026-12-22T11:43:40.523938887+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":6,"applied_index":6}
+{"time":"2026-12-22T11:43:40.524252338+01:00","level":"INFO","msg":"nodo disponible","node":"n5","broker_epoch":5,"applied_index":6}
+{"time":"2026-12-22T11:43:40.524335252+01:00","level":"INFO","msg":"nodo disponible","node":"n2","broker_epoch":3,"applied_index":6}

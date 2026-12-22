@@ -1,0 +1,29 @@
+{"time":"2026-12-22T11:51:29.438623961+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-22T11:51:29.439472667+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:43329","addr":"127.0.0.1:42117","last_index":0,"pid":56453}
+{"time":"2026-12-22T11:51:30.002114449+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n3","term":0,"leader":""}
+{"time":"2026-12-22T11:51:30.002178845+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"follower","to":"candidate","term":0}
+{"time":"2026-12-22T11:51:30.004409544+01:00","level":"INFO","msg":"elección iniciada","node":"n3","term":1}
+{"time":"2026-12-22T11:51:30.004942608+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"candidate","to":"leader","term":1}
+{"time":"2026-12-22T11:51:30.005760936+01:00","level":"INFO","msg":"controlador activo","node":"n3","term":1,"applied_index":2}
+{"time":"2026-12-22T11:51:30.440037842+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n3","term":1,"brokers":0,"grace_ms":6000}
+{"time":"2026-12-22T11:51:30.440741115+01:00","level":"INFO","msg":"nodo registrado","node":"n2","broker_epoch":3,"client_addr":"127.0.0.1:36115"}
+{"time":"2026-12-22T11:51:30.441301463+01:00","level":"INFO","msg":"nodo registrado","node":"n4","broker_epoch":6,"client_addr":"127.0.0.1:38005"}
+{"time":"2026-12-22T11:51:30.44184476+01:00","level":"INFO","msg":"nodo registrado","node":"n1","broker_epoch":4,"client_addr":"127.0.0.1:46081"}
+{"time":"2026-12-22T11:51:30.441867254+01:00","level":"INFO","msg":"nodo registrado","node":"n5","broker_epoch":5,"client_addr":"127.0.0.1:39115"}
+{"time":"2026-12-22T11:51:30.442271094+01:00","level":"INFO","msg":"nodo registrado","node":"n3","broker_epoch":7,"client_addr":"127.0.0.1:42117"}
+{"time":"2026-12-22T11:51:30.442332237+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n3","controller":"n3","broker_epoch":7,"incarnation":"251027a6252255590fb527f3a835cb6c"}
+{"time":"2026-12-22T11:51:31.440552994+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":4,"applied_index":7}
+{"time":"2026-12-22T11:51:31.441185431+01:00","level":"INFO","msg":"nodo disponible","node":"n3","broker_epoch":7,"applied_index":7}
+{"time":"2026-12-22T11:51:31.44119359+01:00","level":"INFO","msg":"nodo disponible","node":"n5","broker_epoch":5,"applied_index":7}
+{"time":"2026-12-22T11:51:31.441198104+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":6,"applied_index":7}
+{"time":"2026-12-22T11:51:31.441203428+01:00","level":"INFO","msg":"nodo disponible","node":"n2","broker_epoch":3,"applied_index":7}
+{"time":"2026-12-22T11:51:31.441264106+01:00","level":"INFO","msg":"nodo disponible","node":"n3","broker_epoch":7}
+{"time":"2026-12-22T11:51:31.461359881+01:00","level":"INFO","msg":"tema creado","topic":"w5rf4","request_id":"loadgen-w5rf4","partitions":1,"replication_factor":4,"index":13}
+{"time":"2026-12-22T11:51:31.46143204+01:00","level":"INFO","msg":"réplica abierta","node":"n3","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}
+{"time":"2026-12-22T11:51:31.462427274+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"la líder respondió ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION desde el offset 0"}
+{"time":"2026-12-22T11:51:37.564684215+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-22T11:51:38.565959285+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-22T11:51:43.440258653+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n1","broker_epoch":4,"silent_ms":6000}
+{"time":"2026-12-22T11:51:43.4408029+01:00","level":"INFO","msg":"líder cambiado","topic":"w5rf4","partition":0,"from":"n1","leader":"n2","leader_epoch":1,"isr":["n2","n3","n4"]}
+{"time":"2026-12-22T11:51:43.440880116+01:00","level":"INFO","msg":"cambio de rol","node":"n3","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":0,"leader_epoch":1,"index":15}
+{"time":"2026-12-22T11:51:43.441536684+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n2","leader_epoch":1,"err":"la líder respondió ERROR_CODE_NOT_LEADER desde el offset 20227"}

@@ -1,0 +1,12 @@
+{"time":"2026-12-22T11:53:20.172230723+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-22T11:53:20.173100244+01:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:45221","addr":"127.0.0.1:34091","last_index":0,"pid":58207}
+{"time":"2026-12-22T11:53:20.692032035+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n3"}
+{"time":"2026-12-22T11:53:20.692407288+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n3"}
+{"time":"2026-12-22T11:53:21.175890094+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n4","controller":"n3","broker_epoch":7,"incarnation":"9fdacd635d5d356f4c6b9d93b2e2e638"}
+{"time":"2026-12-22T11:53:22.175633994+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":7}
+{"time":"2026-12-22T11:53:22.242927323+01:00","level":"INFO","msg":"réplica abierta","node":"n4","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}
+{"time":"2026-12-22T11:53:28.301962752+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-22T11:53:29.303278544+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-22T11:53:34.192701789+01:00","level":"INFO","msg":"cambio de rol","node":"n4","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":0,"leader_epoch":1,"index":15}
+{"time":"2026-12-22T11:53:34.193454018+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n2","leader_epoch":1,"err":"la líder respondió ERROR_CODE_OFFSET_OUT_OF_RANGE desde el offset 18480"}
+{"time":"2026-12-22T11:53:54.510751941+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n2","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

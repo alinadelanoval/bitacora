@@ -1,0 +1,14 @@
+{"time":"2026-12-22T11:47:55.329220019+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n5"}
+{"time":"2026-12-22T11:47:55.330279241+01:00","level":"INFO","msg":"nodo arrancado","node":"n5","raft_addr":"127.0.0.1:42193","addr":"127.0.0.1:33023","last_index":0,"pid":53513}
+{"time":"2026-12-22T11:47:55.933876094+01:00","level":"INFO","msg":"voto concedido","node":"n5","term":1,"candidate":"n1"}
+{"time":"2026-12-22T11:47:55.934323861+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":1,"leader":"n1"}
+{"time":"2026-12-22T11:47:56.332646101+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n5","controller":"n1","broker_epoch":7,"incarnation":"9247b5650cff3fc2f525538ed99491c9"}
+{"time":"2026-12-22T11:47:57.332126763+01:00","level":"INFO","msg":"nodo disponible","node":"n5","broker_epoch":7}
+{"time":"2026-12-22T11:47:57.349034322+01:00","level":"INFO","msg":"rpc","request_id":"f75d386a9a0f6bd9","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":6855,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.349083658+01:00","level":"INFO","msg":"rpc","request_id":"13a3c2a36a55070e","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":10012,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.349114387+01:00","level":"INFO","msg":"rpc","request_id":"f01716bfec065f56","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":1969,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.349143211+01:00","level":"INFO","msg":"rpc","request_id":"2ea5772e8b707d88","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":1713,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:48:03.447989379+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n5","term":1,"leader":"n1"}
+{"time":"2026-12-22T11:48:03.448034444+01:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-22T11:48:14.44774568+01:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"candidate","to":"follower","term":2}
+{"time":"2026-12-22T11:48:14.447769585+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":2,"leader":"n3"}

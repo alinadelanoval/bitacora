@@ -1,0 +1,12 @@
+{"time":"2026-12-22T11:53:56.870406306+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n5"}
+{"time":"2026-12-22T11:53:56.871196176+01:00","level":"INFO","msg":"nodo arrancado","node":"n5","raft_addr":"127.0.0.1:34031","addr":"127.0.0.1:38789","last_index":0,"pid":58850}
+{"time":"2026-12-22T11:53:57.497008612+01:00","level":"INFO","msg":"voto concedido","node":"n5","term":1,"candidate":"n1"}
+{"time":"2026-12-22T11:53:57.497676192+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":1,"leader":"n1"}
+{"time":"2026-12-22T11:53:57.873639585+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n5","controller":"n1","broker_epoch":7,"incarnation":"cfa26acc49762855d794dfd6b343cd15"}
+{"time":"2026-12-22T11:53:58.8734468+01:00","level":"INFO","msg":"nodo disponible","node":"n5","broker_epoch":7}
+{"time":"2026-12-22T11:53:58.900755454+01:00","level":"INFO","msg":"rpc","request_id":"a6bdcd8c333155de","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":11908,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:53:58.900806071+01:00","level":"INFO","msg":"rpc","request_id":"e0a11ac9690d3bb7","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":2335,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:53:58.900826519+01:00","level":"INFO","msg":"rpc","request_id":"502ff5c773643590","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":1653,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:53:58.900765433+01:00","level":"INFO","msg":"rpc","request_id":"c7bb1625512d6212","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":6878,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:54:04.581729931+01:00","level":"INFO","msg":"voto concedido","node":"n5","term":2,"candidate":"n4"}
+{"time":"2026-12-22T11:54:04.582071222+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":2,"leader":"n4"}

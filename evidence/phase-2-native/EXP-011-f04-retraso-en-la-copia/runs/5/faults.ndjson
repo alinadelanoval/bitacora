@@ -1,0 +1,6 @@
+{"ts":"2026-12-22T10:46:17.759871031Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-22T10:46:22.762159536Z","elapsed_ms":5002,"step":"name old leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-22T10:46:22.763075235Z","elapsed_ms":5003,"step":"delay follower->old 200ms","nodes":{"follower":"n2","old":"n1"}}
+{"ts":"2026-12-22T10:46:22.763111144Z","elapsed_ms":5003,"step":"wait 10s"}
+{"ts":"2026-12-22T10:46:32.764181343Z","elapsed_ms":15004,"step":"heal"}
+{"ts":"2026-12-22T10:46:32.764218009Z","elapsed_ms":15004,"step":"wait 5s"}
