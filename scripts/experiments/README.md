@@ -70,6 +70,20 @@ python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/all-1 --a
 python scripts/experiments/leader_loss.py --out evidence/local/EXP-003/run-1 --kill-after 10 --task-retries 3
 ```
 
+`--kill` elige qué réplicas caen a la vez: `leader` (por defecto),
+`leader-follower` o `two-followers`, para los dos fallos simultáneos de la
+comparación. Las víctimas se eligen del ISR en el momento del fallo y se anotan
+en `fault.json`.
+
+`resources.json` guarda el arranque del gateway (desde que se lanza hasta que
+acepta conexiones) y, cada segundo, la memoria residente sumada y el tiempo de
+CPU de todos sus procesos descendientes, que incluyen los de Ray. Lo mide
+[`resources.py`](resources.py), que sirve también para la versión nativa:
+
+```sh
+python scripts/experiments/resources.py bitacorad 60 evidence/local/f00-1/resources.json
+```
+
 La caída se dispara cuando la carga lleva `--kill-after` segundos **y** ya hay
 escrituras confirmadas; después se espera a que el `Controller` registre
 `leader_change`. Toda espera es por condición, con un plazo de 60 s. La
