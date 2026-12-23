@@ -51,6 +51,15 @@ var ErrInvalidLeader = errors.New("metadata: líder o ISR no válidos")
 // cambia la imagen.
 var ErrInvalidISR = errors.New("metadata: ISR no válido")
 
+// ErrStaleGroup indica que un comando de grupo se decidió sobre una revisión del
+// grupo que ya no es la actual. El comando no cambia la imagen.
+var ErrStaleGroup = errors.New("metadata: revisión del grupo obsoleta")
+
+// ErrInvalidGroup indica que un comando de grupo no trae identificador, da una
+// partición a dos miembros, trae un offset negativo o fija la posición de un
+// grupo que tiene miembros. El comando no cambia la imagen.
+var ErrInvalidGroup = errors.New("metadata: cambio de grupo no válido")
+
 // FSM es la máquina de estados de metadatos: aplica los comandos del log en
 // orden y publica una imagen nueva tras cada uno.
 //
@@ -159,6 +168,12 @@ func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
 		return leaderChange(cur, index, c)
 	case ISRChange:
 		return isrChange(cur, index, c)
+	case GroupChange:
+		return groupChange(cur, index, c)
+	case CommitOffsets:
+		return setOffsets(cur, index, c.Group, c.Revision, c.Offsets, false)
+	case ResetOffsets:
+		return setOffsets(cur, index, c.Group, c.Revision, c.Offsets, true)
 	default:
 		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
 	}

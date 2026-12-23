@@ -17,6 +17,9 @@ func TestEncodeDecode_EveryCommand_RoundTrips(t *testing.T) {
 		CreateTopic{RequestID: "r-8f31", Topic: "pedidos", Partitions: []PartitionAssignment{
 			{Replicas: []string{"n1", "n2", "n3"}}, {Replicas: []string{"n2", "n3", "n4"}}}},
 		ISRChange{Topic: "pedidos", Partition: 1, ISR: []string{"n2"}, LeaderEpoch: 1, PartitionEpoch: 3},
+		GroupChange{Group: "g", Revision: 4, State: twoMembers()},
+		CommitOffsets{Group: "g", Revision: 4, Offsets: offsets(10, 0)},
+		ResetOffsets{Group: "g", Revision: 4, Offsets: offsets(3)},
 	}
 	for _, want := range cmds {
 		b, err := Encode(want)
@@ -43,8 +46,11 @@ func TestDecode_StoredEntries_StillDecode(t *testing.T) {
 		"barrier_v1.json":         Barrier{},
 		"create_topic_v1.json": CreateTopic{RequestID: "r-8f31", Topic: "pedidos", Partitions: []PartitionAssignment{
 			{Replicas: []string{"n1", "n2", "n3"}}, {Replicas: []string{"n2", "n3", "n4"}}}},
-		"leader_change_v1.json": LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n2", "n3"}, LeaderEpoch: 0},
-		"isr_change_v1.json":    ISRChange{Topic: "pedidos", Partition: 0, ISR: []string{"n1", "n2"}, LeaderEpoch: 2, PartitionEpoch: 5},
+		"leader_change_v1.json":  LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n2", "n3"}, LeaderEpoch: 0},
+		"isr_change_v1.json":     ISRChange{Topic: "pedidos", Partition: 0, ISR: []string{"n1", "n2"}, LeaderEpoch: 2, PartitionEpoch: 5},
+		"group_change_v1.json":   GroupChange{Group: "g", Revision: 4, State: twoMembers()},
+		"commit_offsets_v1.json": CommitOffsets{Group: "g", Revision: 4, Offsets: offsets(10, 0)},
+		"reset_offsets_v1.json":  ResetOffsets{Group: "g", Revision: 4, Offsets: offsets(3)},
 	}
 	for name, want := range cases {
 		b, err := os.ReadFile(filepath.Join("testdata", name))

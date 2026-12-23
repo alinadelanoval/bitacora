@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/alinadelanoval/bitacora/internal/group"
 )
 
 // Broker es la fila de un nodo en la imagen.
@@ -43,6 +45,20 @@ func (t Topic) clone() Topic {
 	return t
 }
 
+// Group es la fila de un grupo de consumidores en la imagen.
+type Group struct {
+	ID       string
+	Revision uint64 // índice del log del último cambio de membresía; 0 si no ha tenido
+	State    group.State
+	Offsets  map[group.Partition]int64 // siguiente offset a leer; no están las que no se han confirmado
+}
+
+// clone devuelve una copia de g que no comparte memoria con él.
+func (g Group) clone() Group {
+	g.State, g.Offsets = g.State.Clone(), maps.Clone(g.Offsets)
+	return g
+}
+
 // Image es el estado de los metadatos tras aplicar el log hasta Index. Una
 // imagen no cambia nunca: cada comando aplicado produce otra, así que se
 // puede leer desde cualquier goroutine sin candados. El valor cero es la
@@ -51,6 +67,7 @@ type Image struct {
 	index   uint64
 	brokers map[string]Broker
 	topics  map[string]Topic
+	groups  map[string]Group
 }
 
 // Index devuelve el índice del log del último comando aplicado en la imagen;
@@ -92,6 +109,19 @@ func (img *Image) Topics() []Topic {
 	return out
 }
 
+// Group devuelve la fila del grupo id. Si no existe, devuelve la de un grupo
+// vacío. Es una copia: modificarla no cambia la imagen.
+func (img *Image) Group(id string) Group {
+	g, ok := img.groups[id]
+	if !ok {
+		return Group{ID: id}
+	}
+	return g.clone()
+}
+
+// GroupIDs devuelve los identificadores de todos los grupos, ordenados.
+func (img *Image) GroupIDs() []string { return slices.Sorted(maps.Keys(img.groups)) }
+
 // PartitionCount devuelve el número total de particiones de todos los temas.
 func (img *Image) PartitionCount() int {
 	n := 0
@@ -104,27 +134,41 @@ func (img *Image) PartitionCount() int {
 // withBroker devuelve una imagen igual a img en el índice index, con la fila
 // b en lugar de la que hubiera para b.Node. img no se modifica.
 func (img *Image) withBroker(index uint64, b Broker) *Image {
-	next := &Image{index: index, brokers: maps.Clone(img.brokers), topics: img.topics}
-	if next.brokers == nil {
-		next.brokers = make(map[string]Broker)
-	}
-	next.brokers[b.Node] = b
+	next := img.at(index)
+	next.brokers = with(img.brokers, b.Node, b)
 	return next
 }
 
 // withTopic devuelve una imagen igual a img en el índice index, con la fila
 // t añadida o sustituida. img no se modifica.
 func (img *Image) withTopic(index uint64, t Topic) *Image {
-	next := &Image{index: index, brokers: img.brokers, topics: maps.Clone(img.topics)}
-	if next.topics == nil {
-		next.topics = make(map[string]Topic)
-	}
-	next.topics[t.Name] = t
+	next := img.at(index)
+	next.topics = with(img.topics, t.Name, t)
 	return next
+}
+
+// withGroup devuelve una imagen igual a img en el índice index, con la fila
+// g añadida o sustituida. img no se modifica.
+func (img *Image) withGroup(index uint64, g Group) *Image {
+	next := img.at(index)
+	next.groups = with(img.groups, g.ID, g)
+	return next
+}
+
+// with devuelve una copia de m, que puede ser nil, con v en la clave k.
+func with[V any](m map[string]V, k string, v V) map[string]V {
+	out := maps.Clone(m)
+	if out == nil {
+		out = make(map[string]V)
+	}
+	out[k] = v
+	return out
 }
 
 // at devuelve una imagen igual a img en el índice index. Las filas se
 // comparten: ninguna imagen modifica sus mapas después de crearse.
 func (img *Image) at(index uint64) *Image {
-	return &Image{index: index, brokers: img.brokers, topics: img.topics}
+	next := *img
+	next.index = index
+	return &next
 }
