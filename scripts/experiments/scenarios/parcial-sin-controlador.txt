@@ -1,0 +1,8 @@
+# Partición parcial: la líder no llega al controlador, pero sí a los demás.
+# No se puede ejecutar si la líder es también el controlador: se repite.
+wait 5s
+name old leader
+partition old | controller
+wait 12s
+heal
+wait 5s
