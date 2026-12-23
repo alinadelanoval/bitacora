@@ -229,6 +229,16 @@ func TestAuthProcesses_FiveNodesWithTokens_ClusterWorksAndRolesAreEnforced(t *te
 		}
 	}
 
+	// Las operaciones de grupo llegan al controlador con el token de clúster del
+	// nodo que las reenvía, y solo si el cliente tiene el papel.
+	for role, want := range map[auth.Role]pb.ErrorCode{auth.RoleConsumer: pb.ErrorCode_ERROR_CODE_NONE,
+		auth.RoleProducer: pb.ErrorCode_ERROR_CODE_PERMISSION_DENIED} {
+		resp, err := dial(a.tokens[role]).Groups.Heartbeat(adminCtx(t), &pb.HeartbeatRequest{GroupId: "g", MemberId: "c1", Topics: []string{"pedidos"}})
+		if err != nil || resp.GetError() != want {
+			t.Errorf("Heartbeat con token de %s: %v (canal: %v); se esperaba %v", role, resp.GetError(), err, want)
+		}
+	}
+
 	// Ningún log de ningún nodo contiene un token ni su hash.
 	secrets := []string{a.clusterToken}
 	for _, tok := range a.tokens {
