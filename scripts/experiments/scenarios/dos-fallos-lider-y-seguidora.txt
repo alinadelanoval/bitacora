@@ -1,0 +1,10 @@
+# Dos fallos simultáneos: caen la líder y una seguidora, y vuelven después.
+wait 5s
+name old leader
+name f1 follower
+kill old
+kill f1
+wait 12s
+restart old
+restart f1
+wait 5s
