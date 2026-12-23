@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/storage"
@@ -73,6 +74,12 @@ type LocalConfig struct {
 	// para aceptar escrituras que esperan a todas. Un valor menor que 1
 	// equivale a 1.
 	MinInsyncReplicas int
+	// ISR lleva al controlador los cambios de ISR que deciden las líderes de
+	// este nodo. Si es nil, las líderes no cambian el ISR por su cuenta.
+	ISR ISRAlterer
+	// LagTimeMax es replica.lag.time.max.ms; si no es positivo,
+	// DefaultLagTimeMax.
+	LagTimeMax time.Duration
 }
 
 // Local es el Manager de un nodo: abre las réplicas que la imagen de
@@ -92,6 +99,7 @@ type Local struct {
 	applied  atomic.Uint64                         // índice de la última imagen procesada
 	done     chan struct{}                         // se cierra cuando Run termina
 	runCtx   context.Context                       // de Run: lo heredan las copias
+	caughtUp chan struct{}                         // aviso de una réplica que puede volver al ISR
 }
 
 // NewLocal crea el gestor de réplicas de cfg.Node sobre las imágenes de ml.
@@ -101,7 +109,11 @@ func NewLocal(cfg LocalConfig, ml metadata.MetadataLog) *Local {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	l := &Local{cfg: cfg, ml: ml, logger: logger.With("node", cfg.Node), done: make(chan struct{})}
+	if cfg.LagTimeMax <= 0 {
+		cfg.LagTimeMax = DefaultLagTimeMax
+	}
+	l := &Local{cfg: cfg, ml: ml, logger: logger.With("node", cfg.Node), done: make(chan struct{}),
+		caughtUp: make(chan struct{}, 1)}
 	empty := map[key]*replicaState{}
 	l.replicas.Store(&empty)
 	return l
@@ -146,6 +158,14 @@ func (l *Local) Applied() uint64 { return l.applied.Load() }
 func (l *Local) Run(ctx context.Context) error {
 	defer close(l.done)
 	l.runCtx = ctx
+	if l.cfg.ISR != nil {
+		isrDone := make(chan struct{})
+		defer func() { <-isrDone }()
+		go func() {
+			defer close(isrDone)
+			l.watchISR(ctx)
+		}()
+	}
 	watch := l.ml.Watch(ctx) // antes de leer la imagen: un cambio posterior deja aviso
 	l.reconcile(ctx, l.ml.Current())
 	for range watch { // se cierra al cancelar ctx
@@ -250,7 +270,7 @@ func (l *Local) newState(log *notifyingLog, role Role, p metadata.Partition) *re
 	st := &replicaState{log: log, role: role, leader: p.Leader, epoch: p.LeaderEpoch}
 	if role == Leader {
 		st.part = NewReplicatedLeader(log, LeaderConfig{Node: l.cfg.Node, Epoch: p.LeaderEpoch,
-			Replicas: p.Replicas, ISR: p.ISR, MinISR: l.cfg.MinInsyncReplicas})
+			Replicas: p.Replicas, ISR: p.ISR, MinISR: l.cfg.MinInsyncReplicas, CaughtUp: l.wakeISR})
 	}
 	return st
 }

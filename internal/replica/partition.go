@@ -51,6 +51,10 @@ type LeaderConfig struct {
 	// que espera a todas (AppendCommitted) y para confirmar lo escrito. Un
 	// valor menor que 1 equivale a 1.
 	MinISR int
+	// CaughtUp, si no es nil, se llama cuando una réplica fuera del ISR pide
+	// desde un offset que le permite volver, para no esperar a la siguiente
+	// revisión. No debe bloquear.
+	CaughtUp func()
 }
 
 // Partition es la réplica líder local de una partición durante una época. Al
@@ -69,6 +73,12 @@ type Partition struct {
 	retired   bool
 	followers map[string]followerState // por identificador de nodo
 	now       func() time.Time         // reloj; nil es time.Now
+	// checkedSince es la primera vez que se revisó el ISR en esta época: una
+	// seguidora que aún no ha pedido nada cuenta su retraso desde ahí.
+	checkedSince time.Time
+	// epochStart es el LEO al empezar esta época: lo que una réplica debe
+	// haber copiado, como mínimo, para volver al ISR.
+	epochStart int64
 
 	gone chan struct{} // se cierra al retirarse
 }
@@ -81,7 +91,8 @@ func NewLeader(log storage.Log, leaderEpoch int32) *Partition {
 
 // NewReplicatedLeader crea la réplica líder de una partición con seguidoras.
 func NewReplicatedLeader(log storage.Log, cfg LeaderConfig) *Partition {
-	return &Partition{log: log, cfg: cfg, isr: slices.Clone(cfg.ISR), gone: make(chan struct{})}
+	return &Partition{log: log, cfg: cfg, isr: slices.Clone(cfg.ISR), gone: make(chan struct{}),
+		epochStart: log.LogEndOffset()}
 }
 
 // Log es el log local de la réplica, para leer.
@@ -175,10 +186,25 @@ func (p *Partition) isrSize() int {
 // setISR adopta el ISR de una imagen de metadatos nueva. Sin una réplica
 // rezagada, el high watermark puede avanzar en el acto.
 func (p *Partition) setISR(isr []string) error {
+	now := p.clock()
 	p.mu.Lock()
+	for _, id := range isr {
+		if st, ok := p.followers[id]; ok && !slices.Contains(p.isr, id) {
+			st.admitted = now
+			p.followers[id] = st
+		}
+	}
 	p.isr = slices.Clone(isr)
 	p.mu.Unlock()
 	return p.advance()
+}
+
+// clock es la hora según el reloj de la réplica.
+func (p *Partition) clock() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
 }
 
 // advance lleva el high watermark al menor LEO del ISR. Una réplica del ISR
