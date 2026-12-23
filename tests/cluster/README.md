@@ -11,3 +11,21 @@ de `testing`.
 | `Kill` | `SIGKILL`: el proceso no llega a cerrar nada |
 | `Stop`, `Cont` | `SIGSTOP` y `SIGCONT`: conserva su memoria y sus conexiones, pero no hace nada |
 | `Restart` | Lo relanza sobre su carpeta; puede cambiar argumentos |
+
+## Fallos de red
+
+Con `Config.Network`, cada nodo llama a los demás a través de un intermediario
+TCP propio de ese par, y un cliente puede tener los suyos con `Net.Dialer`. El
+par tiene orden: `Net.Link("n1", "n2")` lleva las llamadas de n1 a n2 y sus
+respuestas, y las llamadas de n2 a n1 van por otro.
+
+| Operación | Qué hace |
+|---|---|
+| `Partition(a, b)` | Corta en los dos sentidos toda comunicación entre los dos grupos |
+| `Link.Cut` | Retiene lo enviado sin cerrar las conexiones: los extremos ven silencio, no un error |
+| `Link.Delay` | Retrasa cada envío, en los dos sentidos |
+| `Link.DropResponses` | La petición llega y se ejecuta; la respuesta se pierde |
+| `Heal` | Quita todo lo anterior. Lo retenido llega; las conexiones a las que se les descartó algo se cierran |
+
+No reproduce la pérdida de paquetes sueltos: TCP la oculta con retransmisiones y
+solo se nota como retraso.
