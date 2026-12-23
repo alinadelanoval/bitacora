@@ -13,6 +13,7 @@ import (
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
 	"github.com/alinadelanoval/bitacora/pkg/client"
+	"google.golang.org/grpc"
 )
 
 const (
@@ -25,9 +26,11 @@ const (
 
 // env es la conexión de una prueba al endpoint bajo prueba.
 type env struct {
-	t       *testing.T
-	c       *client.Client
-	profile string
+	t        *testing.T
+	c        *client.Client
+	endpoint string
+	profile  string
+	tokens   *roleTokens // nil si la implementación no autentica
 
 	mu     sync.Mutex
 	byAddr map[string]*client.Client // conexiones con los líderes, por dirección
@@ -47,12 +50,28 @@ func connect(t *testing.T) *env {
 	if profile != profileBasic && profile != profileComplete {
 		t.Fatalf("BITACORA_PROFILE = %q; se esperaba %q o %q", profile, profileBasic, profileComplete)
 	}
-	c, err := client.Dial(strings.Split(endpoints, ",")[0])
+	tokens, err := tokensFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, endpoint: strings.Split(endpoints, ",")[0], profile: profile, tokens: tokens,
+		byAddr: map[string]*client.Client{}}
+	c, err := client.Dial(e.endpoint, e.dialOptions()...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	return &env{t: t, c: c, profile: profile, byAddr: map[string]*client.Client{}}
+	e.c = c
+	return e
+}
+
+// dialOptions son las opciones de cada conexión de la suite: con
+// autenticación, el token del rol que el contrato asigna a cada operación.
+func (e *env) dialOptions() []grpc.DialOption {
+	if e.tokens == nil {
+		return nil
+	}
+	return []grpc.DialOption{grpc.WithChainUnaryInterceptor(e.tokens.unary)}
 }
 
 // on devuelve la conexión con el líder de la partición, según los metadatos
@@ -61,9 +80,19 @@ func connect(t *testing.T) *env {
 // existen o si el líder no figura entre los nodos, devuelve la conexión
 // principal. Elige adónde va la petición, no qué se espera de ella.
 func (e *env) on(topic string, partition int32) *client.Client {
+	addr := e.leaderAddr(topic, partition)
+	if addr == "" {
+		return e.c
+	}
+	return e.dial(addr)
+}
+
+// leaderAddr devuelve la dirección del líder de la partición que anuncia
+// GetMetadata, o "" en los casos en que on usa la conexión principal.
+func (e *env) leaderAddr(topic string, partition int32) string {
 	resp, err := e.c.Admin.GetMetadata(e.ctx(), &pb.GetMetadataRequest{Topics: []string{topic}})
 	if err != nil || resp.GetError() != pb.ErrorCode_ERROR_CODE_NONE {
-		return e.c
+		return ""
 	}
 	var leader string
 	for _, tm := range resp.GetTopics() {
@@ -75,10 +104,10 @@ func (e *env) on(topic string, partition int32) *client.Client {
 	}
 	for _, n := range resp.GetNodes() {
 		if n.GetNodeId() == leader && leader != "" {
-			return e.dial(n.GetAddress())
+			return n.GetAddress()
 		}
 	}
-	return e.c
+	return ""
 }
 
 // dial devuelve una conexión con addr, reutilizando la de una llamada anterior.
@@ -88,7 +117,7 @@ func (e *env) dial(addr string) *client.Client {
 	if c, ok := e.byAddr[addr]; ok {
 		return c
 	}
-	c, err := client.Dial(addr)
+	c, err := client.Dial(addr, e.dialOptions()...)
 	if err != nil {
 		e.t.Errorf("conectar con el líder en %s: %v", addr, err)
 		return e.c
