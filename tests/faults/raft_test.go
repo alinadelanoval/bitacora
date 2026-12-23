@@ -73,15 +73,22 @@ func newClusterWith(t *testing.T, register bool) *cluster {
 // newClusterAuth es newClusterWith con autenticación si a no es nil.
 func newClusterAuth(t *testing.T, register bool, a *clusterAuth) *cluster {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("lanza cinco procesos reales")
-	}
-	cfg := clustertest.Config{Binary: binary, Clients: register,
-		NewDir: func(string) (string, error) { return dataDir(t), nil }}
+	cfg := clustertest.Config{Clients: register}
 	if a != nil {
 		cfg.Args = []string{"--tokens", a.tokensPath, "--cluster-token-file", a.clusterTokenPath}
 		cfg.DialOptions = []grpc.DialOption{auth.WithToken(a.clusterToken)}
 	}
+	return startCluster(t, cfg)
+}
+
+// startCluster arranca los procesos de cfg y los mata al acabar la prueba.
+func startCluster(t *testing.T, cfg clustertest.Config) *cluster {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("lanza cinco procesos reales")
+	}
+	cfg.Binary = binary
+	cfg.NewDir = func(string) (string, error) { return dataDir(t), nil }
 	cl, err := clustertest.Start(cfg)
 	if err != nil {
 		t.Fatal(err)
