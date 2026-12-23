@@ -25,7 +25,7 @@ import (
 // el nodo escribe da un prefijo de lo escrito.
 func partitionBytes(t *testing.T, n *node, dir string) []byte {
 	t.Helper()
-	names, err := filepath.Glob(filepath.Join(n.dir, "partitions", dir, "*.log"))
+	names, err := filepath.Glob(filepath.Join(n.Dir, "partitions", dir, "*.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLead
 	waitFor(t, "cinco nodos disponibles", func() bool { return c.allAvailable(ctrl) })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := bitacorav1.NewAdminClient(public(t, c.nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+	resp, err := bitacorav1.NewAdminClient(public(t, c.Nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 		RequestId: "r-copia", Topic: "pedidos", Partitions: 1, ReplicationFactor: 3,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
@@ -109,8 +109,8 @@ func TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLead
 	t.Logf("las dos seguidoras tenían los seis lotes %v después del último Produce", time.Since(start))
 
 	// Época 1: la segunda réplica pasa a líder y escribe tres lotes más.
-	er, err := controllerv1.NewControllerClient(ctrl.conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
-		Topic: "pedidos", Partition: 0, LeaderId: second.id,
+	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
+		Topic: "pedidos", Partition: 0, LeaderId: second.ID,
 	})
 	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
 		t.Fatalf("ElectLeader: %v, %v", er, err)
@@ -143,7 +143,7 @@ func TestReplicationProcesses_PublicAddress_DoesNotServeReplicaFetch(t *testing.
 	c.controllerNode(nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	stream, err := bitacorav1.NewReplicationClient(public(t, c.nodes[0])).ReplicaFetch(ctx, grpc.WaitForReady(true))
+	stream, err := bitacorav1.NewReplicationClient(public(t, c.Nodes[0])).ReplicaFetch(ctx, grpc.WaitForReady(true))
 	if err == nil {
 		_, err = stream.Recv()
 	}
@@ -160,7 +160,7 @@ func TestReplicationProcesses_WithTokens_FollowersCopyWithTheClusterToken(t *tes
 	ctrl := c.controllerNode(nil)
 	waitFor(t, "cinco nodos disponibles", func() bool { return c.allAvailable(ctrl) })
 	dial := func(n *node, role auth.Role) *grpc.ClientConn {
-		conn, err := grpc.NewClient("passthrough:///"+n.clientAddr,
+		conn, err := grpc.NewClient("passthrough:///"+n.ClientAddr,
 			grpc.WithTransportCredentials(insecure.NewCredentials()), auth.WithToken(a.tokens[role]))
 		if err != nil {
 			t.Fatal(err)
@@ -170,7 +170,7 @@ func TestReplicationProcesses_WithTokens_FollowersCopyWithTheClusterToken(t *tes
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := bitacorav1.NewAdminClient(dial(c.nodes[0], auth.RoleAdmin)).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+	resp, err := bitacorav1.NewAdminClient(dial(c.Nodes[0], auth.RoleAdmin)).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 		RequestId: "r-copia-tokens", Topic: "pedidos", Partitions: 1, ReplicationFactor: 3,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {

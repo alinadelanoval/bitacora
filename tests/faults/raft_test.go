@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,10 +13,11 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 
 	raftv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/raft/v1"
+	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/metadata"
+	clustertest "github.com/alinadelanoval/bitacora/tests/cluster"
 )
 
 // Las pruebas de este archivo lanzan cinco procesos bitacorad reales en
@@ -31,19 +31,11 @@ var binary string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "bitacorad-faults-")
+	if err == nil {
+		binary, err = clustertest.Build(dir, raceEnabled)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	binary = filepath.Join(dir, "bitacorad")
-	args := []string{"build", "-o", binary}
-	if raceEnabled {
-		args = append(args, "-race")
-	}
-	cmd := exec.Command("go", append(args, "github.com/alinadelanoval/bitacora/cmd/bitacorad")...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "compilar bitacorad:", err)
 		os.Exit(1)
 	}
 	code := m.Run()
@@ -57,51 +49,13 @@ func TestMain(m *testing.M) {
 const waitLong = 30 * time.Second
 
 // node es un proceso bitacorad de la prueba.
-type node struct {
-	id   string
-	addr string
-	// clientAddr, si no está vacía, se pasa como --addr: el nodo se registra
-	// en el controlador y envía heartbeats.
-	clientAddr string
-	dir        string
-	cmd        *exec.Cmd
-	conn       *grpc.ClientConn
-}
+type node = clustertest.Node
 
 // cluster son los cinco procesos de una prueba.
 type cluster struct {
-	t     *testing.T
-	nodes []*node
-	last  int // posición del último nodo que confirmó una propuesta
-	// auth, si no es nil, arranca los nodos con autenticación por token, y
-	// las conexiones de la prueba envían el token de clúster.
-	auth *clusterAuth
-}
-
-// freeAddrs reserva n puertos libres y distintos de 127.0.0.1. Todos siguen
-// abiertos hasta tener los n: si cada uno se cerrara antes de pedir el
-// siguiente, el sistema podría devolver el mismo puerto dos veces, y dos
-// procesos chocarían. Se cierran antes de lanzar los procesos, así que otro
-// programa podría ocuparlos entre medias; en una máquina de pruebas es
-// improbable.
-func freeAddrs(t *testing.T, n int) []string {
-	t.Helper()
-	out := make([]string, n)
-	ls := make([]net.Listener, 0, n)
-	defer func() {
-		for _, l := range ls {
-			l.Close()
-		}
-	}()
-	for i := range out {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ls = append(ls, l)
-		out[i] = l.Addr().String()
-	}
-	return out
+	*clustertest.Cluster
+	t    *testing.T
+	last int // posición del último nodo que confirmó una propuesta
 }
 
 func newCluster(t *testing.T) *cluster {
@@ -122,57 +76,35 @@ func newClusterAuth(t *testing.T, register bool, a *clusterAuth) *cluster {
 	if testing.Short() {
 		t.Skip("lanza cinco procesos reales")
 	}
-	addrs := freeAddrs(t, 10)
-	c := &cluster{t: t, auth: a}
-	for i, addr := range addrs[:5] {
-		n := &node{id: fmt.Sprintf("n%d", i+1), addr: addr, dir: dataDir(t)}
-		if register {
-			n.clientAddr = addrs[5+i]
-		}
-		conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
-			c.nodeToken())
-		if err != nil {
-			t.Fatal(err)
-		}
-		n.conn = conn
-		c.nodes = append(c.nodes, n)
+	cfg := clustertest.Config{Binary: binary, Clients: register,
+		NewDir: func(string) (string, error) { return dataDir(t), nil }}
+	if a != nil {
+		cfg.Args = []string{"--tokens", a.tokensPath, "--cluster-token-file", a.clusterTokenPath}
+		cfg.DialOptions = []grpc.DialOption{auth.WithToken(a.clusterToken)}
 	}
-	for _, n := range c.nodes {
-		c.start(n, true)
+	cl, err := clustertest.Start(cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
+	c := &cluster{Cluster: cl, t: t}
 	t.Cleanup(func() {
-		c.close()
+		c.Close()
 		if t.Failed() {
-			c.dumpLogs()
+			// Los directorios de datos se borran al acabar: el final del
+			// registro de cada nodo permite diagnosticar sin repetir.
+			for _, n := range c.Nodes {
+				t.Logf("%s: final de %s:\n%s", n.ID, clustertest.LogFile, n.Tail(40))
+			}
 		}
 	})
 	return c
 }
 
-// dumpLogs muestra el final del registro de cada nodo, para diagnosticar una
-// prueba fallida sin repetirla: los directorios de datos se borran al acabar.
-func (c *cluster) dumpLogs() {
-	const tail = 40
-	for _, n := range c.nodes {
-		b, err := os.ReadFile(filepath.Join(n.dir, "bitacorad.log"))
-		if err != nil {
-			c.t.Logf("%s: sin registro: %v", n.id, err)
-			continue
-		}
-		lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-		if len(lines) > tail {
-			lines = lines[len(lines)-tail:]
-		}
-		c.t.Logf("%s: últimas %d líneas de bitacorad.log:\n%s", n.id, len(lines), strings.Join(lines, "\n"))
-	}
-}
-
-// close mata los procesos que sigan vivos y cierra las conexiones. Se puede
-// llamar más de una vez.
-func (c *cluster) close() {
-	for _, n := range c.nodes {
-		c.kill(n)
-		n.conn.Close()
+// restart relanza n sobre su directorio.
+func (c *cluster) restart(n *node) {
+	c.t.Helper()
+	if err := c.Restart(n); err != nil {
+		c.t.Fatal(err)
 	}
 }
 
@@ -194,48 +126,6 @@ func dataDir(t *testing.T) string {
 	return dir
 }
 
-// start lanza el proceso de n. init indica si se crea su identidad.
-func (c *cluster) start(n *node, init bool) {
-	c.t.Helper()
-	var peers []string
-	for _, o := range c.nodes {
-		if o != n {
-			peers = append(peers, o.id+"="+o.addr)
-		}
-	}
-	args := []string{"--node-id", n.id, "--cluster-id", "faults", "--raft-addr", n.addr,
-		"--peers", strings.Join(peers, ","), "--data-dir", n.dir}
-	if init {
-		args = append(args, "--init")
-	}
-	if n.clientAddr != "" {
-		args = append(args, "--addr", n.clientAddr)
-	}
-	if c.auth != nil {
-		args = append(args, "--tokens", c.auth.tokensPath, "--cluster-token-file", c.auth.clusterTokenPath)
-	}
-	logf, err := os.OpenFile(filepath.Join(n.dir, "bitacorad.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	n.cmd = exec.Command(binary, args...)
-	n.cmd.Stdout, n.cmd.Stderr = logf, logf
-	if err := n.cmd.Start(); err != nil {
-		c.t.Fatal(err)
-	}
-	logf.Close() // el proceso hijo conserva su copia del descriptor
-}
-
-// kill mata el proceso de n con SIGKILL, sin darle ocasión de cerrar nada.
-func (c *cluster) kill(n *node) {
-	if n.cmd == nil {
-		return
-	}
-	n.cmd.Process.Kill()
-	n.cmd.Wait()
-	n.cmd = nil
-}
-
 // propose envía cmd al grupo hasta que un líder lo confirma, siguiendo las
 // pistas de NOT_LEADER y empezando por el último líder conocido, como haría
 // un cliente real. Devuelve el nodo que lo confirmó, o "" si el
@@ -245,25 +135,25 @@ func (c *cluster) propose(cmd string) string {
 	deadline := time.Now().Add(waitLong)
 	target := c.last
 	for time.Now().Before(deadline) {
-		n := c.nodes[target%len(c.nodes)]
+		n := c.Nodes[target%len(c.Nodes)]
 		target++
-		if n.cmd == nil {
+		if !n.Running() {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		resp, err := raftv1.NewRaftClient(n.conn).Propose(ctx, &raftv1.ProposeRequest{Command: encodeCommand(c.t, cmd)})
+		resp, err := raftv1.NewRaftClient(n.Conn).Propose(ctx, &raftv1.ProposeRequest{Command: encodeCommand(c.t, cmd)})
 		cancel()
 		switch {
 		case err != nil:
 			time.Sleep(50 * time.Millisecond) // nodo caído o arrancando
 		case resp.GetStatus() == raftv1.ProposeStatus_PROPOSE_STATUS_OK:
-			c.last = (target - 1) % len(c.nodes)
-			return n.id
+			c.last = (target - 1) % len(c.Nodes)
+			return n.ID
 		case resp.GetStatus() == raftv1.ProposeStatus_PROPOSE_STATUS_RESULT_UNKNOWN:
 			return ""
 		case resp.GetLeaderId() != "":
-			for i, o := range c.nodes {
-				if o.id == resp.GetLeaderId() {
+			for i, o := range c.Nodes {
+				if o.ID == resp.GetLeaderId() {
 					target = i
 				}
 			}
@@ -290,13 +180,12 @@ func (c *cluster) proposeMany(prefix string, count int, confirmed map[string]boo
 }
 
 func (c *cluster) byID(id string) *node {
-	for _, n := range c.nodes {
-		if n.id == id {
-			return n
-		}
+	c.t.Helper()
+	n := c.Node(id)
+	if n == nil {
+		c.t.Fatalf("nodo %s desconocido", id)
 	}
-	c.t.Fatalf("nodo %s desconocido", id)
-	return nil
+	return n
 }
 
 type appliedLine struct {
@@ -321,7 +210,7 @@ func encodeCommand(t *testing.T, name string) []byte {
 // cada comando propuesto por la prueba, en Command. Omite las demás entradas,
 // como la barrera que escribe cada líder nuevo, que se repite en el log.
 func applied(n *node) ([]appliedLine, error) {
-	f, err := os.Open(filepath.Join(n.dir, "applied.ndjson"))
+	f, err := os.Open(filepath.Join(n.Dir, "applied.ndjson"))
 	if err != nil {
 		return nil, err
 	}
@@ -335,7 +224,7 @@ func applied(n *node) ([]appliedLine, error) {
 		}
 		cmd, err := metadata.Decode([]byte(l.Command))
 		if err != nil {
-			return nil, fmt.Errorf("%s aplicó un comando ilegible en %d: %w", n.id, l.Index, err)
+			return nil, fmt.Errorf("%s aplicó un comando ilegible en %d: %w", n.ID, l.Index, err)
 		}
 		reg, ok := cmd.(metadata.RegisterBroker)
 		if !ok || reg.Addr != "faults" {
@@ -370,8 +259,8 @@ func (c *cluster) checkApplied(confirmed map[string]bool) {
 
 func (c *cluster) missing(confirmed map[string]bool) (string, error) {
 	at := map[uint64]string{}
-	for _, n := range c.nodes {
-		if n.cmd == nil {
+	for _, n := range c.Nodes {
+		if !n.Running() {
 			continue
 		}
 		lines, err := applied(n)
@@ -381,17 +270,17 @@ func (c *cluster) missing(confirmed map[string]bool) (string, error) {
 		seen := map[string]bool{}
 		for _, l := range lines {
 			if prev, ok := at[l.Index]; ok && prev != l.Command {
-				return "", fmt.Errorf("índice %d: un nodo aplicó %q y %s aplicó %q", l.Index, prev, n.id, l.Command)
+				return "", fmt.Errorf("índice %d: un nodo aplicó %q y %s aplicó %q", l.Index, prev, n.ID, l.Command)
 			}
 			at[l.Index] = l.Command
 			if seen[l.Command] {
-				return "", fmt.Errorf("%s aplicó dos veces %q", n.id, l.Command)
+				return "", fmt.Errorf("%s aplicó dos veces %q", n.ID, l.Command)
 			}
 			seen[l.Command] = true
 		}
 		for cmd := range confirmed {
 			if !seen[cmd] {
-				return fmt.Sprintf("%s todavía no ha aplicado %q (lleva %d)", n.id, cmd, len(lines)), nil
+				return fmt.Sprintf("%s todavía no ha aplicado %q (lleva %d)", n.ID, cmd, len(lines)), nil
 			}
 		}
 	}
@@ -405,10 +294,10 @@ func TestRaftProcesses_LeaderKilled_NoCommittedCommandLost(t *testing.T) {
 	confirmed := map[string]bool{}
 	leader := c.byID(c.proposeMany("antes", 10, confirmed))
 
-	c.kill(leader)
+	c.Kill(leader)
 	c.proposeMany("sin-lider-viejo", 10, confirmed)
 
-	c.start(leader, false)
+	c.restart(leader)
 	c.checkApplied(confirmed)
 }
 
@@ -419,20 +308,20 @@ func TestRaftProcesses_TwoNodesKilled_ThreeStillCommit(t *testing.T) {
 	confirmed := map[string]bool{}
 	leader := c.byID(c.proposeMany("antes", 5, confirmed))
 	var other *node
-	for _, n := range c.nodes {
+	for _, n := range c.Nodes {
 		if n != leader {
 			other = n
 			break
 		}
 	}
 
-	c.kill(leader)
-	c.kill(other)
+	c.Kill(leader)
+	c.Kill(other)
 	c.proposeMany("con-tres", 10, confirmed)
 	c.checkApplied(confirmed)
 
-	c.start(leader, false)
-	c.start(other, false)
+	c.restart(leader)
+	c.restart(other)
 	c.checkApplied(confirmed)
 }
 
@@ -443,11 +332,11 @@ func TestRaftProcesses_AllKilledAndRestarted_NoCommittedCommandLost(t *testing.T
 	confirmed := map[string]bool{}
 	c.proposeMany("antes", 10, confirmed)
 
-	for _, n := range c.nodes {
-		c.kill(n)
+	for _, n := range c.Nodes {
+		c.Kill(n)
 	}
-	for _, n := range c.nodes {
-		c.start(n, false)
+	for _, n := range c.Nodes {
+		c.restart(n)
 	}
 	c.proposeMany("despues", 1, confirmed)
 	c.checkApplied(confirmed)

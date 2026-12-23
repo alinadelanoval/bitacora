@@ -100,8 +100,8 @@ func runEXP006(t *testing.T, rounds int, enc *json.Encoder) exp006Summary {
 	a := newAuthFiles(t)
 	c := newClusterAuth(t, true, a)
 	c.controllerNode(nil)
-	for _, n := range c.nodes {
-		waitFor(t, n.id+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
+	for _, n := range c.Nodes {
+		waitFor(t, n.ID+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
 	}
 	const topic, partitions, baseline = "pedidos", 3, 10
 	dial := func(addr, token string) *client.Client {
@@ -112,7 +112,7 @@ func runEXP006(t *testing.T, rounds int, enc *json.Encoder) exp006Summary {
 		t.Cleanup(func() { cl.Close() })
 		return cl
 	}
-	admin := dial(c.nodes[0].clientAddr, a.tokens[auth.RoleAdmin])
+	admin := dial(c.Nodes[0].ClientAddr, a.tokens[auth.RoleAdmin])
 	if _, err := admin.CreateTopic(adminCtx(t), "r-pedidos", topic, partitions, 3); err != nil {
 		t.Fatal(err)
 	}
@@ -183,9 +183,9 @@ func runEXP006(t *testing.T, rounds int, enc *json.Encoder) exp006Summary {
 		client *client.Client
 	}
 	var targets []target
-	for _, n := range c.nodes {
+	for _, n := range c.Nodes {
 		for _, at := range attackers {
-			targets = append(targets, target{n, at.kind, dial(n.clientAddr, at.token)})
+			targets = append(targets, target{n, at.kind, dial(n.ClientAddr, at.token)})
 		}
 	}
 
@@ -205,7 +205,7 @@ func runEXP006(t *testing.T, rounds int, enc *json.Encoder) exp006Summary {
 		for i, tg := range targets {
 			call := func(do func() (proto.Message, error)) {
 				rec.Attempts++
-				sum.AuditExpected[tg.node.id]++
+				sum.AuditExpected[tg.node.ID]++
 				start := time.Now()
 				resp, err := do()
 				ms := float64(time.Since(start).Microseconds()) / 1000
@@ -261,10 +261,10 @@ func runEXP006(t *testing.T, rounds int, enc *json.Encoder) exp006Summary {
 	for p := range int32(partitions) {
 		sum.HWObserved = append(sum.HWObserved, hw(p))
 	}
-	for _, n := range c.nodes {
-		resp, err := dial(n.clientAddr, a.tokens[auth.RoleAdmin]).Admin.GetMetadata(adminCtx(t), &pb.GetMetadataRequest{})
+	for _, n := range c.Nodes {
+		resp, err := dial(n.ClientAddr, a.tokens[auth.RoleAdmin]).Admin.GetMetadata(adminCtx(t), &pb.GetMetadataRequest{})
 		if err != nil {
-			t.Fatalf("GetMetadata en %s: %v", n.id, err)
+			t.Fatalf("GetMetadata en %s: %v", n.ID, err)
 		}
 		for _, tm := range resp.GetTopics() {
 			if strings.HasPrefix(tm.GetTopic(), "intruso") && !slices.Contains(sum.IntruderTopics, tm.GetTopic()) {
@@ -272,14 +272,14 @@ func runEXP006(t *testing.T, rounds int, enc *json.Encoder) exp006Summary {
 			}
 		}
 	}
-	for _, n := range c.nodes {
+	for _, n := range c.Nodes {
 		for _, e := range auditEvents(t, n) {
 			if e["event"] == "denied" {
-				sum.AuditDenied[n.id]++
+				sum.AuditDenied[n.ID]++
 				sum.AuditByReason[fmt.Sprint(e["reason"])]++
 			}
 		}
-		data, err := os.ReadFile(filepath.Join(n.dir, "bitacorad.log"))
+		data, err := os.ReadFile(n.Log())
 		if err != nil {
 			t.Fatal(err)
 		}

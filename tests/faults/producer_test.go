@@ -65,10 +65,10 @@ func readPartition(t *testing.T, c *client.Client, topic string, partition int32
 func TestProducerProcesses_KeyedMessagesAndLeaderChange_DeliveredToTheLeaders(t *testing.T) {
 	c := newClusterWith(t, true)
 	ctrl := c.controllerNode(nil)
-	for _, n := range c.nodes {
-		waitFor(t, n.id+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
+	for _, n := range c.Nodes {
+		waitFor(t, n.ID+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
 	}
-	entry, err := client.Dial(c.nodes[0].clientAddr)
+	entry, err := client.Dial(c.Nodes[0].ClientAddr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestProducerProcesses_KeyedMessagesAndLeaderChange_DeliveredToTheLeaders(t 
 		t.Fatal(err)
 	}
 
-	p, err := client.NewProducer(client.ProducerConfig{Seeds: []string{c.nodes[0].clientAddr},
+	p, err := client.NewProducer(client.ProducerConfig{Seeds: []string{c.Nodes[0].ClientAddr},
 		Linger: 5 * time.Millisecond, BatchSize: 2000})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestProducerProcesses_KeyedMessagesAndLeaderChange_DeliveredToTheLeaders(t 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	er, err := controllerv1.NewControllerClient(ctrl.conn).ElectLeader(ctx,
+	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx,
 		&controllerv1.ElectLeaderRequest{Topic: "pedidos", Partition: 0, LeaderId: target})
 	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
 		t.Fatalf("ElectLeader: %v %v", er, err)

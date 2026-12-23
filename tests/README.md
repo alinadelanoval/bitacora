@@ -6,6 +6,8 @@ levantan procesos reales:
 
 - [`integration/`](integration/README.md): interacción de componentes y procesos
   en un despliegue local reproducible, sin inyección de fallos.
+- [`cluster/`](cluster/README.md): arranque común de los procesos `bitacorad` y
+  los fallos que se les provocan.
 - [`faults/`](faults/README.md): escenarios de fallo automatizados con las
   aserciones del Checker.
 

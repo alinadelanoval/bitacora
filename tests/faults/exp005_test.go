@@ -110,23 +110,23 @@ func summarize(rec *expRun, confirmed map[string]bool) {
 // los nodos deben tener todo lo confirmado.
 func runFailover(t *testing.T, r int) expRun {
 	c := newCluster(t)
-	defer c.close()
+	defer c.Close()
 	rec := expRun{Scenario: "leader_sigkill", Run: r}
 	confirmed := map[string]bool{}
 	timedProposals(c, "warm", 3, confirmed, &expRun{}) // espera al primer líder; no se mide
 	leader := c.byID(timedProposals(c, "antes", 20, confirmed, &rec))
 
-	c.kill(leader)
+	c.Kill(leader)
 	start := time.Now()
 	if by := c.propose("primero-tras-caida"); by != "" {
 		confirmed["primero-tras-caida"] = true
 		rec.NewLeader = by
 	}
 	rec.RecoveryMs = ms(time.Since(start))
-	rec.KilledLeader = leader.id
+	rec.KilledLeader = leader.ID
 	timedProposals(c, "despues", 10, confirmed, &expRun{})
 
-	c.start(leader, false)
+	c.restart(leader)
 	c.checkApplied(confirmed) // falla la prueba si falta alguno
 	summarize(&rec, confirmed)
 	return rec
@@ -136,18 +136,18 @@ func runFailover(t *testing.T, r int) expRun {
 // tiempo hasta el primer comando confirmado; todo lo anterior debe seguir.
 func runRestartAll(t *testing.T, r int) expRun {
 	c := newCluster(t)
-	defer c.close()
+	defer c.Close()
 	rec := expRun{Scenario: "all_sigkill_restart", Run: r}
 	confirmed := map[string]bool{}
 	timedProposals(c, "warm", 3, confirmed, &expRun{})
 	timedProposals(c, "antes", 20, confirmed, &rec)
 
-	for _, n := range c.nodes {
-		c.kill(n)
+	for _, n := range c.Nodes {
+		c.Kill(n)
 	}
 	start := time.Now()
-	for _, n := range c.nodes {
-		c.start(n, false)
+	for _, n := range c.Nodes {
+		c.restart(n)
 	}
 	if by := c.propose("primero-tras-reinicio"); by != "" {
 		confirmed["primero-tras-reinicio"] = true

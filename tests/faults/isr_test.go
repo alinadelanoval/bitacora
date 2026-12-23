@@ -2,7 +2,6 @@ package faults
 
 import (
 	"context"
-	"syscall"
 	"testing"
 	"time"
 
@@ -26,7 +25,7 @@ func produceAll(t *testing.T, n *node, topic, value string, timeout time.Duratio
 		TimeoutMs: int32(timeout.Milliseconds()), RecordBatch: b,
 	})
 	if err != nil {
-		t.Fatalf("Produce en %s: %v", n.id, err)
+		t.Fatalf("Produce en %s: %v", n.ID, err)
 	}
 	return resp
 }
@@ -42,7 +41,7 @@ func visible(t *testing.T, n *node, topic string) (hw int64, count int) {
 		Topic: topic, Partition: &partition, MaxBytes: 1 << 20,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
-		t.Fatalf("Fetch en %s: %v, %v", n.id, resp, err)
+		t.Fatalf("Fetch en %s: %v, %v", n.ID, resp, err)
 	}
 	batches, err := record.Split(resp.GetRecordBatches())
 	if err != nil {
@@ -66,7 +65,7 @@ func TestISRProcesses_FollowerStopped_NothingConfirmedUntilItCopies(t *testing.T
 	waitFor(t, "cinco nodos disponibles", func() bool { return c.allAvailable(ctrl) })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := bitacorav1.NewAdminClient(public(t, c.nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+	resp, err := bitacorav1.NewAdminClient(public(t, c.Nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 		RequestId: "r-isr", Topic: "pedidos", Partitions: 1, ReplicationFactor: 3,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
@@ -80,7 +79,7 @@ func TestISRProcesses_FollowerStopped_NothingConfirmedUntilItCopies(t *testing.T
 	})
 	before, _ := visible(t, leader, "pedidos")
 
-	if err := slow.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+	if err := c.Stop(slow); err != nil {
 		t.Fatal(err)
 	}
 	// Una petición que la seguidora dejó en camino aún puede confirmar un
@@ -98,7 +97,7 @@ func TestISRProcesses_FollowerStopped_NothingConfirmedUntilItCopies(t *testing.T
 		t.Fatalf("con la seguidora congelada, HW %d y %d registros visibles; se esperaba %d", hw, count, frozen)
 	}
 
-	if err := slow.cmd.Process.Signal(syscall.SIGCONT); err != nil {
+	if err := c.Cont(slow); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()

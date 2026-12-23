@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -31,7 +30,7 @@ type replicaLine struct {
 // replicaLines devuelve las líneas msg de n para el tema topic.
 func replicaLines(t *testing.T, n *node, msg, topic string) []replicaLine {
 	t.Helper()
-	f, err := os.Open(filepath.Join(n.dir, "bitacorad.log"))
+	f, err := os.Open(n.Log())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +49,7 @@ func replicaLines(t *testing.T, n *node, msg, topic string) []replicaLine {
 // lineTime devuelve la hora de la primera línea INFO msg de n.
 func lineTime(t *testing.T, n *node, msg string) time.Time {
 	t.Helper()
-	f, err := os.Open(filepath.Join(n.dir, "bitacorad.log"))
+	f, err := os.Open(n.Log())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,14 +64,14 @@ func lineTime(t *testing.T, n *node, msg string) time.Time {
 			return rec.Time
 		}
 	}
-	t.Fatalf("%s no registró %q", n.id, msg)
+	t.Fatalf("%s no registró %q", n.ID, msg)
 	return time.Time{}
 }
 
 // public abre una conexión con la dirección para clientes de n.
 func public(t *testing.T, n *node) *grpc.ClientConn {
 	t.Helper()
-	conn, err := grpc.NewClient("passthrough:///"+n.clientAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient("passthrough:///"+n.ClientAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func produce(t *testing.T, n *node, topic string, partition int32, value string)
 		Topic: topic, Partition: &partition, Acks: bitacorav1.Acks_ACKS_LEADER, TimeoutMs: 3000, RecordBatch: b,
 	})
 	if err != nil {
-		t.Fatalf("Produce en %s: %v", n.id, err)
+		t.Fatalf("Produce en %s: %v", n.ID, err)
 	}
 	return resp
 }
@@ -105,7 +104,7 @@ func partitionMeta(t *testing.T, n *node, topic string, partition int32) *bitaco
 	defer cancel()
 	resp, err := bitacorav1.NewAdminClient(public(t, n)).GetMetadata(ctx, &bitacorav1.GetMetadataRequest{Topics: []string{topic}})
 	if err != nil || len(resp.GetTopics()) != 1 {
-		t.Fatalf("GetMetadata en %s: %v, %v", n.id, resp, err)
+		t.Fatalf("GetMetadata en %s: %v, %v", n.ID, resp, err)
 	}
 	return resp.GetTopics()[0].GetPartitions()[partition]
 }
@@ -117,7 +116,7 @@ func TestReplicaProcesses_TopicCreated_EveryNodeOpensItsReplicasWithinOneSecond(
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := bitacorav1.NewAdminClient(public(t, c.nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+	resp, err := bitacorav1.NewAdminClient(public(t, c.Nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 		RequestId: "r-replicas", Topic: "pedidos", Partitions: 5, ReplicationFactor: 3,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
@@ -128,30 +127,30 @@ func TestReplicaProcesses_TopicCreated_EveryNodeOpensItsReplicasWithinOneSecond(
 	// Cada nodo abre exactamente las réplicas que la imagen le asigna, con el
 	// rol que la imagen le da.
 	parts := resp.GetMetadata().GetPartitions()
-	for _, n := range c.nodes {
+	for _, n := range c.Nodes {
 		want := map[int32]string{}
 		for _, p := range parts {
 			for _, r := range p.GetReplicaIds() {
-				if r == n.id {
+				if r == n.ID {
 					want[p.GetPartition()] = "follower"
-					if p.GetLeaderId() == n.id {
+					if p.GetLeaderId() == n.ID {
 						want[p.GetPartition()] = "líder"
 					}
 				}
 			}
 		}
-		waitFor(t, n.id+" abre sus réplicas", func() bool {
+		waitFor(t, n.ID+" abre sus réplicas", func() bool {
 			return len(replicaLines(t, n, "réplica abierta", "pedidos")) == len(want)
 		})
 		for _, l := range replicaLines(t, n, "réplica abierta", "pedidos") {
 			if want[l.Partition] != l.Role || l.LeaderEpoch != 1 {
 				t.Errorf("%s abrió pedidos-%d como %s con epoch %d; se esperaba %s con epoch 1",
-					n.id, l.Partition, l.Role, l.LeaderEpoch, want[l.Partition])
+					n.ID, l.Partition, l.Role, l.LeaderEpoch, want[l.Partition])
 			}
 			if lag := l.Time.Sub(created); lag >= time.Second {
-				t.Errorf("%s abrió pedidos-%d %v después de crear el tema; se esperaba menos de 1 s", n.id, l.Partition, lag)
+				t.Errorf("%s abrió pedidos-%d %v después de crear el tema; se esperaba menos de 1 s", n.ID, l.Partition, lag)
 			} else {
-				t.Logf("%s abrió pedidos-%d como %s %v después de crear el tema", n.id, l.Partition, l.Role, lag)
+				t.Logf("%s abrió pedidos-%d como %s %v después de crear el tema", n.ID, l.Partition, l.Role, lag)
 			}
 		}
 	}
@@ -160,10 +159,10 @@ func TestReplicaProcesses_TopicCreated_EveryNodeOpensItsReplicasWithinOneSecond(
 	p0 := parts[0]
 	leader, follower := c.byID(p0.GetLeaderId()), c.byID(p0.GetReplicaIds()[1])
 	if r := produce(t, leader, "pedidos", 0, "a"); r.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE || r.GetBaseOffset() != 0 {
-		t.Fatalf("Produce en la líder %s: %v", leader.id, r)
+		t.Fatalf("Produce en la líder %s: %v", leader.ID, r)
 	}
 	if r := produce(t, follower, "pedidos", 0, "b"); r.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NOT_LEADER {
-		t.Fatalf("Produce en la follower %s: %v; se esperaba NOT_LEADER", follower.id, r)
+		t.Fatalf("Produce en la follower %s: %v; se esperaba NOT_LEADER", follower.ID, r)
 	}
 }
 
@@ -173,7 +172,7 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 	waitFor(t, "cinco nodos disponibles", func() bool { return c.allAvailable(ctrl) })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := bitacorav1.NewAdminClient(public(t, c.nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
+	resp, err := bitacorav1.NewAdminClient(public(t, c.Nodes[0])).CreateTopic(ctx, &bitacorav1.CreateTopicRequest{
 		RequestId: "r-cambio", Topic: "pedidos", Partitions: 1, ReplicationFactor: 3,
 	})
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
@@ -185,8 +184,8 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 		return produce(t, oldLeader, "pedidos", 0, "antes").GetError() == bitacorav1.ErrorCode_ERROR_CODE_NONE
 	})
 
-	er, err := controllerv1.NewControllerClient(ctrl.conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
-		Topic: "pedidos", Partition: 0, LeaderId: newLeader.id,
+	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
+		Topic: "pedidos", Partition: 0, LeaderId: newLeader.ID,
 	})
 	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE || er.GetPartition().GetLeaderEpoch() != 2 {
 		t.Fatalf("ElectLeader: %v, %v", er, err)
@@ -198,28 +197,28 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 		role string
 	}{{oldLeader, "follower"}, {newLeader, "líder"}} {
 		var got []replicaLine
-		waitFor(t, tt.n.id+" cambia de rol", func() bool {
+		waitFor(t, tt.n.ID+" cambia de rol", func() bool {
 			got = replicaLines(t, tt.n, "cambio de rol", "pedidos")
 			return len(got) == 1
 		})
 		if l := got[0]; l.Role != tt.role || l.LeaderEpoch != 2 {
-			t.Errorf("%s pasó a %s con epoch %d; se esperaba %s con epoch 2", tt.n.id, l.Role, l.LeaderEpoch, tt.role)
+			t.Errorf("%s pasó a %s con epoch %d; se esperaba %s con epoch 2", tt.n.ID, l.Role, l.LeaderEpoch, tt.role)
 		} else {
-			t.Logf("%s pasó a %s %v después de elegir el líder", tt.n.id, l.Role, l.Time.Sub(elected))
+			t.Logf("%s pasó a %s %v después de elegir el líder", tt.n.ID, l.Role, l.Time.Sub(elected))
 		}
 	}
 
 	if r := produce(t, oldLeader, "pedidos", 0, "tarde"); r.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NOT_LEADER {
-		t.Fatalf("Produce en la líder antigua %s: %v; se esperaba NOT_LEADER", oldLeader.id, r)
+		t.Fatalf("Produce en la líder antigua %s: %v; se esperaba NOT_LEADER", oldLeader.ID, r)
 	}
 	if r := produce(t, newLeader, "pedidos", 0, "después"); r.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
-		t.Fatalf("Produce en la líder nueva %s: %v", newLeader.id, r)
+		t.Fatalf("Produce en la líder nueva %s: %v", newLeader.ID, r)
 	}
 	// Cualquier nodo da el líder y el epoch nuevos, cuando ha aplicado el cambio.
-	for _, n := range c.nodes {
-		waitFor(t, n.id+" da el líder nuevo en GetMetadata", func() bool {
+	for _, n := range c.Nodes {
+		waitFor(t, n.ID+" da el líder nuevo en GetMetadata", func() bool {
 			m := partitionMeta(t, n, "pedidos", 0)
-			return m.GetLeaderId() == newLeader.id && m.GetLeaderEpoch() == 2
+			return m.GetLeaderId() == newLeader.ID && m.GetLeaderEpoch() == 2
 		})
 	}
 }
