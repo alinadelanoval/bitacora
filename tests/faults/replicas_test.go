@@ -143,8 +143,8 @@ func TestReplicaProcesses_TopicCreated_EveryNodeOpensItsReplicasWithinOneSecond(
 			return len(replicaLines(t, n, "réplica abierta", "pedidos")) == len(want)
 		})
 		for _, l := range replicaLines(t, n, "réplica abierta", "pedidos") {
-			if want[l.Partition] != l.Role || l.LeaderEpoch != 0 {
-				t.Errorf("%s abrió pedidos-%d como %s con epoch %d; se esperaba %s con epoch 0",
+			if want[l.Partition] != l.Role || l.LeaderEpoch != 1 {
+				t.Errorf("%s abrió pedidos-%d como %s con epoch %d; se esperaba %s con epoch 1",
 					n.ID, l.Partition, l.Role, l.LeaderEpoch, want[l.Partition])
 			}
 			if lag := l.Time.Sub(created); lag >= time.Second {
@@ -187,7 +187,7 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
 		Topic: "pedidos", Partition: 0, LeaderId: newLeader.ID,
 	})
-	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE || er.GetPartition().GetLeaderEpoch() != 1 {
+	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE || er.GetPartition().GetLeaderEpoch() != 2 {
 		t.Fatalf("ElectLeader: %v, %v", er, err)
 	}
 	elected := lineTime(t, ctrl, "líder elegido")
@@ -201,8 +201,8 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 			got = replicaLines(t, tt.n, "cambio de rol", "pedidos")
 			return len(got) == 1
 		})
-		if l := got[0]; l.Role != tt.role || l.LeaderEpoch != 1 {
-			t.Errorf("%s pasó a %s con epoch %d; se esperaba %s con epoch 1", tt.n.ID, l.Role, l.LeaderEpoch, tt.role)
+		if l := got[0]; l.Role != tt.role || l.LeaderEpoch != 2 {
+			t.Errorf("%s pasó a %s con epoch %d; se esperaba %s con epoch 2", tt.n.ID, l.Role, l.LeaderEpoch, tt.role)
 		} else {
 			t.Logf("%s pasó a %s %v después de elegir el líder", tt.n.ID, l.Role, l.Time.Sub(elected))
 		}
@@ -218,7 +218,7 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 	for _, n := range c.Nodes {
 		waitFor(t, n.ID+" da el líder nuevo en GetMetadata", func() bool {
 			m := partitionMeta(t, n, "pedidos", 0)
-			return m.GetLeaderId() == newLeader.ID && m.GetLeaderEpoch() == 1
+			return m.GetLeaderId() == newLeader.ID && m.GetLeaderEpoch() == 2
 		})
 	}
 }

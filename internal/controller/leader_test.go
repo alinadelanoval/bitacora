@@ -28,14 +28,14 @@ func TestControllerElectLeader_ISRMember_BecomesLeaderWithNextEpoch(t *testing.T
 	if err != nil {
 		t.Fatalf("ElectLeader: %v", err)
 	}
-	if p.Leader != "n3" || p.LeaderEpoch != 1 {
-		t.Fatalf("partición %+v; quiero líder n3 con epoch 1", p)
+	if p.Leader != "n3" || p.LeaderEpoch != 2 {
+		t.Fatalf("partición %+v; quiero líder n3 con epoch 2", p)
 	}
 	if applied == 0 {
 		t.Fatalf("índice aplicado %d", applied)
 	}
 	tp, _ := c.log.Current().Topic("pedidos")
-	if q := tp.Partitions[1]; q.Leader != "n2" || q.LeaderEpoch != 0 {
+	if q := tp.Partitions[1]; q.Leader != "n2" || q.LeaderEpoch != 1 {
 		t.Fatalf("p1 cambió: %+v", q)
 	}
 }
@@ -44,8 +44,8 @@ func TestControllerElectLeader_AlreadyLeader_WritesNothing(t *testing.T) {
 	_, c := withPedidos(t)
 	before := c.log.Current().Index()
 	p, _, err := c.c.ElectLeader(t.Context(), "pedidos", 0, "n1")
-	if err != nil || p.Leader != "n1" || p.LeaderEpoch != 0 {
-		t.Fatalf("ElectLeader = %+v, %v; quiero n1 con epoch 0", p, err)
+	if err != nil || p.Leader != "n1" || p.LeaderEpoch != 1 {
+		t.Fatalf("ElectLeader = %+v, %v; quiero n1 con epoch 1", p, err)
 	}
 	if got := c.log.Current().Index(); got != before {
 		t.Fatalf("índice %d tras ElectLeader; quiero %d, sin escribir", got, before)
@@ -91,8 +91,8 @@ func TestGRPCServerElectLeader_Codes(t *testing.T) {
 	if err != nil || resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
 		t.Fatalf("ElectLeader = %v, %v", resp, err)
 	}
-	if p := resp.GetPartition(); p.GetLeaderId() != "n4" || p.GetLeaderEpoch() != 1 || resp.GetAppliedIndex() == 0 {
-		t.Fatalf("respuesta %v; quiero líder n4, epoch 1 e índice aplicado", resp)
+	if p := resp.GetPartition(); p.GetLeaderId() != "n4" || p.GetLeaderEpoch() != 2 || resp.GetAppliedIndex() == 0 {
+		t.Fatalf("respuesta %v; quiero líder n4, epoch 2 e índice aplicado", resp)
 	}
 	for _, tt := range []struct {
 		addr string
