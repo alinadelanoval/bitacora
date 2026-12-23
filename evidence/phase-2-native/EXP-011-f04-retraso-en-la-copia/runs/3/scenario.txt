@@ -1,0 +1,7 @@
+# F4: todo lo que pasa entre la líder y las seguidoras se retrasa.
+wait 5s
+name old leader
+delay follower->old 200ms
+wait 10s
+heal
+wait 5s

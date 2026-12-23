@@ -39,7 +39,8 @@ Uno por línea; lo que sigue a `#` es un comentario.
 | `kill X`, `restart X` | `SIGKILL`, y volver a arrancar sobre la misma carpeta |
 | `stop X`, `cont X`, `pause X 5s` | `SIGSTOP`, `SIGCONT` y los dos con una espera en medio |
 | `partition X,Y \| Z,rest` | Corta la red entre los dos grupos |
-| `cut X->Y`, `delay X->Y 200ms`, `drop X->Y` | Corta, retrasa o pierde las respuestas de lo que X pide a Y |
+| `cut X->Y`, `drop X->Y` | Corta o pierde las respuestas de lo que X pide a Y |
+| `delay X->Y 200ms` | Retrasa lo que X pide a Y en los dos sentidos: cada petición y cada respuesta llegan 200 ms tarde, así que una ida y vuelta tarda 400 ms más |
 | `heal` | Deshace todos los cambios en la red |
 
 Un nodo se nombra por su identificador (`n1`) o por su papel en la partición 0

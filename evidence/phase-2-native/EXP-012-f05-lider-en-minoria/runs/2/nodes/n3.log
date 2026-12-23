@@ -1,0 +1,27 @@
+{"time":"2026-12-22T11:47:55.328392997+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-22T11:47:55.329174757+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:33315","addr":"127.0.0.1:33057","last_index":0,"pid":53511}
+{"time":"2026-12-22T11:47:55.933866156+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n1"}
+{"time":"2026-12-22T11:47:55.934336164+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-22T11:47:56.331697759+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n3","controller":"n1","broker_epoch":4,"incarnation":"4b21b64b85ab7a016d33df11b1298bdc"}
+{"time":"2026-12-22T11:47:57.332113023+01:00","level":"INFO","msg":"nodo disponible","node":"n3","broker_epoch":4}
+{"time":"2026-12-22T11:47:57.349318034+01:00","level":"INFO","msg":"rpc","request_id":"155d961d349afbe6","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":3989,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.349363543+01:00","level":"INFO","msg":"rpc","request_id":"69b99cddeb189889","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":2373,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.349387195+01:00","level":"INFO","msg":"rpc","request_id":"8be9624912c7d0be","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":1496,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.349409453+01:00","level":"INFO","msg":"rpc","request_id":"f97e3ad81bb10a8a","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":2246,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T11:47:57.385619296+01:00","level":"INFO","msg":"réplica abierta","node":"n3","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}
+{"time":"2026-12-22T11:48:03.22434577+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-22T11:48:03.224373166+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-22T11:48:03.225815288+01:00","level":"INFO","msg":"elección iniciada","node":"n3","term":2}
+{"time":"2026-12-22T11:48:03.226130892+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"candidate","to":"leader","term":2}
+{"time":"2026-12-22T11:48:03.226652674+01:00","level":"INFO","msg":"controlador activo","node":"n3","term":2,"applied_index":15}
+{"time":"2026-12-22T11:48:03.330128551+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n3","term":2,"brokers":5,"grace_ms":6000}
+{"time":"2026-12-22T11:48:09.830467856+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n1","broker_epoch":5,"silent_ms":6499}
+{"time":"2026-12-22T11:48:09.831039418+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n5","broker_epoch":7,"silent_ms":6499}
+{"time":"2026-12-22T11:48:09.831430666+01:00","level":"INFO","msg":"líder cambiado","topic":"w5rf4","partition":0,"from":"n1","leader":"n2","leader_epoch":1,"isr":["n2","n3","n4"]}
+{"time":"2026-12-22T11:48:09.831497228+01:00","level":"INFO","msg":"cambio de rol","node":"n3","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":0,"leader_epoch":1,"index":18}
+{"time":"2026-12-22T11:48:09.832092445+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n2","leader_epoch":1,"err":"la líder respondió ERROR_CODE_NOT_LEADER desde el offset 18610"}
+{"time":"2026-12-22T11:48:14.446937068+01:00","level":"WARN","msg":"no se pudo quitar el cercado","node":"n1","broker_epoch":5,"err":"raft: resultado desconocido"}
+{"time":"2026-12-22T11:48:14.447325812+01:00","level":"WARN","msg":"no se pudo quitar el cercado","node":"n5","broker_epoch":7,"err":"raft: resultado desconocido"}
+{"time":"2026-12-22T11:48:14.44749977+01:00","level":"WARN","msg":"no se pudo quitar el cercado","node":"n5","broker_epoch":7,"err":"raft: resultado desconocido"}
+{"time":"2026-12-22T11:48:14.451937295+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":5,"applied_index":18}
+{"time":"2026-12-22T11:48:14.45196639+01:00","level":"INFO","msg":"nodo disponible","node":"n5","broker_epoch":7,"applied_index":18}
