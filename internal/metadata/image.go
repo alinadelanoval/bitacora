@@ -68,6 +68,9 @@ type Image struct {
 	brokers map[string]Broker
 	topics  map[string]Topic
 	groups  map[string]Group
+
+	nextProducer int64             // siguiente identificador de productor
+	producers    []producerRequest // las últimas peticiones, de la más antigua a la más reciente
 }
 
 // Index devuelve el índice del log del último comando aplicado en la imagen;

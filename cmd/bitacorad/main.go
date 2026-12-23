@@ -69,7 +69,8 @@ type options struct {
 	// token de clúster. Van juntos: o los dos o ninguno.
 	tokens       string
 	clusterToken string
-	minISR       int // --min-insync-replicas
+	minISR       int  // --min-insync-replicas
+	producerIDs  bool // --producer-ids
 }
 
 func parseFlags(args []string) (options, error) {
@@ -87,6 +88,7 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
 	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
 	fs.IntVar(&o.minISR, "min-insync-replicas", 2, "réplicas sincronizadas que hacen falta para aceptar escrituras con ACKS_ALL")
+	fs.BoolVar(&o.producerIDs, "producer-ids", false, "atender InitProducerId; las líderes todavía no descartan lotes repetidos")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -241,7 +243,11 @@ func run(args []string) int {
 		}, ml)
 		pub := grpc.NewServer(publicOpts...)
 		groupsSrv := server.NewGroups(fwd)
-		server.NewAdmin(ml, fwd, groupsSrv).Register(pub)
+		admin := server.NewAdmin(ml, fwd, groupsSrv)
+		if o.producerIDs {
+			admin.ServeProducerIDs(fwd)
+		}
+		admin.Register(pub)
 		pb.RegisterGroupsServer(pub, groupsSrv)
 		pb.RegisterLogServer(pub, server.NewLogService(replicas))
 		pb.RegisterReplicationServer(srv, server.NewReplicationService(replicas))

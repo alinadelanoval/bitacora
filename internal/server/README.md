@@ -37,7 +37,10 @@ recibe el estado del canal, no un código del contrato.
     respuesta del controlador, así que un `GetMetadata` posterior en el mismo
     nodo ve el tema. Sin controlador antes del plazo, `Unavailable`.
   - `ResetGroupOffsets` se lleva al controlador activo con `Groups`.
-  - `InitProducerId` responde `UNIMPLEMENTED` hasta la identidad de productor.
+  - `InitProducerId` se lleva al controlador si `bitacorad` arranca con
+    `--producer-ids`. Sin él responde `UNIMPLEMENTED`: las líderes todavía no
+    descartan los lotes repetidos, y un productor con identidad daría por hecha
+    esa garantía.
 - `groups.go`: `Groups`, el servicio público, que reenvía cada operación al
   controlador con `controller.Route`; y `Coordination`, el servicio interno
   `GroupCoordinator`, que la atiende con `internal/coordinator` y traduce sus

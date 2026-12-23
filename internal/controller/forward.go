@@ -104,6 +104,15 @@ func (f *Forwarder) CreateTopic(ctx context.Context, req *bitacorav1.CreateTopic
 	}
 }
 
+// InitProducerID lleva al controlador activo una petición de identidad de
+// productor.
+func (f *Forwarder) InitProducerID(ctx context.Context, req *bitacorav1.InitProducerIdRequest) (*bitacorav1.InitProducerIdResponse, error) {
+	return Route(ctx, f, func(ctx context.Context, c grpc.ClientConnInterface) (*bitacorav1.InitProducerIdResponse, error) {
+		r, err := controllerv1.NewControllerClient(c).InitProducerId(ctx, &controllerv1.InitProducerIdRequest{Request: req})
+		return r.GetResponse(), err
+	})
+}
+
 // call envía req al servicio Controller del nodo target, o lo atiende aquí si
 // target es este nodo.
 func (f *Forwarder) call(ctx context.Context, target string, req *controllerv1.CreateTopicRequest) (*controllerv1.CreateTopicResponse, error) {
