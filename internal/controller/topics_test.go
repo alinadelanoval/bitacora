@@ -161,11 +161,11 @@ func TestControllerCreateTopic_InvalidNameOrPartitions_InvalidRequest(t *testing
 
 func TestControllerCreateTopic_OnFollower_NotController(t *testing.T) {
 	g := startGroup(t, 3, longSession())
-	c := g.controller(t)
-	var nc *metadata.NotControllerError
-	if _, _, err := g.other(c).c.CreateTopic(t.Context(), "r", "t", 1, 1); !errors.As(err, &nc) || nc.Leader != c.id {
-		t.Errorf("err = %v; quiero NotControllerError con %s", err, c.id)
-	}
+	g.askFollower(t, "NotControllerError con el líder", func(f, c *member) bool {
+		_, _, err := f.c.CreateTopic(t.Context(), "r", "t", 1, 1)
+		var nc *metadata.NotControllerError
+		return errors.As(err, &nc) && nc.Leader == c.id
+	})
 }
 
 // Desde cualquier nodo, el reenviador llega al controlador; el reintento por
@@ -206,11 +206,11 @@ func TestForwarderCreateTopic_FromAnyNode_ReachesController(t *testing.T) {
 
 func TestGRPCServer_CreateTopicOnFollower_NotControllerWithControllerID(t *testing.T) {
 	g := startGroup(t, 3, longSession())
-	c := g.controller(t)
-	resp, err := call(t, g.other(c).addr).CreateTopic(t.Context(), &controllerv1.CreateTopicRequest{
-		Request: &bitacorav1.CreateTopicRequest{RequestId: "r", Topic: "t", Partitions: 1, ReplicationFactor: 1},
+	g.askFollower(t, "NOT_CONTROLLER con el identificador del controlador", func(f, c *member) bool {
+		resp, err := call(t, f.addr).CreateTopic(t.Context(), &controllerv1.CreateTopicRequest{
+			Request: &bitacorav1.CreateTopicRequest{RequestId: "r", Topic: "t", Partitions: 1, ReplicationFactor: 1},
+		})
+		return err == nil && resp.GetResponse().GetError() == bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER &&
+			resp.GetControllerId() == c.id
 	})
-	if err != nil || resp.GetResponse().GetError() != bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER || resp.GetControllerId() != c.id {
-		t.Errorf("respuesta = %v, %v; quiero NOT_CONTROLLER con %s", resp, err, c.id)
-	}
 }

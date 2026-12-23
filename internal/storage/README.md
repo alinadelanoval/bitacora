@@ -56,8 +56,9 @@ en el primer lote que no lo cumpla o esté incompleto, así que lo que quedó a
 medio escribir nunca se entrega como válido. El índice se reconstruye en el
 mismo recorrido y el archivo `.index` se reescribe de una vez.
 
-El high watermark se guarda al cerrar en `hw-checkpoint` (archivo temporal,
-`fsync` y `rename`) y se recupera al abrir, sin pasar del LEO. Tras una caída
+El high watermark se guarda en `hw-checkpoint` (archivo temporal, `fsync` y
+`rename`) cada `HWCheckpointInterval` (5 s por defecto) si ha cambiado, y al
+cerrar; se recupera al abrir, sin pasar del LEO. Tras una caída
 vale el último guardado, que nunca supera el real.
 
 Cada lote se escribe con una sola llamada `pwrite`, que un `SIGKILL` no corta:
