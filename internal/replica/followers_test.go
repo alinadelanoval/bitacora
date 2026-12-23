@@ -20,7 +20,8 @@ func openNotifying(t *testing.T, epoch int32) *Partition {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	return NewLeader(newNotifyingLog(l), epoch)
+	return NewReplicatedLeader(newNotifyingLog(l), LeaderConfig{Node: "n1", Epoch: epoch,
+		Replicas: []string{"n1", "n2", "n3"}, ISR: []string{"n1", "n2", "n3"}, MinISR: 2})
 }
 
 func TestReplicaFetch_Epochs_OlderFencedNewerNotLeader(t *testing.T) {

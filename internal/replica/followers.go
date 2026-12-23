@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,6 +19,10 @@ import (
 // vigente; quien la envía tiene metadatos atrasados. Se traduce a
 // ERROR_CODE_FENCED_LEADER_EPOCH.
 var ErrFencedLeaderEpoch = errors.New("época de líder anterior a la vigente")
+
+// ErrNotReplica: quien pide copiar no es una réplica de la partición. Se
+// traduce a ERROR_CODE_INVALID_REQUEST.
+var ErrNotReplica = errors.New("el nodo no es réplica de la partición")
 
 // notifyingLog es un storage.Log que avisa cada vez que se escribe un lote de
 // productor: las peticiones de copia que esperan datos nuevos despiertan en
@@ -76,8 +81,9 @@ type FetchRequest struct {
 	MaxWait     time.Duration // cuánto esperar si no hay nada nuevo
 }
 
-// ReplicaFetch atiende la petición de copia de una seguidora: anota el LEO de la seguidora y,
-// si ya lo tiene todo, espera hasta MaxWait a que la líder escriba algo más.
+// ReplicaFetch atiende la petición de copia de una seguidora: anota el LEO de la seguidora,
+// recalcula con él el high watermark y, si ya lo tiene todo, espera hasta
+// MaxWait a que la líder escriba algo más.
 // Devuelve lotes completos tal como están en el log, desde el que contiene
 // Offset y hasta el LEO, sin pasar de MaxBytes salvo por un primer lote
 // mayor.
@@ -85,13 +91,16 @@ type FetchRequest struct {
 // Una época menor que la vigente devuelve ErrFencedLeaderEpoch; una mayor,
 // ErrNotLeader, porque este nodo aún no sabe que ha dejado de ser la líder.
 // Un Offset mayor que el LEO de la líder devuelve
-// storage.ErrOffsetOutOfRange.
+// storage.ErrOffsetOutOfRange, y un nodo que no es réplica, ErrNotReplica.
+// Ningún rechazo anota nada de la seguidora.
 func (p *Partition) ReplicaFetch(ctx context.Context, req FetchRequest) (storage.FetchResult, error) {
 	switch {
-	case req.LeaderEpoch < p.epoch:
-		return storage.FetchResult{}, fmt.Errorf("%w: %d < %d", ErrFencedLeaderEpoch, req.LeaderEpoch, p.epoch)
-	case req.LeaderEpoch > p.epoch:
-		return storage.FetchResult{}, fmt.Errorf("%w: la petición trae la época %d y esta réplica lidera la %d", ErrNotLeader, req.LeaderEpoch, p.epoch)
+	case req.LeaderEpoch < p.cfg.Epoch:
+		return storage.FetchResult{}, fmt.Errorf("%w: %d < %d", ErrFencedLeaderEpoch, req.LeaderEpoch, p.cfg.Epoch)
+	case req.LeaderEpoch > p.cfg.Epoch:
+		return storage.FetchResult{}, fmt.Errorf("%w: la petición trae la época %d y esta réplica lidera la %d", ErrNotLeader, req.LeaderEpoch, p.cfg.Epoch)
+	case req.Follower == p.cfg.Node || !slices.Contains(p.cfg.Replicas, req.Follower):
+		return storage.FetchResult{}, fmt.Errorf("%w: %q", ErrNotReplica, req.Follower)
 	}
 	// El canal se pide antes de leer el LEO: una escritura entre las dos
 	// cosas lo cierra y la espera termina en el acto. Sin un log que avise
@@ -101,7 +110,16 @@ func (p *Partition) ReplicaFetch(ctx context.Context, req FetchRequest) (storage
 		appended = nl.appendedSignal()
 	}
 	leo := p.log.LogEndOffset()
+	if req.Offset > leo {
+		// La seguidora tiene registros que esta líder no tiene: su LEO no dice
+		// nada de lo que ha copiado de ella y no puede contar para confirmar.
+		return storage.FetchResult{}, fmt.Errorf("%w: %s pide desde %d y el log acaba en %d",
+			storage.ErrOffsetOutOfRange, req.Follower, req.Offset, leo)
+	}
 	p.recordFetch(req.Follower, req.Offset, leo)
+	if err := p.advance(); err != nil {
+		return storage.FetchResult{}, err
+	}
 
 	if req.Offset == leo && req.MaxWait > 0 {
 		t := time.NewTimer(req.MaxWait)

@@ -1,16 +1,16 @@
 // Package replica coordina las réplicas locales de las particiones: quién es
 // la líder, con qué época, y cuándo un lote escrito queda confirmado.
 //
-// Por ahora cada partición tiene una única réplica, la líder, y un lote queda
-// confirmado en cuanto se escribe (high watermark = LEO). La replicación a
-// seguidoras y el conjunto de réplicas sincronizadas cambiarán este paquete,
-// no a quien lo usa: los servicios gRPC solo ven Manager y Partition.
+// Un lote queda confirmado cuando lo tienen todas las réplicas del ISR (el
+// conjunto de réplicas sincronizadas): ese límite es el high watermark, y solo
+// lo mueve la réplica líder.
 package replica
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,6 +25,13 @@ var (
 	// ErrNotLeader: este nodo tiene la partición, pero no es su líder. Se
 	// traduce a ERROR_CODE_NOT_LEADER.
 	ErrNotLeader = errors.New("este nodo no es la líder de la partición")
+	// ErrNotEnoughReplicas: el ISR tiene menos réplicas que el mínimo y no se
+	// ha escrito nada. Se traduce a ERROR_CODE_NOT_ENOUGH_REPLICAS.
+	ErrNotEnoughReplicas = errors.New("el ISR no alcanza el mínimo de réplicas")
+	// ErrUnconfirmed: el lote se escribió en esta réplica, pero ya no se puede
+	// saber si quedará confirmado. Se traduce a ERROR_CODE_REQUEST_TIMED_OUT,
+	// el código de «pudo tener efecto».
+	ErrUnconfirmed = errors.New("lote escrito sin confirmar")
 )
 
 // Manager da la réplica local de cada partición.
@@ -34,39 +41,91 @@ type Manager interface {
 	Get(topic string, partition int32) (*Partition, error)
 }
 
-// Partition es la réplica líder local de una partición.
-type Partition struct {
-	log   storage.Log
-	epoch int32
-
-	// Copia de las seguidoras (followers.go): se crean con la primera petición.
-	mu        sync.Mutex
-	followers map[string]followerState // por identificador de nodo
-	now       func() time.Time         // reloj; nil es time.Now
+// LeaderConfig describe la réplica líder de una partición.
+type LeaderConfig struct {
+	Node     string   // identificador de este nodo
+	Epoch    int32    // época de líder con la que escribe
+	Replicas []string // réplicas asignadas a la partición, incluida esta
+	ISR      []string // réplicas sincronizadas, incluida esta
+	// MinISR es cuántas réplicas debe tener el ISR para aceptar una escritura
+	// que espera a todas (AppendCommitted) y para confirmar lo escrito. Un
+	// valor menor que 1 equivale a 1.
+	MinISR int
 }
 
-// NewLeader crea la réplica líder de una partición sobre su log, con la época
-// de líder vigente.
+// Partition es la réplica líder local de una partición durante una época. Al
+// dejar de liderar, o al cambiar la época, se retira y no vuelve a usarse.
+type Partition struct {
+	log storage.Log
+	cfg LeaderConfig
+
+	// writing la toman las escrituras en modo lectura y retire en modo
+	// escritura: al terminar retire, ninguna escritura de esta época sigue en
+	// marcha y el log puede pasar a otro dueño.
+	writing sync.RWMutex
+
+	mu        sync.Mutex // protege lo que sigue
+	isr       []string
+	retired   bool
+	followers map[string]followerState // por identificador de nodo
+	now       func() time.Time         // reloj; nil es time.Now
+
+	gone chan struct{} // se cierra al retirarse
+}
+
+// NewLeader crea la réplica líder de una partición sin seguidoras: un lote
+// queda confirmado al escribirse.
 func NewLeader(log storage.Log, leaderEpoch int32) *Partition {
-	return &Partition{log: log, epoch: leaderEpoch}
+	return NewReplicatedLeader(log, LeaderConfig{Epoch: leaderEpoch, Replicas: []string{""}, ISR: []string{""}})
+}
+
+// NewReplicatedLeader crea la réplica líder de una partición con seguidoras.
+func NewReplicatedLeader(log storage.Log, cfg LeaderConfig) *Partition {
+	return &Partition{log: log, cfg: cfg, isr: slices.Clone(cfg.ISR), gone: make(chan struct{})}
 }
 
 // Log es el log local de la réplica, para leer.
 func (p *Partition) Log() storage.Log { return p.log }
 
 // LeaderEpoch es la época de líder con la que se escriben los lotes.
-func (p *Partition) LeaderEpoch() int32 { return p.epoch }
+func (p *Partition) LeaderEpoch() int32 { return p.cfg.Epoch }
 
 // Append escribe un lote recibido de un productor y devuelve el offset de su
-// primer registro, ya confirmado: sin seguidoras, el high watermark avanza
-// hasta el final del lote en cuanto se escribe.
+// primer registro en cuanto está en el log de esta réplica. No espera a las
+// seguidoras: si esta réplica cae antes de que lo copien, el lote se pierde.
 //
 // Los errores del lote son los de storage.Log.AppendAsLeader (record.ErrCorrupt
-// y record.ErrInvalid), y no escriben nada. Si el contexto vence con el lote
-// ya entregado al escritor, el resultado es indeterminado: puede haberse
-// escrito.
+// y record.ErrInvalid), y no escriben nada. Si la réplica ya no es la líder,
+// ErrNotLeader, también sin escribir. Si el contexto vence con el lote ya
+// entregado al escritor, el resultado es indeterminado: puede haberse escrito.
 func (p *Partition) Append(ctx context.Context, batch []byte) (int64, error) {
-	base, err := p.log.AppendAsLeader(ctx, batch, p.epoch)
+	p.writing.RLock()
+	defer p.writing.RUnlock()
+	select {
+	case <-p.gone:
+		return 0, ErrNotLeader
+	default:
+	}
+	base, err := p.log.AppendAsLeader(ctx, batch, p.cfg.Epoch)
+	if err != nil {
+		return 0, err
+	}
+	// Si el ISR es solo esta réplica, el lote ya está confirmado.
+	return base, p.advance()
+}
+
+// AppendCommitted escribe un lote y espera a que lo tengan todas las réplicas
+// del ISR, que son al menos MinISR. Devuelve el offset de su primer registro.
+//
+// Con menos réplicas que MinISR en el ISR devuelve ErrNotEnoughReplicas sin
+// escribir. Una vez escrito, si vence el contexto devuelve su error y, si la
+// réplica deja de ser la líder, ErrUnconfirmed: en los dos casos el lote está
+// en el log y puede acabar confirmado o no.
+func (p *Partition) AppendCommitted(ctx context.Context, batch []byte) (int64, error) {
+	if n := p.isrSize(); n < p.cfg.MinISR {
+		return 0, fmt.Errorf("%w: hay %d y hacen falta %d", ErrNotEnoughReplicas, n, p.cfg.MinISR)
+	}
+	base, err := p.Append(ctx, batch)
 	if err != nil {
 		return 0, err
 	}
@@ -74,10 +133,97 @@ func (p *Partition) Append(ctx context.Context, batch []byte) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	// Con escrituras simultáneas, otra puede haber movido ya el HW más allá:
-	// SetHighWatermark ignora un valor menor y el HW nunca retrocede.
-	if err := p.log.SetHighWatermark(base + int64(h.LastOffsetDelta) + 1); err != nil {
-		return 0, fmt.Errorf("confirmar el lote en %d: %w", base, err)
+	end := base + int64(h.LastOffsetDelta) + 1
+	for {
+		// El canal antes de mirar el high watermark: si avanza entre las dos
+		// cosas, el canal ya está cerrado y la espera no se lo pierde.
+		advanced := p.log.HighWatermarkAdvanced()
+		done, err := p.committed(end)
+		if err != nil {
+			return 0, fmt.Errorf("lote en %d: %w", base, err)
+		}
+		if done {
+			return base, nil
+		}
+		select {
+		case <-advanced:
+		case <-p.gone:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
 	}
-	return base, nil
+}
+
+// committed indica si todo lo anterior a end está confirmado. Después de
+// retirarse no se puede saber: el high watermark del log ya lo mueve otra
+// época, y en esos offsets puede haber otros registros.
+func (p *Partition) committed(end int64) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.retired {
+		return false, fmt.Errorf("%w: esta réplica dejó de ser la líder", ErrUnconfirmed)
+	}
+	return p.log.HighWatermark() >= end, nil
+}
+
+func (p *Partition) isrSize() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.isr)
+}
+
+// setISR adopta el ISR de una imagen de metadatos nueva. Sin una réplica
+// rezagada, el high watermark puede avanzar en el acto.
+func (p *Partition) setISR(isr []string) error {
+	p.mu.Lock()
+	p.isr = slices.Clone(isr)
+	p.mu.Unlock()
+	return p.advance()
+}
+
+// advance lleva el high watermark al menor LEO del ISR. Una réplica del ISR
+// que todavía no ha pedido nada en esta época puede no tener lo último, así
+// que mientras falte alguna no avanza. Tampoco avanza con el ISR por debajo
+// del mínimo: lo confirmado tiene siempre ese número de copias, o todas las de
+// la partición si son menos. Un valor menor que el actual se ignora: el high
+// watermark no retrocede.
+func (p *Partition) advance() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.retired || len(p.isr) < min(p.cfg.MinISR, len(p.cfg.Replicas)) {
+		return nil
+	}
+	hw := p.log.LogEndOffset()
+	for _, id := range p.isr {
+		if id == p.cfg.Node {
+			continue
+		}
+		st, ok := p.followers[id]
+		if !ok {
+			return nil
+		}
+		hw = min(hw, st.leo)
+	}
+	if err := p.log.SetHighWatermark(hw); err != nil {
+		return fmt.Errorf("fijar el high watermark en %d: %w", hw, err)
+	}
+	return nil
+}
+
+// retire termina la época de esta réplica: espera a las escrituras en marcha,
+// rechaza las siguientes y despierta a quien esperaba una confirmación.
+// Después, nadie mueve el log ni su high watermark por cuenta de esta época.
+// Con p nil no hace nada.
+func (p *Partition) retire() {
+	if p == nil {
+		return
+	}
+	p.writing.Lock()
+	defer p.writing.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.retired {
+		p.retired = true
+		close(p.gone)
+	}
 }

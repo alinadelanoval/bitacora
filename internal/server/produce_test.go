@@ -218,3 +218,34 @@ func TestProduce_ConcurrentProducers_EachGetsItsOwnOffset(t *testing.T) {
 		}
 	}
 }
+
+// only es un replica.Manager con una sola réplica líder.
+type only struct{ p *replica.Partition }
+
+func (o only) Get(string, int32) (*replica.Partition, error) { return o.p, nil }
+
+// Lo que se responde con ACKS_ALL cuando no se puede confirmar distingue si
+// se escribió: NOT_ENOUGH_REPLICAS es «sin efecto» y REQUEST_TIMED_OUT, «pudo
+// tenerlo».
+func TestProduce_AcksAllWithoutConfirmation_CodeTellsWhetherItWasWritten(t *testing.T) {
+	for name, c := range map[string]struct {
+		isr  []string
+		acks pb.Acks
+		want pb.ErrorCode
+		leo  int64
+	}{
+		"ISR por debajo del mínimo": {[]string{"n1"}, pb.Acks_ACKS_ALL, pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS, 0},
+		"la seguidora no copia":     {[]string{"n1", "n2"}, pb.Acks_ACKS_ALL, pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT, 1},
+		"ACKS_LEADER no espera":     {[]string{"n1"}, pb.Acks_ACKS_LEADER, pb.ErrorCode_ERROR_CODE_NONE, 1},
+	} {
+		l := openPartition(t)
+		s := serve(t, only{replica.NewReplicatedLeader(l, replica.LeaderConfig{
+			Node: "n1", Epoch: leaderEpoch, Replicas: []string{"n1", "n2"}, ISR: c.isr, MinISR: 2})})
+		p := int32(0)
+		resp, err := s.Log.Produce(ctx(t), &pb.ProduceRequest{Topic: topic, Partition: &p, Acks: c.acks,
+			TimeoutMs: 50, RecordBatch: encode(t, "a")})
+		if err != nil || resp.GetError() != c.want || l.LogEndOffset() != c.leo {
+			t.Errorf("%s: %v, %v, LEO %d; se esperaba %v con LEO %d", name, resp.GetError(), err, l.LogEndOffset(), c.want, c.leo)
+		}
+	}
+}
