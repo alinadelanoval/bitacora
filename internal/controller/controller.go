@@ -208,9 +208,10 @@ func (c *Controller) Heartbeat(ctx context.Context, node string, epoch, applied 
 	}
 }
 
-// Run revisa las sesiones cada CheckInterval y cerca a los nodos disponibles
-// que llevan más de SessionTimeout sin enviar heartbeats. Bloquea hasta que
-// se cancela ctx.
+// Run revisa cada CheckInterval las sesiones, para cercar a los nodos
+// disponibles que llevan más de SessionTimeout sin enviar heartbeats, y las
+// particiones, para que ninguna dependa de un nodo cercado (repair). Bloquea
+// hasta que se cancela ctx.
 func (c *Controller) Run(ctx context.Context) {
 	t := time.NewTicker(c.cfg.CheckInterval)
 	defer t.Stop()
@@ -220,6 +221,7 @@ func (c *Controller) Run(ctx context.Context) {
 			return
 		case <-t.C:
 			c.check(ctx)
+			c.repair(ctx)
 		}
 	}
 }

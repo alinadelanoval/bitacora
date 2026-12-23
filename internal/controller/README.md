@@ -18,6 +18,15 @@ actúa el controlador activo (`metadata.MetadataLog.IsController`).
     la memoria del controlador y se miden con su reloj monótono; un
     controlador nuevo empieza con todas renovadas, de modo que ningún nodo se
     cerca antes de 6 s desde el cambio.
+- `repair.go`: `repair`, que se ejecuta después de cada revisión de sesiones y
+  deja cada partición sin depender de nodos cercados
+  ([ADR-014](../../docs/decisions/ADR-014-eleccion-de-lider-al-cercar.md)). Si
+  el líder está cercado, propone `LeaderChange` a la primera réplica disponible
+  del ISR; si lo está una seguidora, `IsrChange` sin ella; si lo está todo el
+  ISR, deja la partición sin líder. Decide con la imagen de metadatos, no con
+  lo que acaba de cercar, así que un controlador nuevo termina lo que el
+  anterior dejó a medias.
+- `leader.go`: `ElectLeader`, el cambio de líder pedido por un operador.
 - `topics.go`: `CreateTopic`. Valida el nombre (reglas de
   `docs/contract.md`) y el número de particiones, reparte las réplicas en
   anillo entre los nodos disponibles (`internal/assign`), empezando tras las
