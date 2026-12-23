@@ -65,8 +65,10 @@ Numeración de la tabla «Conformidad» de [`docs/contract.md`](../docs/contract
 | 5 | `TestGroup_MembersJoin_ExclusiveAssignmentAndFencedCommits`, `TestHeartbeat_UnknownOrStaleMembers_AreRejectedAndLeaveIsIdempotent` | Básico |
 | 6 | `TestProduce_CorruptOrIncompleteRequests_RejectedWithoutWriting` | Básico |
 | — | `TestCreateTopic_RetryAndConflict_FollowRequestID`, `TestGetMetadata_CreatedTopic_ReportsLeaderReplicasAndISR`, `TestProduce_AcksNone_ReturnsMinusOne` | Básico |
-| — | `TestInitProducerID_BasicProfile_IsUnimplemented` | Básico (en el completo, pendiente) |
-| 7–9 | Pendientes: llegan con la versión nativa (BIT-61, BIT-63, BIT-80) | Completo |
+| — | `TestInitProducerID_BasicProfile_IsUnimplemented` | Básico |
+| — | `TestInitProducerID_CompleteProfile_UniquePerRequestAndRepeatable` | Completo |
+| 7 | `TestProduce_RetriedBatchWithProducerID_WrittenOnce` | Completo |
+| 8–9 | Pendientes: llegan con la versión nativa (BIT-61, BIT-63) | Completo |
 | 10 | `TestAuth_LogOperationsWithoutTheirRole_DeniedWithoutWritingOrReading`, `TestAuth_AdminOperationsWithoutTheirRole_DeniedWithoutCreating`, `TestAuth_GroupOperationsWithoutTheirRole_DeniedWithoutChangingTheGroup`; sin credenciales en los logs: `make contract-native-auth` | Completo |
 
 En la comprobación 10, cada operación pública se llama sin token, con otro
