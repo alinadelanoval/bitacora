@@ -208,6 +208,10 @@ func createTopic(cur *Image, index uint64, c CreateTopic) (*Image, error) {
 			Replicas: slices.Clone(pa.Replicas),
 			ISR:      slices.Clone(pa.Replicas),
 			Leader:   pa.Replicas[0],
+			// La primera época es 1: en protobuf el 0 es también «sin
+			// rellenar», y una petición con época 0 no podría distinguirse
+			// de una que no la envía.
+			LeaderEpoch: 1,
 		}
 	}
 	return cur.withTopic(index, t), nil
