@@ -76,9 +76,6 @@ func (s *ReplicationService) fetch(stream grpc.ServerStream, req *pb.ReplicaFetc
 // replicaFetchError traduce un rechazo a su ErrorCode; lo demás se devuelve
 // como error.
 func replicaFetchError(err error) (*pb.ReplicaFetchResponse, error) {
-	if errors.Is(err, replica.ErrFencedLeaderEpoch) {
-		return &pb.ReplicaFetchResponse{Error: pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH}, nil
-	}
 	if code, ok := errorCode(err); ok {
 		return &pb.ReplicaFetchResponse{Error: code}, nil
 	}
