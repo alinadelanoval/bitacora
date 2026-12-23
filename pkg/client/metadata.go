@@ -127,6 +127,14 @@ func (m *metadataCache) topic(ctx context.Context, topic string) (*topicMeta, er
 	return m.refresh(ctx, topic)
 }
 
+// targets son las direcciones a las que preguntar algo que cualquier nodo
+// atiende: los nodos conocidos y, después, las semillas.
+func (m *metadataCache) targets() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Compact(slices.Concat(m.known, m.seeds))
+}
+
 // refresh pide los metadatos del tema a los nodos conocidos y, si ninguno
 // responde, a las semillas, en ese orden, y se queda con la primera
 // respuesta.

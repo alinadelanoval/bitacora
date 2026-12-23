@@ -41,13 +41,24 @@ d := p.Send(ctx, msg) // sin esperar; d.Wait(ctx) da el DeliveryResult
   reintenta, el siguiente de esa partición espera. Los mensajes de una
   partición se escriben en el orden de `Send` aunque haya reintentos, sin
   identidad de productor. Las particiones distintas van en paralelo.
+- **Idempotencia** (`Idempotent: true`, perfil completo; ADR-019). El
+  productor pide una identidad con `InitProducerId` antes de su primer lote y
+  numera los de cada partición por registros desde 0. Un lote cuyo resultado
+  se desconoce se reenvía con la misma secuencia, y la líder, si ya lo tiene,
+  responde `DUPLICATE_SEQUENCE` con el offset original, que el productor da
+  como resultado. Si un lote falla sin escribirse, el siguiente reutiliza su
+  secuencia; si termina sin saberse si se escribió, o la líder responde
+  `OUT_OF_ORDER_SEQUENCE`, esa partición pasa a una identidad nueva y vuelve a
+  0. Contra una implementación del perfil básico, la entrega falla con el
+  estado `UNIMPLEMENTED` de `InitProducerId`.
 
 ### Reintentos
 
 | Respuesta | Qué hace |
 |---|---|
 | `NOT_LEADER`, `FENCED_LEADER_EPOCH`, `UNKNOWN_TOPIC_OR_PARTITION`, `NOT_ENOUGH_REPLICAS` | El lote no se escribió: refresca los metadatos y lo reintenta |
-| `REQUEST_TIMED_OUT`, o el canal falla tras enviar el lote | Resultado indeterminado (`ErrIndeterminate`): el lote pudo escribirse. No se reintenta, porque sin identidad de productor un reintento podría duplicarlo |
+| `REQUEST_TIMED_OUT`, o el canal falla tras enviar el lote | Resultado indeterminado (`ErrIndeterminate`): el lote pudo escribirse. Sin `Idempotent` no se reintenta, porque un reintento podría duplicarlo. Con `Idempotent` se reintenta con la misma secuencia; si no llega a saberse, el error final incluye `ErrIndeterminate` |
+| `DUPLICATE_SEQUENCE` (con `Idempotent`) | Un intento anterior lo escribió: éxito con el offset original |
 | Otro código | Error definitivo, con su `ErrorCode` (`client.Code(err)`) |
 
 Cada reintento espera `RetryBackoff` (100 ms) duplicado a cada intento, sin
