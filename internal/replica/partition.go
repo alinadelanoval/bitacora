@@ -245,3 +245,20 @@ func (p *Partition) retire() {
 		close(p.gone)
 	}
 }
+
+// CheckLeaderEpoch aplica a una petición de cliente la regla de épocas: una
+// época menor que la de esta líder viene de metadatos atrasados
+// (ErrFencedLeaderEpoch); una mayor, de una líder posterior que este nodo aún
+// no conoce (ErrNotLeader). Una época 0 o negativa es que el cliente no la
+// envió, y no se comprueba: los temas empiezan en la época 1.
+func (p *Partition) CheckLeaderEpoch(epoch int32) error {
+	switch {
+	case epoch <= 0:
+		return nil
+	case epoch < p.cfg.Epoch:
+		return fmt.Errorf("%w: la petición trae la época %d y esta réplica lidera la %d", ErrFencedLeaderEpoch, epoch, p.cfg.Epoch)
+	case epoch > p.cfg.Epoch:
+		return fmt.Errorf("%w: la petición trae la época %d y esta réplica lidera la %d", ErrNotLeader, epoch, p.cfg.Epoch)
+	}
+	return nil
+}

@@ -102,15 +102,15 @@ func (c *Client) Produce(ctx context.Context, topic string, partition int32, ack
 // los anteriores del primer lote) y el high watermark de la respuesta.
 func (c *Client) Fetch(ctx context.Context, topic string, partition int32, offset int64, maxBytes,
 	maxWaitMs int32) ([]record.Record, int64, error) {
-	return fetchRecords(ctx, c.Log, topic, partition, offset, maxBytes, maxWaitMs)
+	return fetchRecords(ctx, c.Log, topic, partition, 0, offset, maxBytes, maxWaitMs) // sin época: no se comprueba
 }
 
 // fetchRecords hace un Fetch con lc y devuelve los registros desde offset
 // (descarta los anteriores del primer lote) y el high watermark.
-func fetchRecords(ctx context.Context, lc pb.LogClient, topic string, partition int32, offset int64, maxBytes,
-	maxWaitMs int32) ([]record.Record, int64, error) {
-	resp, err := lc.Fetch(ctx, &pb.FetchRequest{Topic: topic, Partition: &partition, Offset: offset,
-		MaxBytes: maxBytes, MaxWaitMs: maxWaitMs})
+func fetchRecords(ctx context.Context, lc pb.LogClient, topic string, partition, leaderEpoch int32, offset int64,
+	maxBytes, maxWaitMs int32) ([]record.Record, int64, error) {
+	resp, err := lc.Fetch(ctx, &pb.FetchRequest{Topic: topic, Partition: &partition, LeaderEpoch: leaderEpoch,
+		Offset: offset, MaxBytes: maxBytes, MaxWaitMs: maxWaitMs})
 	if err != nil {
 		return nil, 0, err
 	}

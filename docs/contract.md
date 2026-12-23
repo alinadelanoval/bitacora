@@ -37,6 +37,11 @@ especifica la semántica de sus operaciones.
   [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md)):** `GetMetadataResponse`
   anuncia los nodos disponibles con su dirección para clientes, para llegar al
   líder de cada partición. Es un campo nuevo: los clientes 1.0 lo ignoran.
+- **1.2 (propuesta,
+  [ADR-017](decisions/ADR-017-epoca-de-lider-en-produce-y-fetch.md)):**
+  `FetchRequest` gana `leader_epoch`, y `Produce` y `Fetch` aplican la regla
+  de «Época de líder». Es un campo nuevo: un cliente 1.0 no lo envía y no se
+  comprueba.
 - **Aclaración propuesta
   ([ADR-011](decisions/ADR-011-creacion-de-temas-asincrona-en-los-lideres.md)):**
   crear un tema es asíncrono en los líderes. Justo después de `CreateTopic`,
@@ -102,7 +107,7 @@ implementadas.
 | Operación | Precondiciones | Resultado | Errores de dominio | Reintento | Visible después |
 |---|---|---|---|---|---|
 | `Produce` | Tema y partición existentes; `partition` presente; `acks` especificado; `timeout_ms > 0`; lote válido | Offset del primer registro del lote; `-1` con `ACKS_NONE` | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `CORRUPT_MESSAGE`, `NOT_LEADER`, `REQUEST_TIMED_OUT`; perfil completo: `NOT_ENOUGH_REPLICAS`, `FENCED_LEADER_EPOCH`, `OUT_OF_ORDER_SEQUENCE`, `DUPLICATE_SEQUENCE` | Con identidad de productor (perfil completo), sin duplicar. Sin identidad, puede duplicar | Cuando el high watermark cubre el lote |
-| `Fetch` | Tema y partición existentes; `partition` presente; `max_bytes > 0` | Lotes desde el que contiene `offset`, por debajo del high watermark | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `OFFSET_OUT_OF_RANGE`, `NOT_LEADER` | Sí | — |
+| `Fetch` | Tema y partición existentes; `partition` presente; `max_bytes > 0` | Lotes desde el que contiene `offset`, por debajo del high watermark | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `OFFSET_OUT_OF_RANGE`, `NOT_LEADER`; perfil completo: `FENCED_LEADER_EPOCH` | Sí | — |
 | `ListOffsets` | Partición existente; posición especificada | Primer offset disponible, high watermark o primer offset con timestamp igual o posterior al pedido; `-1` si no existe | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `NOT_LEADER` | Sí | — |
 | `Heartbeat` | `group_id` y `member_id` válidos; `member_epoch ≥ -1`; al entrar, al menos un tema válido | Época del miembro, intervalo de latido, asignación utilizable y pendiente, época del grupo | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí, con el mismo `member_id` | En la asignación del miembro |
 | `CommitOffsets` | Miembro y época de miembro vigentes; particiones asignadas al miembro | Por partición, el mayor entre el offset confirmado y el pedido | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí | En `FetchCommittedOffsets` |
@@ -227,6 +232,24 @@ identidad no tiene protección contra duplicados.
 
 Una respuesta vacía indica que no hay registros disponibles en ese momento; no
 indica el final del tema.
+
+## Época de líder
+
+En el perfil completo, cada partición tiene una época de líder que sube en
+cada cambio de líder y que `GetMetadata` anuncia en `leader_epoch`. Un cliente
+puede enviarla en `ProduceRequest.leader_epoch` y `FetchRequest.leader_epoch`
+(desde 1.2). La líder, en la época `E`, responde según la época `e` recibida:
+
+| `e` | Respuesta |
+|---|---|
+| `e = E` | Atiende la petición. |
+| `0 < e < E` | `ERROR_CODE_FENCED_LEADER_EPOCH`, sin escribir ni leer: los metadatos del cliente están atrasados. |
+| `e > E` | `ERROR_CODE_NOT_LEADER`, sin escribir ni leer: hay una líder posterior que ese nodo aún no conoce. |
+| `e ≤ 0` | Atiende la petición sin comprobar la época. |
+
+En los dos rechazos, el cliente refresca los metadatos y reintenta. Una
+implementación sin épocas, como el prototipo, anuncia `leader_epoch = 0` y no
+rechaza nada por época.
 
 ## Grupos de consumidores
 
