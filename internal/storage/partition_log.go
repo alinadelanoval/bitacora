@@ -83,6 +83,9 @@ type PartitionLog struct {
 	leo      atomic.Int64
 	hw       atomic.Int64
 	epochs   *epochCache
+	// producers es el estado de los productores con identidad; lo usa
+	// AppendAsLeader para descartar reintentos (ver producerTable).
+	producers *producerTable
 	queue    chan writeReq
 	done     chan struct{} // se cierra cuando el escritor termina
 	saved    chan struct{} // se cierra cuando checkpointer termina
@@ -144,6 +147,7 @@ func Open(opts Options) (*PartitionLog, error) {
 // recover abre los segmentos de la carpeta, o crea el primero si no hay.
 func (l *PartitionLog) recover() ([]*Segment, error) {
 	l.epochs = newEpochCache(nil)
+	l.producers = newProducerTable()
 	entries, err := os.ReadDir(l.opts.Dir)
 	if err != nil {
 		return nil, err
@@ -177,7 +181,7 @@ func (l *PartitionLog) recover() ([]*Segment, error) {
 			return fail(fmt.Errorf("%w: el segmento %d no empieza donde termina el anterior (%d)",
 				record.ErrCorrupt, base, l.leo.Load()))
 		}
-		seg, rec, err := openSegment(l.opts.Dir, base, l.opts.IndexIntervalBytes, active)
+		seg, rec, err := openSegment(l.opts.Dir, base, l.opts.IndexIntervalBytes, active, l.producers)
 		if err != nil {
 			return fail(err)
 		}
@@ -425,10 +429,21 @@ func (l *PartitionLog) appendLeader(b []byte, epoch int32) writeRes {
 	record.SetBaseOffset(b, base)
 	record.SetLeaderEpoch(b, epoch)
 	h, _ := record.ParseHeader(b) // ya validado
+	// La comprobación de la secuencia y la escritura van juntas en el
+	// escritor único: ningún otro lote del productor puede colarse entre las
+	// dos, y el resultado no depende de si quien llama sigue esperando.
+	if hasIdentity(h) {
+		if dup, err := l.producers.check(h); errors.Is(err, ErrDuplicateSequence) {
+			return writeRes{base: dup.BaseOffset, err: err}
+		} else if err != nil {
+			return writeRes{err: err}
+		}
+	}
 	if err := l.write(b); err != nil {
 		return writeRes{err: err}
 	}
 	l.epochs.assign(epoch, base) // antes que el LEO: ver EndOffsetForEpoch
+	l.producers.record(h)
 	l.leo.Store(h.NextOffset())
 	return writeRes{base: base}
 }
@@ -448,6 +463,7 @@ func (l *PartitionLog) appendFollower(batches [][]byte) error {
 			return err
 		}
 		l.epochs.assign(h.PartitionLeaderEpoch, h.BaseOffset)
+		l.producers.record(h)
 		l.leo.Store(h.NextOffset())
 	}
 	return nil
@@ -548,10 +564,12 @@ func (l *PartitionLog) truncate(offset int64) error {
 		}
 		l.leo.Store(h.BaseOffset)
 		l.epochs.truncateFrom(h.BaseOffset)
+		l.producers.truncateFrom(h.BaseOffset)
 		return nil
 	}
 	l.leo.Store(nextOffsetOf(seg))
 	l.epochs.truncateFrom(l.leo.Load())
+	l.producers.truncateFrom(l.leo.Load())
 	return nil
 }
 

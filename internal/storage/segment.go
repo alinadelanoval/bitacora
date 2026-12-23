@@ -87,7 +87,7 @@ type recovered struct {
 // incompleto: lo que quedó a medio escribir no se entrega nunca como válido.
 // Sin verify (un segmento inactivo, que se cerró completo), solo lee las
 // cabeceras, y cualquier incoherencia es un error, no un truncado.
-func openSegment(dir string, base, indexInterval int64, verify bool) (*Segment, recovered, error) {
+func openSegment(dir string, base, indexInterval int64, verify bool, producers *producerTable) (*Segment, recovered, error) {
 	path := filepath.Join(dir, segmentFileName(base))
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
@@ -99,7 +99,7 @@ func openSegment(dir string, base, indexInterval int64, verify bool) (*Segment, 
 		return nil, recovered{}, err
 	}
 	s := &Segment{base: base, path: path, f: f, index: ix}
-	rec, err := s.scan(verify)
+	rec, err := s.scan(verify, producers)
 	if err == nil {
 		err = ix.writeAll()
 	}
@@ -111,8 +111,9 @@ func openSegment(dir string, base, indexInterval int64, verify bool) (*Segment, 
 }
 
 // scan recorre el archivo de forma secuencial, con un búfer grande para que
-// la recuperación de un segmento de 1 GB tarde poco.
-func (s *Segment) scan(verify bool) (recovered, error) {
+// la recuperación de un segmento de 1 GB tarde poco. Anota en producers cada
+// lote válido de un productor con identidad.
+func (s *Segment) scan(verify bool, producers *producerTable) (recovered, error) {
 	info, err := s.f.Stat()
 	if err != nil {
 		return recovered{}, err
@@ -175,6 +176,7 @@ func (s *Segment) scan(verify bool) (recovered, error) {
 		if e := h.PartitionLeaderEpoch; len(rec.epochs) == 0 || e > rec.epochs[len(rec.epochs)-1].Epoch {
 			rec.epochs = append(rec.epochs, EpochStart{Epoch: e, StartOffset: h.BaseOffset})
 		}
+		producers.record(h)
 		rec.next = h.NextOffset()
 		rec.batches++
 		pos += lengthPrefix + n
