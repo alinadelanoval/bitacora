@@ -203,7 +203,7 @@ func TestCluster_LeaderIsolated_NewLeaderAndOldStepsDownOnReturn(t *testing.T) {
 	old := c.waitLeader(leaderWait)
 
 	c.net.Isolate(old.ID)
-	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
+	next := c.waitLeader(leaderWait, c.others(old.ID)...)
 	if next.ID == old.ID || next.Term <= old.Term {
 		t.Fatalf("nuevo líder %s en el término %d; quiero otro nodo con término mayor que %d", next.ID, next.Term, old.Term)
 	}
@@ -222,7 +222,7 @@ func TestCluster_LeaderStopped_NewLeaderElected(t *testing.T) {
 	c := newCluster(t, 5, testConfig)
 	old := c.waitLeader(leaderWait)
 	c.node(old.ID).Stop()
-	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
+	next := c.waitLeader(leaderWait, c.others(old.ID)...)
 	if next.Term <= old.Term {
 		t.Errorf("término del nuevo líder = %d; quiero mayor que %d", next.Term, old.Term)
 	}
@@ -325,7 +325,7 @@ func TestCluster_IsolatedFollowerRejoinsWithoutPreVote_ForcesNewTerm(t *testing.
 	waitFor(t, 2*time.Second, "el grupo pasa a un término mayor", func() bool {
 		return c.node(leader.ID).Status().Term > leader.Term
 	})
-	c.waitLeader(2 * time.Second)
+	c.waitLeader(leaderWait)
 }
 
 // waitCommit espera hasta que todos los nodos de ids tienen confirmado al
