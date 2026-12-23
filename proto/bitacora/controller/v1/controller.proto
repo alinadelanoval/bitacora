@@ -36,6 +36,41 @@ service Controller {
   // que recibe Admin.InitProducerId lo reenvía aquí con la misma petición;
   // repetirla devuelve el mismo identificador.
   rpc InitProducerId(InitProducerIdRequest) returns (InitProducerIdResponse);
+  // AlterPartition cambia el ISR de una partición a petición de su líder:
+  // para sacar a una seguidora rezagada o readmitir a una que se ha puesto
+  // al día. Se aplica solo si las dos épocas son las actuales; entonces la
+  // época de partición sube en uno. El ISR nuevo llega a los nodos con la
+  // imagen de metadatos siguiente.
+  rpc AlterPartition(AlterPartitionRequest) returns (AlterPartitionResponse);
+}
+
+message AlterPartitionRequest {
+  string topic = 1;
+  int32 partition = 2;
+  // Líder que pide el cambio, y las épocas de líder y de partición de la
+  // imagen sobre la que lo decidió.
+  string leader_id = 3;
+  int32 leader_epoch = 4;
+  int32 partition_epoch = 5;
+  // ISR nuevo; debe contener a la líder.
+  repeated string isr_ids = 6;
+}
+
+message AlterPartitionResponse {
+  // ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION si la partición no existe;
+  // ERROR_CODE_FENCED_LEADER_EPOCH si leader_id ya no es la líder o la
+  // época de líder es antigua;
+  // ERROR_CODE_ILLEGAL_GENERATION si la época de partición es antigua: otro
+  // cambio se aplicó antes y la líder debe decidir con la imagen nueva;
+  // ERROR_CODE_INVALID_REQUEST si el ISR no contiene a la líder, repite un
+  // nodo, tiene uno que no es réplica o añade uno cercado;
+  // ERROR_CODE_NOT_CONTROLLER si este nodo no es el controlador activo;
+  // ERROR_CODE_REQUEST_TIMED_OUT si no se sabe si el cambio se aplicó.
+  bitacora.v1.ErrorCode error = 1;
+  // La partición tras el cambio, o tal como está si se rechazó por una
+  // época antigua.
+  bitacora.v1.PartitionMetadata partition = 2;
+  string controller_id = 3;
 }
 
 message InitProducerIdRequest {

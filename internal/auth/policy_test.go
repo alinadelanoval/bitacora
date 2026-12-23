@@ -100,6 +100,7 @@ func TestPermissions_ContractTable(t *testing.T) {
 		{"/bitacora.controller.v1.Controller/ClusterStatus", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/ElectLeader", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/RegisterBroker", []Role{RoleNode}},
+		{"/bitacora.controller.v1.Controller/AlterPartition", []Role{RoleNode}},
 		{"/bitacora.controller.v1.GroupCoordinator/ResetGroupOffsets", []Role{RoleNode}},
 	}
 	for _, c := range cases {
