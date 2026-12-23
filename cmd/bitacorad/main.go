@@ -210,8 +210,6 @@ func run(args []string) int {
 	raft.NewGRPCServer(node, node).Register(srv)
 	ctrlSrv := controller.NewGRPCServer(ctrl, ml, node.Status)
 	ctrlSrv.Register(srv)
-	go srv.Serve(lis)
-	defer srv.Stop()
 
 	var agent *controller.Agent
 	var replicas *replica.Local
@@ -227,9 +225,9 @@ func run(args []string) int {
 		if err != nil {
 			return fail("no se pudo escuchar en --addr", err)
 		}
-		// Las seguidoras llaman a ReplicaFetch, reservado a los nodos: llevan
-		// el token de clúster cuando hay autenticación.
-		peersData := replica.NewPeers(append([]grpc.DialOption{
+		// Las seguidoras copian de la dirección interna de cada líder, con el
+		// token de clúster cuando hay autenticación.
+		peersData := replica.NewPeers(peers, append([]grpc.DialOption{
 			grpc.WithTransportCredentials(insecure.NewCredentials())}, nodeCreds...)...)
 		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
@@ -239,7 +237,7 @@ func run(args []string) int {
 		pub := grpc.NewServer(publicOpts...)
 		server.NewAdmin(ml, fwd).Register(pub)
 		pb.RegisterLogServer(pub, server.NewLogService(replicas))
-		pb.RegisterReplicationServer(pub, server.NewReplicationService(replicas))
+		pb.RegisterReplicationServer(srv, server.NewReplicationService(replicas))
 		go pub.Serve(pubLis)
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
@@ -250,6 +248,9 @@ func run(args []string) int {
 		}
 	}
 
+	// Los servicios se registran todos antes de atender la primera llamada.
+	go srv.Serve(lis)
+	defer srv.Stop()
 	node.Start()
 	logger.Info("nodo arrancado", "raft_addr", lis.Addr().String(), "addr", o.addr,
 		"last_index", node.Status().LastIndex, "pid", os.Getpid())
@@ -270,10 +271,11 @@ func run(args []string) int {
 			}
 		})
 	}
-	// El servidor público se detiene antes que las réplicas: ninguna petición
-	// llega a un log ya cerrado.
+	// Los servidores se detienen antes que las réplicas: ninguna petición, de
+	// un cliente o de una seguidora, llega a un log ya cerrado.
 	stop := func() {
 		stopPublic()
+		srv.Stop()
 		cancel()
 		wg.Wait()
 		node.Stop()
