@@ -25,7 +25,7 @@ Escenarios de fallo controlado automatizados (`F1`, `F2`, `F5`, `F7`, `F8`,
   muere en silencio, el controlador parado, y consumidores que entran, salen y
   mueren sin parar mientras muere el controlador (`F18`): ninguna partición la
   usan dos consumidores vivos y ningún progreso confirmado se pierde (`I-06`,
-  `I-07`).
+  `I-07`). La última escribe su historial y lo juzga el Checker.
 - `exp005_test.go`: el arnés de `EXP-005`; solo se ejecuta con
   `BITACORA_EXP005_OUT`.
 
