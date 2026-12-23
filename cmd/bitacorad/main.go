@@ -66,6 +66,7 @@ type options struct {
 	// token de clúster. Van juntos: o los dos o ninguno.
 	tokens       string
 	clusterToken string
+	minISR       int // --min-insync-replicas
 }
 
 func parseFlags(args []string) (options, error) {
@@ -82,10 +83,13 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.runID, "run-id", "", "identificador de la ejecución, solo para los logs")
 	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
 	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
+	fs.IntVar(&o.minISR, "min-insync-replicas", 2, "réplicas sincronizadas que hacen falta para aceptar escrituras con ACKS_ALL")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	switch {
+	case o.minISR < 1:
+		return o, errors.New("--min-insync-replicas debe ser al menos 1")
 	case o.nodeID == "":
 		return o, errors.New("falta --node-id")
 	case o.clusterID == "":
@@ -230,6 +234,7 @@ func run(args []string) int {
 		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
 			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base, Peers: peersData,
+			MinInsyncReplicas: o.minISR,
 		}, ml)
 		pub := grpc.NewServer(publicOpts...)
 		server.NewAdmin(ml, fwd).Register(pub)
