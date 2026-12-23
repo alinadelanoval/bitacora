@@ -167,8 +167,9 @@ type batchResult struct {
 
 // Producer publica mensajes en las particiones de sus temas. Descubre el
 // líder de cada partición con GetMetadata y lo guarda en caché, agrupa los
-// mensajes en un lote por partición y lo envía al líder; ante NOT_LEADER o
-// una partición todavía desconocida, refresca los metadatos y reintenta con
+// mensajes en un lote por partición y lo envía al líder con la época que
+// leyó; ante NOT_LEADER, FENCED_LEADER_EPOCH o una partición todavía
+// desconocida, refresca los metadatos y reintenta con
 // retroceso exponencial, jitter y un presupuesto de reintentos.
 //
 // Orden: hay como mucho un lote en vuelo por partición. Si un lote se
@@ -513,7 +514,7 @@ func (p *Producer) deliver(b *batch) {
 // send hace un intento: busca al líder y le envía el lote. retriable dice si
 // el lote seguro que no se escribió y se puede volver a enviar.
 func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (base int64, err error, retriable bool) {
-	addr, err := p.meta.leader(ctx, tp.topic, tp.partition)
+	addr, epoch, err := p.meta.leader(ctx, tp.topic, tp.partition)
 	if err != nil {
 		// Sin metadatos o sin líder con dirección: todavía no se envió nada.
 		return 0, err, ctx.Err() == nil
@@ -527,7 +528,7 @@ func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (ba
 	p.attempts.Add(1)
 	part := tp.partition
 	resp, err := pb.NewLogClient(conn).Produce(rctx, &pb.ProduceRequest{Topic: tp.topic, Partition: &part,
-		Acks: p.cfg.Acks, TimeoutMs: int32(p.cfg.RequestTimeout.Milliseconds()), RecordBatch: data})
+		LeaderEpoch: epoch, Acks: p.cfg.Acks, TimeoutMs: int32(p.cfg.RequestTimeout.Milliseconds()), RecordBatch: data})
 	if err != nil {
 		if status.Code(err) == codes.PermissionDenied {
 			return 0, err, false
@@ -539,8 +540,8 @@ func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (ba
 	switch code := resp.GetError(); code {
 	case pb.ErrorCode_ERROR_CODE_NONE:
 		return resp.GetBaseOffset(), nil, false
-	case pb.ErrorCode_ERROR_CODE_NOT_LEADER, pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION,
-		pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS:
+	case pb.ErrorCode_ERROR_CODE_NOT_LEADER, pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH,
+		pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION, pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS:
 		// El líder rechazó el lote sin escribirlo.
 		return 0, &Error{Op: "Produce", Code: code}, true
 	case pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT:

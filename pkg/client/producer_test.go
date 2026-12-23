@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -24,7 +25,8 @@ type fakeCluster struct {
 
 	mu          sync.Mutex
 	nodes       []*fakeNode
-	leaders     map[string][]int // tema → índice del nodo líder de cada partición
+	leaders     map[string][]int         // tema → índice del nodo líder de cada partición
+	bumps       map[topicPartition]int32 // cambios de época; la época es 1 + bumps
 	logs        map[topicPartition][]record.Record
 	attempts    []attempt
 	metaCalls   int
@@ -37,9 +39,10 @@ type fakeCluster struct {
 }
 
 type attempt struct {
-	node int
-	tp   topicPartition
-	at   time.Time
+	node  int
+	tp    topicPartition
+	at    time.Time
+	epoch int32 // leader_epoch de la petición
 }
 
 type fakeNode struct {
@@ -53,7 +56,7 @@ type fakeNode struct {
 
 func newFakeCluster(t *testing.T, nodes int, announce bool) *fakeCluster {
 	t.Helper()
-	c := &fakeCluster{t: t, announce: announce, leaders: map[string][]int{},
+	c := &fakeCluster{t: t, announce: announce, leaders: map[string][]int{}, bumps: map[topicPartition]int32{},
 		logs: map[topicPartition][]record.Record{}, inflight: map[topicPartition]int{}}
 	for i := range nodes {
 		lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -79,10 +82,57 @@ func (c *fakeCluster) topic(name string, leaders ...int) {
 	c.leaders[name] = leaders
 }
 
+// setLeader mueve el líder de una partición, con la época siguiente.
 func (c *fakeCluster) setLeader(topic string, partition, node int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.leaders[topic][partition] = node
+	c.bumps[topicPartition{topic, int32(partition)}]++
+}
+
+// bumpEpoch sube la época de una partición sin cambiar de líder, como cuando
+// el controlador vuelve a elegir a la misma réplica.
+func (c *fakeCluster) bumpEpoch(topic string, partition int32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bumps[topicPartition{topic, partition}]++
+}
+
+// epochLocked es la época de la partición; sin anunciar nodos, como el
+// prototipo, no hay épocas (0). Se llama con c.mu tomado.
+func (c *fakeCluster) epochLocked(tp topicPartition) int32 {
+	if !c.announce {
+		return 0
+	}
+	return 1 + c.bumps[tp]
+}
+
+// epochErrorLocked aplica la regla de épocas a una petición (ADR-017). Se
+// llama con c.mu tomado.
+func (c *fakeCluster) epochErrorLocked(tp topicPartition, epoch int32) pb.ErrorCode {
+	cur := c.epochLocked(tp)
+	switch {
+	case epoch <= 0 || cur == 0:
+		return pb.ErrorCode_ERROR_CODE_NONE
+	case epoch < cur:
+		return pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH
+	case epoch > cur:
+		return pb.ErrorCode_ERROR_CODE_NOT_LEADER
+	}
+	return pb.ErrorCode_ERROR_CODE_NONE
+}
+
+// epochsSent son las épocas que trajeron los intentos de Produce a tp.
+func (c *fakeCluster) epochsSent(tp topicPartition) []int32 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []int32
+	for _, a := range c.attempts {
+		if a.tp == tp {
+			out = append(out, a.epoch)
+		}
+	}
+	return out
 }
 
 func (c *fakeCluster) records(topic string, partition int32) []record.Record {
@@ -116,7 +166,8 @@ func (n *fakeNode) GetMetadata(_ context.Context, req *pb.GetMetadataRequest) (*
 		}
 		tm := &pb.TopicMetadata{Topic: name}
 		for p, l := range leaders {
-			tm.Partitions = append(tm.Partitions, &pb.PartitionMetadata{Partition: int32(p), LeaderId: nodeID(l)})
+			tm.Partitions = append(tm.Partitions, &pb.PartitionMetadata{Partition: int32(p), LeaderId: nodeID(l),
+				LeaderEpoch: c.epochLocked(topicPartition{name, int32(p)})})
 		}
 		resp.Topics = append(resp.Topics, tm)
 	}
@@ -138,7 +189,7 @@ func (n *fakeNode) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.Pro
 			prior++
 		}
 	}
-	c.attempts = append(c.attempts, attempt{n.idx, tp, time.Now()})
+	c.attempts = append(c.attempts, attempt{n.idx, tp, time.Now(), req.GetLeaderEpoch()})
 	c.inflight[tp]++
 	c.maxInflight = max(c.maxInflight, c.inflight[tp])
 	hook, delay := c.hook, c.delay
@@ -164,6 +215,9 @@ func (n *fakeNode) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.Pro
 	}
 	if c.announce && leaders[tp.partition] != n.idx {
 		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_NOT_LEADER}, nil
+	}
+	if code := c.epochErrorLocked(tp, req.GetLeaderEpoch()); code != pb.ErrorCode_ERROR_CODE_NONE {
+		return &pb.ProduceResponse{Error: code}, nil
 	}
 	if _, err := record.Validate(req.GetRecordBatch()); err != nil {
 		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_CORRUPT_MESSAGE}, nil
@@ -657,5 +711,47 @@ func TestProducer_ConcurrentSenders_AllDeliveredWithDistinctOffsets(t *testing.T
 	wg.Wait()
 	if len(seen) != 800 {
 		t.Fatalf("%d entregas distintas de 800", len(seen))
+	}
+}
+
+// El controlador vuelve a elegir a la misma líder con la época siguiente: la
+// caché sigue apuntando al nodo correcto, pero con la época vieja. La líder lo
+// rechaza con FENCED_LEADER_EPOCH sin escribir, y el productor refresca los
+// metadatos y reintenta con la época nueva.
+func TestProducer_EpochBumped_FencedThenRefreshesAndRetriesWithTheNewEpoch(t *testing.T) {
+	c := newFakeCluster(t, 2, true)
+	c.topic("pedidos", 0)
+	p := newTestProducer(t, c, ProducerConfig{})
+	if r := p.Produce(testCtx(t), Message{Topic: "pedidos", Value: []byte("antes")}); r.Err != nil || r.Offset != 0 {
+		t.Fatalf("primer mensaje: %+v", r)
+	}
+	c.bumpEpoch("pedidos", 0)
+	if r := p.Produce(testCtx(t), Message{Topic: "pedidos", Value: []byte("después")}); r.Err != nil || r.Offset != 1 {
+		t.Fatalf("tras subir la época: %+v", r)
+	}
+	if got, want := c.epochsSent(topicPartition{"pedidos", 0}), []int32{1, 1, 2}; !slices.Equal(got, want) {
+		t.Fatalf("épocas enviadas %v; se esperaban %v (la segunda, cercada)", got, want)
+	}
+	if got := len(c.records("pedidos", 0)); got != 2 {
+		t.Fatalf("%d registros; el intento cercado no debía escribir", got)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.metaCalls != 2 {
+		t.Fatalf("%d llamadas a GetMetadata; se esperaban 2 (inicial y tras FENCED_LEADER_EPOCH)", c.metaCalls)
+	}
+}
+
+// Contra una implementación sin épocas, como el prototipo, el productor envía
+// leader_epoch 0: no se comprueba.
+func TestProducer_NoEpochsAnnounced_SendsZero(t *testing.T) {
+	c := newFakeCluster(t, 1, false)
+	c.topic("pedidos", 0)
+	p := newTestProducer(t, c, ProducerConfig{})
+	if r := p.Produce(testCtx(t), Message{Topic: "pedidos", Value: []byte("a")}); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if got := c.epochsSent(topicPartition{"pedidos", 0}); !slices.Equal(got, []int32{0}) {
+		t.Fatalf("épocas enviadas %v", got)
 	}
 }

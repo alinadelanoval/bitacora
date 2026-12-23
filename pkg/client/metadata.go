@@ -52,10 +52,11 @@ func (c *conns) close() error {
 	return errors.Join(errs...)
 }
 
-// topicMeta es lo que la caché sabe de un tema: la dirección del líder de
-// cada partición y cuándo se pidió.
+// topicMeta es lo que la caché sabe de un tema: la dirección y la época del
+// líder de cada partición, y cuándo se pidió.
 type topicMeta struct {
 	leaders []string // por partición; "" si el líder no tiene dirección conocida
+	epochs  []int32  // por partición; 0 si la implementación no tiene épocas
 	fetched time.Time
 }
 
@@ -92,19 +93,21 @@ func (m *metadataCache) partitions(ctx context.Context, topic string) (int, erro
 	return len(t.leaders), nil
 }
 
-// leader devuelve la dirección del líder de la partición.
-func (m *metadataCache) leader(ctx context.Context, topic string, partition int32) (string, error) {
+// leader devuelve la dirección del líder de la partición y su época, que
+// las peticiones llevan en leader_epoch para que una líder atrasada, o un
+// cliente atrasado, se note (ADR-017).
+func (m *metadataCache) leader(ctx context.Context, topic string, partition int32) (string, int32, error) {
 	t, err := m.topic(ctx, topic)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if partition < 0 || int(partition) >= len(t.leaders) {
-		return "", &Error{Op: "Produce", Code: pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION}
+		return "", 0, &Error{Op: "Produce", Code: pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION}
 	}
 	if t.leaders[partition] == "" {
-		return "", fmt.Errorf("%w: %s-%d", errNoLeaderAddress, topic, partition)
+		return "", 0, fmt.Errorf("%w: %s-%d", errNoLeaderAddress, topic, partition)
 	}
-	return t.leaders[partition], nil
+	return t.leaders[partition], t.epochs[partition], nil
 }
 
 // invalidate olvida el tema: la siguiente consulta vuelve a pedir metadatos.
@@ -161,8 +164,10 @@ func (m *metadataCache) refresh(ctx context.Context, topic string) (*topicMeta, 
 				continue
 			}
 			t.leaders = make([]string, len(tm.GetPartitions()))
+			t.epochs = make([]int32, len(tm.GetPartitions()))
 			for _, p := range tm.GetPartitions() {
 				if i := p.GetPartition(); i >= 0 && int(i) < len(t.leaders) {
+					t.epochs[i] = p.GetLeaderEpoch()
 					if len(nodes) == 0 {
 						t.leaders[i] = addr // un solo endpoint atiende todas las particiones
 					} else {
