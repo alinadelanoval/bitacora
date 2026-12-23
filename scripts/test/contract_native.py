@@ -9,7 +9,9 @@ con las direcciones que anuncia GetMetadata. Al terminar detiene los cinco
 nodos. Las operaciones que bitacorad aún no implementa fallan con Unimplemented
 (docs/contract.md, «Estado de conformidad»).
 
-Sin opciones, los nodos no autentican y la suite declara el perfil básico. Con
+Sin opciones, los nodos no autentican ni dan identidades de productor
+(--producer-ids=false), como una implementación básica, y la suite declara el
+perfil básico. Con
 --auth (`make contract-native-auth`), el script genera un token por rol de
 cliente y un token de clúster, arranca los nodos con --tokens y
 --cluster-token-file y ejecuta la suite con el perfil completo y los tokens en
@@ -122,6 +124,9 @@ def main() -> int:
         binary = work / "bitacorad"
         subprocess.run([go, "build", "-o", str(binary), "./cmd/bitacorad"], cwd=ROOT, check=True)
         tokens, cluster, auth_flags = write_credentials(work) if args.auth else ({}, "", [])
+        # El perfil básico no da identidades de productor (InitProducerId
+        # responde UNIMPLEMENTED); el completo, sí.
+        profile_flags = auth_flags if args.auth else ["--producer-ids=false"]
 
         ports = free_ports(2 * len(NODES))
         raft = {node: f"127.0.0.1:{ports[i]}" for i, node in enumerate(NODES)}
@@ -134,7 +139,7 @@ def main() -> int:
                 processes.append(subprocess.Popen(
                     [str(binary), "--node-id", node, "--cluster-id", "contract", "--raft-addr", raft[node],
                      "--addr", client[node], "--peers", peers, "--data-dir", str(work / node), "--init",
-                     *auth_flags],
+                     *profile_flags],
                     cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT))
                 log.close()  # el proceso hijo conserva su copia del descriptor
 
