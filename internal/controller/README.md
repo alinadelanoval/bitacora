@@ -43,6 +43,9 @@ actúa el controlador activo (`metadata.MetadataLog.IsController`).
   sigue las redirecciones `NOT_CONTROLLER` hasta el plazo de la petición.
   Repite tras un fallo solo si es seguro: tras `NOT_CONTROLLER`, que no
   escribe nada, o si la petición lleva `request_id`.
+- `route.go`: `Route`, el reenvío de las operaciones que se pueden repetir. Hace
+  cada intento, de 2 s como máximo, en el líder que da Raft en ese momento, y
+  responde `UNAVAILABLE` si en 10 s no hay controlador.
 - `grpc.go`: el servicio interno `bitacora.controller.v1.Controller`
   (`proto/bitacora/controller/v1`), que no forma parte del contrato público.
   Los errores viajan como `bitacora.v1.ErrorCode`. Un nodo que no es el

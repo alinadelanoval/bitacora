@@ -48,7 +48,8 @@ func parseRole(s string) (Role, error) {
 //
 // GetMetadata es de todos los roles de cliente: un productor y un consumidor
 // lo necesitan para encontrar a la líder de cada partición. Los servicios
-// internos (Replication, Raft, Controller) son solo del rol node, salvo
+// internos (Replication, Raft, Controller, GroupCoordinator) son solo del rol
+// node, salvo
 // ClusterStatus y ElectLeader, la consulta de estado y el cambio de líder que
 // usa la CLI de administración.
 var permissions = map[Role][]string{
@@ -74,6 +75,7 @@ var permissions = map[Role][]string{
 		"/bitacora.v1.Replication/",
 		"/bitacora.raft.v1.Raft/",
 		"/bitacora.controller.v1.Controller/",
+		"/bitacora.controller.v1.GroupCoordinator/",
 	},
 }
 

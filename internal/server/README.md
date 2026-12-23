@@ -36,8 +36,12 @@ recibe el estado del canal, no un código del contrato.
     acepta. Antes de responder espera a que su imagen llegue al índice de la
     respuesta del controlador, así que un `GetMetadata` posterior en el mismo
     nodo ve el tema. Sin controlador antes del plazo, `Unavailable`.
-  - `InitProducerId` y `ResetGroupOffsets` responden `UNIMPLEMENTED` hasta la
-    identidad de productor y los grupos nativos.
+  - `ResetGroupOffsets` se lleva al controlador activo con `Groups`.
+  - `InitProducerId` responde `UNIMPLEMENTED` hasta la identidad de productor.
+- `groups.go`: `Groups`, el servicio público, que reenvía cada operación al
+  controlador con `controller.Route`; y `Coordination`, el servicio interno
+  `GroupCoordinator`, que la atiende con `internal/coordinator` y traduce sus
+  errores (ADR-016).
 
 ## Errores
 
@@ -52,6 +56,10 @@ Los errores de dominio van en el campo `error` de la respuesta:
 | `replica.ErrUnknownTopicOrPartition` | `UNKNOWN_TOPIC_OR_PARTITION` |
 | `replica.ErrNotLeader` | `NOT_LEADER` |
 | `storage.ErrOffsetOutOfRange` | `OFFSET_OUT_OF_RANGE` |
+| `coordinator.ErrInvalidRequest` | `INVALID_REQUEST` |
+| `coordinator.ErrGroupNotEmpty` | `GROUP_NOT_EMPTY` |
+| `group.ErrUnknownMember` | `UNKNOWN_MEMBER` |
+| `group.ErrStaleEpoch` | `ILLEGAL_GENERATION` |
 
 Un lote dañado al leerlo en `Fetch` no es `CORRUPT_MESSAGE`: es un fallo del
 almacenamiento de este nodo y se responde con `Internal`.

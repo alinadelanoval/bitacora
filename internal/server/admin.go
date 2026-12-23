@@ -20,18 +20,20 @@ type TopicCreator interface {
 }
 
 // Admin es el servicio público bitacora.v1.Admin. GetMetadata responde con
-// la imagen de metadatos de este nodo; CreateTopic se lleva al controlador
-// con creator. InitProducerId y ResetGroupOffsets responden UNIMPLEMENTED
-// hasta que existan la identidad de productor y los grupos nativos.
+// la imagen de metadatos de este nodo; CreateTopic y ResetGroupOffsets se
+// llevan al controlador. InitProducerId responde UNIMPLEMENTED hasta que exista
+// la identidad de productor.
 type Admin struct {
 	pb.UnimplementedAdminServer
 	ml      metadata.MetadataLog
 	creator TopicCreator
+	groups  *Groups
 }
 
-// NewAdmin devuelve el servicio Admin que lee de ml y crea temas con creator.
-func NewAdmin(ml metadata.MetadataLog, creator TopicCreator) *Admin {
-	return &Admin{ml: ml, creator: creator}
+// NewAdmin devuelve el servicio Admin que lee de ml, crea temas con creator y
+// cambia la posición de los grupos con groups.
+func NewAdmin(ml metadata.MetadataLog, creator TopicCreator, groups *Groups) *Admin {
+	return &Admin{ml: ml, creator: creator, groups: groups}
 }
 
 // Register registra el servicio en srv.
@@ -100,4 +102,10 @@ func (a *Admin) CreateTopic(ctx context.Context, req *pb.CreateTopicRequest) (*p
 		}
 	}
 	return resp, nil
+}
+
+// ResetGroupOffsets fija la posición de un grupo a través del controlador
+// activo.
+func (a *Admin) ResetGroupOffsets(ctx context.Context, req *pb.ResetGroupOffsetsRequest) (*pb.ResetGroupOffsetsResponse, error) {
+	return a.groups.ResetGroupOffsets(ctx, req)
 }

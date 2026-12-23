@@ -112,6 +112,9 @@ func New(cfg Config, ml metadata.MetadataLog, status func() raft.Status, logger 
 	return &Coordinator{cfg: cfg, ml: ml, status: status, logger: logger, now: time.Now}
 }
 
+// HeartbeatInterval devuelve cada cuánto debe latir un miembro.
+func (c *Coordinator) HeartbeatInterval() time.Duration { return c.cfg.HeartbeatInterval }
+
 // Heartbeat atiende un latido del miembro member del grupo id y devuelve su
 // asignación. Según epoch, el miembro entra (EpochJoin), sale (EpochLeave) o
 // late con su época vigente. owned son todas las particiones que tiene; topics,
