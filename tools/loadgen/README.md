@@ -26,13 +26,23 @@ go run ./tools/checker -history history.ndjson -json checker.json
   `indeterminate`; cualquier otro `ErrorCode` es `fail`. Tras un error, el
   escritor espera 50 ms y sigue con otro `id`. Así una repetición en el log es
   un efecto del sistema, no del cliente (I-08).
+- **Clúster nativo.** `-endpoint` admite varios nodos separados por comas. Cada
+  operación va a la líder de su partición, que se descubre con `GetMetadata`; si
+  las respuestas difieren, gana la de mayor época de líder. Ante un error se
+  olvida a la líder y la escritura **siguiente** vuelve a preguntar. Si no se
+  conoce ninguna, la escritura no se envía y cuenta como `fail` (`NO_LEADER`).
+- **`-via anunciada=real,…`** conecta con la dirección `real` cuando un nodo
+  anuncia la otra. Sirve para poner intermediarios de red entre la carga y los
+  nodos.
 - **Lector `probe`.** Cada `probe_interval_ms` lee lo escrito desde su pasada
   anterior y vuelve a leer los `probe_window` offsets anteriores. Los registros
   cercanos a un fallo se leen antes y después de él (I-01).
 - **Lectura final.** Al terminar la carga (y tras `-final-delay`), lee cada
   partición desde `EARLIEST` hasta el HW de `LATEST`. Solo escribe sus
   registros y `final_read_done` si la lectura se completa; ante un error la
-  repite entera hasta `-final-timeout`.
+  repite entera hasta `-final-timeout`. Si la implementación no tiene
+  `ListOffsets`, lee desde el offset 0 hasta el HW que da `Fetch`; es correcto
+  mientras no se borre el principio del log.
 - **Resumen.** Escrituras por resultado y por error, throughput de escrituras
   `ok` y latencia p50/p95/p99/máx de las `ok` (percentil por rango más cercano),
   con la carga efectiva, el endpoint y el commit.

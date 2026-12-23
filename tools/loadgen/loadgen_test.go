@@ -44,6 +44,12 @@ func (f *fakeLog) CreateTopic(_ context.Context, r *pb.CreateTopicRequest) (*pb.
 	return &pb.CreateTopicResponse{Metadata: &pb.TopicMetadata{Topic: r.Topic}}, nil
 }
 
+// GetMetadata responde como el prototipo: sin nodos, un solo endpoint.
+func (f *fakeLog) GetMetadata(_ context.Context, r *pb.GetMetadataRequest) (*pb.GetMetadataResponse, error) {
+	return &pb.GetMetadataResponse{Topics: []*pb.TopicMetadata{{Topic: r.Topics[0],
+		Partitions: []*pb.PartitionMetadata{{Partition: 0, LeaderId: "n1"}}}}}, nil
+}
+
 func (f *fakeLog) appendLocked(batch []byte) int64 {
 	b := append([]byte(nil), batch...)
 	off := int64(len(f.batches))
@@ -98,7 +104,13 @@ func (f *fakeLog) ListOffsets(_ context.Context, r *pb.ListOffsetsRequest) (*pb.
 	return &pb.ListOffsetsResponse{Offset: int64(len(f.batches))}, nil
 }
 
-func serve(t *testing.T, f *fakeLog) string {
+// fake es un servidor de pruebas del contrato.
+type fake interface {
+	pb.LogServer
+	pb.AdminServer
+}
+
+func serve(t *testing.T, f fake) string {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -121,17 +133,14 @@ func testWorkload(maxWrites int) Workload {
 func runLoad(t *testing.T, f *fakeLog, w Workload) (*Summary, string, []history.Entry) {
 	t.Helper()
 	addr := serve(t, f)
-	c, err := client.Dial(addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
+	r := newRouter([]string{addr}, w.Topic)
+	defer r.close()
 	path := filepath.Join(t.TempDir(), "history.ndjson")
 	out, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum, err := Run(context.Background(), c, addr, w, Options{CreateTopic: true, FinalTimeout: 5 * time.Second},
+	sum, err := Run(context.Background(), r, addr, w, Options{CreateTopic: true, FinalTimeout: 5 * time.Second},
 		history.NewWriter(out))
 	out.Close()
 	if err != nil {

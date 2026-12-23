@@ -22,7 +22,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/alinadelanoval/bitacora/pkg/client"
 	"github.com/alinadelanoval/bitacora/tools/history"
 )
 
@@ -35,7 +34,8 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("loadgen", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	endpoint := fs.String("endpoint", "", "host:puerto del endpoint")
+	endpoint := fs.String("endpoint", "", "host:puerto de uno o varios nodos, separados por comas")
+	via := fs.String("via", "", "anunciada=real,…: conectar con real cuando un nodo anuncia la otra dirección")
 	wlPath := fs.String("workload", "", "definición de carga (JSON)")
 	histPath := fs.String("history", "", "historial NDJSON de salida")
 	sumPath := fs.String("summary", "", "resumen JSON de salida (opcional)")
@@ -85,13 +85,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return fail("%v", err)
 	}
 	defer f.Close()
-	c, err := client.Dial(*endpoint)
+	dial, err := parseVia(*via)
 	if err != nil {
 		return fail("%v", err)
 	}
-	defer c.Close()
+	r := newRouter(strings.Split(*endpoint, ","), w.Topic, dial)
+	defer r.close()
 
-	sum, err := Run(ctx, c, *endpoint, w, Options{CreateTopic: !*noCreate, FinalDelay: *finalDelay,
+	sum, err := Run(ctx, r, *endpoint, w, Options{CreateTopic: !*noCreate, FinalDelay: *finalDelay,
 		FinalTimeout: *finalTimeout}, history.NewWriter(f))
 	if err != nil && sum == nil {
 		return fail("%v", err)

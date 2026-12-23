@@ -17,8 +17,10 @@ import (
 const (
 	probeReader = "probe"
 	fetchBytes  = 1 << 20
-	// backoff tras un error, para no repetir en bucle contra una líder caída.
-	backoff = 50 * time.Millisecond
+	// errorPause tras un error, para no repetir en bucle contra una líder caída.
+	errorPause = 50 * time.Millisecond
+	// discoverTimeout es lo que se espera a los nodos al buscar a una líder.
+	discoverTimeout = time.Second
 )
 
 // Options son los parámetros de una ejecución que no forman parte de la carga.
@@ -68,13 +70,16 @@ func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 // classify decide el resultado de una escritura según el contrato
 // («Resultado indeterminado»): REQUEST_TIMED_OUT o un fallo del canal no dicen
-// si el lote se escribió; otro ErrorCode sí dice que no tuvo efecto.
+// si el lote se escribió; otro ErrorCode, o no haber llegado a enviarla por no
+// conocer a la líder, sí dice que no tuvo efecto.
 func classify(err error) (result, reason string) {
 	if err == nil {
 		return history.ResultOK, ""
 	}
 	code := client.Code(err)
 	switch {
+	case errors.Is(err, errNoLeader):
+		return history.ResultFail, "NO_LEADER"
 	case code == pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT:
 		return history.ResultIndeterminate, code.String()
 	case code != pb.ErrorCode_ERROR_CODE_NONE:
@@ -96,14 +101,14 @@ func errorKey(reason string) string {
 
 // Run ejecuta la carga: escritores concurrentes que nunca reintentan un id,
 // un lector probe que relee la cola del log y, al terminar, la lectura final.
-func Run(ctx context.Context, c *client.Client, endpoint string, w Workload, opt Options, out *history.Writer,
+func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Options, out *history.Writer,
 ) (*Summary, error) {
 	acks, err := acksProto(w.Acks)
 	if err != nil {
 		return nil, err
 	}
 	if opt.CreateTopic {
-		_, err := c.CreateTopic(ctx, "loadgen-"+w.Topic, w.Topic, w.Partitions, w.ReplicationFactor)
+		err := r.createTopic(ctx, "loadgen-"+w.Topic, w.Partitions, w.ReplicationFactor)
 		if err != nil {
 			return nil, fmt.Errorf("CreateTopic %s: %w", w.Topic, err)
 		}
@@ -136,7 +141,7 @@ func Run(ctx context.Context, c *client.Client, endpoint string, w Workload, opt
 			// servidor responde REQUEST_TIMED_OUT antes de que el cliente corte.
 			callCtx, cancel := context.WithTimeout(ctx, time.Duration(w.TimeoutMs)*time.Millisecond+2*time.Second)
 			t0 := time.Now()
-			off, err := c.Produce(callCtx, w.Topic, part, acks, w.TimeoutMs,
+			off, err := r.produce(callCtx, part, acks, w.TimeoutMs,
 				[]record.Record{{TimestampMs: t0.UnixMilli(), Key: []byte(id), Value: []byte(id)}})
 			lat := time.Since(t0)
 			cancel()
@@ -162,7 +167,7 @@ func Run(ctx context.Context, c *client.Client, endpoint string, w Workload, opt
 			if result != history.ResultOK {
 				select {
 				case <-loadCtx.Done():
-				case <-time.After(backoff):
+				case <-time.After(errorPause):
 				}
 			}
 		}
@@ -181,7 +186,7 @@ func Run(ctx context.Context, c *client.Client, endpoint string, w Workload, opt
 	go func() {
 		defer close(probeDone)
 		if w.ProbeIntervalMs > 0 {
-			sum.ProbePasses, sum.ProbeErrors = probe(probeCtx, c, w, out)
+			sum.ProbePasses, sum.ProbeErrors = probe(probeCtx, r, w, out)
 		}
 	}()
 	wg.Wait()
@@ -204,7 +209,7 @@ func Run(ctx context.Context, c *client.Client, endpoint string, w Workload, opt
 	case <-time.After(opt.FinalDelay):
 	}
 	for p := range w.Partitions {
-		fr := finalRead(ctx, c, w.Topic, p, opt.FinalTimeout, out)
+		fr := finalRead(ctx, r, p, opt.FinalTimeout, out)
 		sum.FinalRead = append(sum.FinalRead, fr)
 	}
 	return sum, nil
