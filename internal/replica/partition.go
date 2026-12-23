@@ -90,6 +90,24 @@ func (p *Partition) Log() storage.Log { return p.log }
 // LeaderEpoch es la época de líder con la que se escriben los lotes.
 func (p *Partition) LeaderEpoch() int32 { return p.cfg.Epoch }
 
+// EndOffsetForEpoch responde a una seguidora que pregunta dónde termina en
+// esta líder su última época (storage.Log.EndOffsetForEpoch). Una época
+// mayor que la de esta líder solo puede venir de una líder posterior: esta ya
+// no lo es y responde ErrNotLeader, igual que tras retirarse.
+func (p *Partition) EndOffsetForEpoch(epoch int32) (int32, int64, error) {
+	if epoch > p.cfg.Epoch {
+		return 0, 0, fmt.Errorf("%w: la seguidora tiene la época %d y esta réplica lidera la %d", ErrNotLeader, epoch, p.cfg.Epoch)
+	}
+	p.mu.Lock()
+	retired := p.retired
+	p.mu.Unlock()
+	if retired {
+		return 0, 0, fmt.Errorf("%w: la época %d ya terminó", ErrNotLeader, p.cfg.Epoch)
+	}
+	e, end := p.log.EndOffsetForEpoch(epoch)
+	return e, end, nil
+}
+
 // Append escribe un lote recibido de un productor y devuelve el offset de su
 // primer registro en cuanto está en el log de esta réplica. No espera a las
 // seguidoras: si esta réplica cae antes de que lo copien, el lote se pierde.
