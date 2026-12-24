@@ -7,7 +7,7 @@ de `testing`.
 | Operación | Qué hace |
 |---|---|
 | `Build` | Compila `bitacorad`, con o sin el detector de carreras |
-| `Start` | Arranca los nodos, cada uno con su carpeta, sus puertos y su registro |
+| `Start` | Arranca los nodos, cada uno con su carpeta, sus puertos y su registro. Los puertos se eligen fuera del rango efímero del sistema (`ports.go`), para que ni los intermediarios de `Network` ni las conexiones salientes de los nodos ocupen el de un nodo que aún no ha arrancado |
 | `Kill` | `SIGKILL`: el proceso no llega a cerrar nada |
 | `Stop`, `Cont` | `SIGSTOP` y `SIGCONT`: conserva su memoria y sus conexiones, pero no hace nada |
 | `Restart` | Lo relanza sobre su carpeta; puede cambiar argumentos |
