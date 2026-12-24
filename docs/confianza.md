@@ -80,7 +80,7 @@ sin decidir. Lo que no está en la tabla está prohibido para todos.
 |---|---|
 | `producer` | `Produce`, `InitProducerId`, `GetMetadata` |
 | `consumer` | `Fetch`, `ListOffsets`, el servicio `Groups` entero, `GetMetadata` |
-| `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets`, `ListOffsets`, las consultas de estado del clúster y de un grupo, y el cambio de líder de una partición |
+| `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets`, `ListOffsets`, las consultas de estado del clúster, de un nodo y de un grupo, y el cambio de líder de una partición |
 | `node` | Los servicios internos `Raft`, `Controller`, `GroupCoordinator` y `Replication` |
 
 `GetMetadata` es de todos los roles de cliente porque un productor y un

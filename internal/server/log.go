@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
@@ -26,7 +27,23 @@ type LogService struct {
 	pb.UnimplementedLogServer
 	replicas replica.Manager
 	limit    writeLimiter
+	// fencedEpochs son las peticiones rechazadas por la regla de épocas.
+	fencedEpochs atomic.Int64
 }
+
+// checkEpoch aplica la regla de épocas de líder y cuenta los rechazos.
+func (s *LogService) checkEpoch(p *replica.Partition, epoch int32) error {
+	err := p.CheckLeaderEpoch(epoch)
+	if err != nil {
+		s.fencedEpochs.Add(1)
+	}
+	return err
+}
+
+// EpochRejections es el número de peticiones Produce y Fetch rechazadas por
+// traer otra época de líder (FENCED_LEADER_EPOCH o NOT_LEADER) desde que se
+// creó el servicio.
+func (s *LogService) EpochRejections() int64 { return s.fencedEpochs.Load() }
 
 // NewLogService crea el servicio sobre las réplicas de este nodo.
 func NewLogService(replicas replica.Manager) *LogService {
@@ -68,7 +85,7 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 	}
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
 	if err == nil {
-		err = p.CheckLeaderEpoch(req.GetLeaderEpoch())
+		err = s.checkEpoch(p, req.GetLeaderEpoch())
 	}
 	if err != nil {
 		return produceError(ctx, err)
@@ -149,7 +166,7 @@ func (s *LogService) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.Fetch
 	}
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
 	if err == nil {
-		err = p.CheckLeaderEpoch(req.GetLeaderEpoch())
+		err = s.checkEpoch(p, req.GetLeaderEpoch())
 	}
 	if err != nil {
 		return fetchError(err)

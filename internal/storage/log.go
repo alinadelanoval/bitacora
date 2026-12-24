@@ -96,8 +96,20 @@ type Log interface {
 	//     siguiente).
 	EndOffsetForEpoch(epoch int32) (leaderEpoch int32, endOffset int64)
 
+	// Stats son los contadores del log desde que se abrió.
+	Stats() Stats
+
 	// Close detiene el escritor y cierra los archivos.
 	Close() error
+}
+
+// Stats son los contadores de un log desde que se abrió.
+type Stats struct {
+	// BatchesWritten son los lotes escritos, de líder o de seguidora.
+	BatchesWritten int64
+	// DuplicatesDropped son los reintentos de un productor con identidad que
+	// AppendAsLeader no escribió por repetir un lote del log.
+	DuplicatesDropped int64
 }
 
 // Isolation decide hasta dónde lee Read.

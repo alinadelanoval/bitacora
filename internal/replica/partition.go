@@ -277,3 +277,10 @@ func (p *Partition) CheckLeaderEpoch(epoch int32) error {
 	}
 	return nil
 }
+
+// isrSnapshot devuelve una copia del ISR con el que confirma esta líder.
+func (p *Partition) isrSnapshot() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.isr)
+}

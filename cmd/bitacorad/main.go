@@ -258,6 +258,11 @@ func run(args []string) int {
 		logSrv.SetMaxPendingWrites(o.maxPending)
 		pb.RegisterLogServer(pub, logSrv)
 		pb.RegisterReplicationServer(srv, server.NewReplicationService(replicas))
+		// El estado del nodo, en los dos puertos: la CLI lo pide a cada réplica
+		// por la dirección que anuncia GetMetadata.
+		status := server.NewNodeStatus(o.nodeID, replicas, logSrv, groups.Expelled)
+		status.Register(srv)
+		status.Register(pub)
 		go pub.Serve(pubLis)
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })

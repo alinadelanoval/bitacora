@@ -71,3 +71,23 @@ func TestRun_GroupDescribeNodeNotListening_ExitOne(t *testing.T) {
 		t.Errorf("código = %d (%s); quiero 1", code, errOut.String())
 	}
 }
+
+func TestPrintReplicas_LeaderWithISRFollowersAndOneUnknown(t *testing.T) {
+	var out bytes.Buffer
+	printReplicas(&out, []replicaRow{
+		{topic: "pedidos", partition: 0, node: "n1", status: &controllerv1.ReplicaStatus{Role: "leader", LeaderEpoch: 2,
+			LatestEpoch: 2, LogEndOffset: 12, HighWatermark: 10, IsrIds: []string{"n1", "n2"}}},
+		{topic: "pedidos", partition: 0, node: "n2", status: &controllerv1.ReplicaStatus{Role: "follower", LeaderEpoch: 2,
+			LatestEpoch: 1, LogEndOffset: 10, HighWatermark: 10}},
+		{topic: "pedidos", partition: 0, node: "n3", missing: "sin dirección: el nodo no está disponible"},
+	})
+	want := `TEMA     PARTICIÓN  NODO  ROL        ÉPOCA  ÉPOCA DEL LOG  LEO  HW  ISR
+pedidos  0          n1    líder      2      2              12   10  n1,n2
+pedidos  0          n2    seguidora  2      1              10   10  -
+pedidos  0          n3    ?          ?      ?              ?    ?   ?
+sin estado de pedidos-0 en n3: sin dirección: el nodo no está disponible
+`
+	if out.String() != want {
+		t.Errorf("salida:\n%s\nquiero:\n%s", out.String(), want)
+	}
+}

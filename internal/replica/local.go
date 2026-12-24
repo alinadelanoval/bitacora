@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"github.com/alinadelanoval/bitacora/internal/metadata"
@@ -300,4 +301,45 @@ func (l *Local) closeAll() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// ReplicaStatus es el estado de una réplica local en un instante.
+type ReplicaStatus struct {
+	Topic       string
+	Partition   int32
+	Role        Role
+	Leader      string // líder de la partición según la imagen
+	LeaderEpoch int32  // época de líder de la imagen que dio el rol
+	// Las posiciones y la última época de líder que hay en el log local.
+	LogStartOffset, LogEndOffset, HighWatermark int64
+	LatestEpoch                                 int32
+	// ISR es, en la líder, el conjunto con el que confirma; vacío en una
+	// seguidora, que no lo decide.
+	ISR   []string
+	Stats storage.Stats
+}
+
+// Status devuelve el estado de las réplicas locales, ordenadas por tema y
+// partición. Con topics, solo las de esos temas.
+func (l *Local) Status(topics ...string) []ReplicaStatus {
+	var out []ReplicaStatus
+	for k, st := range *l.replicas.Load() {
+		if len(topics) > 0 && !slices.Contains(topics, k.topic) {
+			continue
+		}
+		s := ReplicaStatus{Topic: k.topic, Partition: k.partition, Role: st.role, Leader: st.leader,
+			LeaderEpoch: st.epoch, LogStartOffset: st.log.LogStartOffset(), LogEndOffset: st.log.LogEndOffset(),
+			HighWatermark: st.log.HighWatermark(), LatestEpoch: st.log.LatestEpoch(), Stats: st.log.Stats()}
+		if st.part != nil {
+			s.ISR = st.part.isrSnapshot()
+		}
+		out = append(out, s)
+	}
+	slices.SortFunc(out, func(a, b ReplicaStatus) int {
+		if a.Topic != b.Topic {
+			return strings.Compare(a.Topic, b.Topic)
+		}
+		return int(a.Partition - b.Partition)
+	})
+	return out
 }

@@ -244,3 +244,23 @@ func TestTruncateTo_ForgetsTruncatedBatches(t *testing.T) {
 		t.Errorf("el productor 8, olvidado, debe poder empezar en cualquier secuencia: %v", err)
 	}
 }
+
+// Stats cuenta los lotes escritos, de líder y de seguidora, y los reintentos
+// descartados; un lote rechazado no cuenta.
+func TestStats_BatchesWrittenAndDuplicatesDropped(t *testing.T) {
+	leader, follower := openLog(t), openLog(t)
+	mustAppendID(t, leader, 7, 0, 2)
+	appendLeader(t, leader, 1, "sin identidad")
+	appendID(leader, 7, 0, 0, 2, t)                                         // reintento
+	appendID(leader, 7, 0, 9, 1, t)                                         // hueco
+	leader.AppendAsLeader(context.Background(), []byte("no es un lote"), 1) // inválido
+	if got := leader.Stats(); got.BatchesWritten != 2 || got.DuplicatesDropped != 1 {
+		t.Fatalf("líder: %+v; se esperaban 2 lotes y 1 duplicado", got)
+	}
+	if err := follower.AppendAsFollower(context.Background(), mustRead(t, leader, 0, 1<<20, ReadUncommitted)); err != nil {
+		t.Fatal(err)
+	}
+	if got := follower.Stats(); got.BatchesWritten != 2 || got.DuplicatesDropped != 0 {
+		t.Fatalf("seguidora: %+v; se esperaban los 2 lotes copiados", got)
+	}
+}
