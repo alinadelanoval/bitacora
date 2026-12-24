@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import secrets
 import signal
 import socket
@@ -42,18 +43,52 @@ READY_TIMEOUT = 30  # s: elegir controlador y registrar los cinco nodos
 ROLES = ("producer", "consumer", "admin")
 
 
+# Puertos de los nodos: fuera del rango efímero del sistema, el que usa para
+# bind(0) y como puerto de origen de las conexiones salientes. free_ports suelta
+# los puertos antes de lanzar los nodos y, si fueran de ese rango, en el hueco
+# el sistema podría dárselos a una conexión de un nodo que ya arrancó, y el que
+# los esperaba no podría escuchar. Igual que tests/cluster/ports.go.
+MIN_PORT = 20000
+DEFAULT_EPHEMERAL_LOW = 32768  # Linux por defecto; por debajo, también fuera del de macOS
+EPHEMERAL_RANGE_FILE = Path("/proc/sys/net/ipv4/ip_local_port_range")
+
+
+def ephemeral_low() -> int:
+    """Primer puerto del rango efímero del sistema."""
+    try:
+        return int(EPHEMERAL_RANGE_FILE.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return DEFAULT_EPHEMERAL_LOW
+
+
 def free_ports(n: int) -> list[int]:
-    """Reserva n puertos libres. Se liberan antes de arrancar los nodos, así que
-    otro programa podría ocuparlos entre medias; en una máquina de pruebas es
-    improbable."""
-    sockets = []
-    for _ in range(n):
-        s = socket.socket()
-        s.bind(("127.0.0.1", 0))
-        sockets.append(s)
-    ports = [s.getsockname()[1] for s in sockets]
-    for s in sockets:
-        s.close()
+    """Reserva n puertos libres de 127.0.0.1 entre MIN_PORT y el rango
+    efímero, empezando en uno al azar. Se liberan antes de arrancar los nodos;
+    fuera del rango efímero, solo podría ocuparlos quien los pida por número."""
+    high = ephemeral_low()
+    span = high - MIN_PORT
+    if span < n:
+        raise RuntimeError(f"el rango efímero empieza en {high}: no quedan {n} puertos desde {MIN_PORT}")
+    start = random.randrange(span)
+    sockets, ports = [], []
+    try:
+        for i in range(span):
+            if len(ports) == n:
+                break
+            port = MIN_PORT + (start + i) % span
+            s = socket.socket()
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                s.close()
+                continue  # ocupado
+            sockets.append(s)
+            ports.append(port)
+    finally:
+        for s in sockets:
+            s.close()
+    if len(ports) < n:
+        raise RuntimeError(f"solo {len(ports)} de {n} puertos libres entre {MIN_PORT} y {high}")
     return ports
 
 
