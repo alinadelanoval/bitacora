@@ -48,6 +48,13 @@ type ProducerConfig struct {
 	// DialOptions se añaden a cada conexión; con autenticación,
 	// WithToken(token).
 	DialOptions []grpc.DialOption
+	// Idempotent da al productor una identidad (InitProducerId, perfil
+	// completo) y numera sus lotes por partición. La líder descarta un lote
+	// repetido, así que un lote cuyo resultado se desconoce (REQUEST_TIMED_OUT
+	// o un fallo del canal tras enviarlo) se reintenta con la misma secuencia
+	// hasta DeliveryTimeout sin riesgo de duplicarlo. Sin él, ese lote termina
+	// con ErrIndeterminate y no se reintenta.
+	Idempotent bool
 }
 
 func (c *ProducerConfig) defaults() {
@@ -98,8 +105,10 @@ var (
 	// ErrProducerClosed: Send después de Close.
 	ErrProducerClosed = errors.New("productor cerrado")
 	// ErrIndeterminate: el lote se envió y no se sabe si se escribió
-	// (REQUEST_TIMED_OUT, o el canal falló después de enviarlo). No se
-	// reintenta: sin identidad de productor, reintentarlo podría duplicarlo.
+	// (REQUEST_TIMED_OUT, o el canal falló después de enviarlo). Sin
+	// identidad de productor no se reintenta, porque reintentarlo podría
+	// duplicarlo; con Idempotent se reintenta, y solo acompaña al error final
+	// si ningún intento posterior llegó a saber cómo terminó.
 	ErrIndeterminate = errors.New("resultado indeterminado: el lote pudo escribirse")
 	// ErrRetryBudgetExhausted: un reintento necesario superaba el presupuesto.
 	ErrRetryBudgetExhausted = errors.New("presupuesto de reintentos agotado")
@@ -167,8 +176,9 @@ type batchResult struct {
 
 // Producer publica mensajes en las particiones de sus temas. Descubre el
 // líder de cada partición con GetMetadata y lo guarda en caché, agrupa los
-// mensajes en un lote por partición y lo envía al líder; ante NOT_LEADER o
-// una partición todavía desconocida, refresca los metadatos y reintenta con
+// mensajes en un lote por partición y lo envía al líder con la época que
+// leyó; ante NOT_LEADER, FENCED_LEADER_EPOCH o una partición todavía
+// desconocida, refresca los metadatos y reintenta con
 // retroceso exponencial, jitter y un presupuesto de reintentos.
 //
 // Orden: hay como mucho un lote en vuelo por partición. Si un lote se
@@ -182,6 +192,7 @@ type Producer struct {
 	meta   *metadataCache
 	sticky *sticky
 	budget *retryBudget
+	ids    *identities    // nil sin Idempotent
 	jitter func() float64 // rand.Float64; las pruebas lo fijan
 
 	in      chan pending
@@ -207,6 +218,9 @@ func NewProducer(cfg ProducerConfig) (*Producer, error) {
 		sticky: newSticky(), budget: newRetryBudget(cfg.RetryBudget), jitter: rand.Float64,
 		in: make(chan pending, 1024), results: make(chan batchResult, 64), flushes: make(chan chan struct{}),
 		stop: make(chan struct{}), done: make(chan struct{}),
+	}
+	if cfg.Idempotent {
+		p.ids = newIdentities(p.meta)
 	}
 	go p.run()
 	return p, nil
@@ -479,41 +493,70 @@ func (p *Producer) deliver(b *batch) {
 			finishBatch(b, base, err)
 		}
 	}
-	data, err := record.Encode(b.recs, record.NoProducer)
-	if err != nil {
-		report(-1, err)
-		return
-	}
 	ctx, cancel := context.WithDeadline(context.Background(), b.created.Add(p.cfg.DeliveryTimeout))
 	defer cancel()
+	producer := record.NoProducer
+	if p.ids != nil {
+		var err error
+		if producer, err = p.ids.reserve(ctx, b.tp, len(b.recs)); err != nil {
+			report(-1, err)
+			return
+		}
+	}
+	// maybeWritten: algún intento terminó sin saberse si escribió el lote.
+	maybeWritten := false
+	end := func(base int64, err error) {
+		if p.ids != nil {
+			outcome := outcomeWritten
+			switch {
+			case err == nil:
+			case maybeWritten, Code(err) == pb.ErrorCode_ERROR_CODE_OUT_OF_ORDER_SEQUENCE:
+				outcome = outcomeUnknown
+			default:
+				outcome = outcomeNotWritten
+			}
+			p.ids.finish(b.tp, producer, outcome)
+		}
+		if err != nil && maybeWritten && !errors.Is(err, ErrIndeterminate) {
+			err = fmt.Errorf("%w: %w", ErrIndeterminate, err)
+		}
+		report(base, err)
+	}
+	data, err := record.Encode(b.recs, producer)
+	if err != nil {
+		end(-1, err)
+		return
+	}
 	for attempt := 1; ; attempt++ {
 		base, err, retriable := p.send(ctx, b.tp, data)
 		if err == nil {
-			report(base, nil)
+			end(base, nil)
 			return
 		}
+		maybeWritten = maybeWritten || errors.Is(err, ErrIndeterminate)
 		if !retriable {
-			report(-1, err)
+			end(-1, err)
 			return
 		}
 		p.meta.invalidate(b.tp.topic)
 		if !p.budget.withdraw() {
-			report(-1, fmt.Errorf("%w: %w", ErrRetryBudgetExhausted, err))
+			end(-1, fmt.Errorf("%w: %w", ErrRetryBudgetExhausted, err))
 			return
 		}
 		select {
 		case <-time.After(p.backoff(attempt)):
 		case <-ctx.Done():
-			report(-1, fmt.Errorf("%w: %w", ErrDeliveryTimeout, err))
+			end(-1, fmt.Errorf("%w: %w", ErrDeliveryTimeout, err))
 			return
 		}
 	}
 }
 
 // send hace un intento: busca al líder y le envía el lote. retriable dice si
-// el lote seguro que no se escribió y se puede volver a enviar.
+// se puede volver a enviar: el lote seguro que no se escribió o, con
+// Idempotent, no se sabe, y la líder descartará el reintento si ya lo tiene.
 func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (base int64, err error, retriable bool) {
-	addr, err := p.meta.leader(ctx, tp.topic, tp.partition)
+	addr, epoch, err := p.meta.leader(ctx, tp.topic, tp.partition)
 	if err != nil {
 		// Sin metadatos o sin líder con dirección: todavía no se envió nada.
 		return 0, err, ctx.Err() == nil
@@ -527,24 +570,27 @@ func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (ba
 	p.attempts.Add(1)
 	part := tp.partition
 	resp, err := pb.NewLogClient(conn).Produce(rctx, &pb.ProduceRequest{Topic: tp.topic, Partition: &part,
-		Acks: p.cfg.Acks, TimeoutMs: int32(p.cfg.RequestTimeout.Milliseconds()), RecordBatch: data})
+		LeaderEpoch: epoch, Acks: p.cfg.Acks, TimeoutMs: int32(p.cfg.RequestTimeout.Milliseconds()), RecordBatch: data})
 	if err != nil {
 		if status.Code(err) == codes.PermissionDenied {
 			return 0, err, false
 		}
 		// El lote pudo llegar al líder antes del fallo.
 		p.meta.invalidate(tp.topic)
-		return 0, fmt.Errorf("%w: %w", ErrIndeterminate, err), false
+		return 0, fmt.Errorf("%w: %w", ErrIndeterminate, err), p.ids != nil
 	}
 	switch code := resp.GetError(); code {
 	case pb.ErrorCode_ERROR_CODE_NONE:
 		return resp.GetBaseOffset(), nil, false
-	case pb.ErrorCode_ERROR_CODE_NOT_LEADER, pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION,
-		pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS:
+	case pb.ErrorCode_ERROR_CODE_DUPLICATE_SEQUENCE:
+		// Un intento anterior ya lo escribió: es su offset.
+		return resp.GetBaseOffset(), nil, false
+	case pb.ErrorCode_ERROR_CODE_NOT_LEADER, pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH,
+		pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION, pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS:
 		// El líder rechazó el lote sin escribirlo.
 		return 0, &Error{Op: "Produce", Code: code}, true
 	case pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT:
-		return 0, fmt.Errorf("%w: %w", ErrIndeterminate, &Error{Op: "Produce", Code: code}), false
+		return 0, fmt.Errorf("%w: %w", ErrIndeterminate, &Error{Op: "Produce", Code: code}), p.ids != nil
 	default:
 		return 0, &Error{Op: "Produce", Code: code}, false
 	}

@@ -88,7 +88,7 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
 	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
 	fs.IntVar(&o.minISR, "min-insync-replicas", 2, "réplicas sincronizadas que hacen falta para aceptar escrituras con ACKS_ALL")
-	fs.BoolVar(&o.producerIDs, "producer-ids", false, "atender InitProducerId; las líderes todavía no descartan lotes repetidos")
+	fs.BoolVar(&o.producerIDs, "producer-ids", true, "atender InitProducerId (perfil completo); con false responde UNIMPLEMENTED, como el perfil básico")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
