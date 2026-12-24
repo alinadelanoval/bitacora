@@ -1,9 +1,16 @@
 package replica
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/alinadelanoval/bitacora/internal/metadata"
 )
 
 // Status da, por cada réplica local y en orden, su rol y época, sus
@@ -42,5 +49,37 @@ func TestLocalStatus_EachLocalReplica_RoleEpochPositionsAndLeaderISR(t *testing.
 	}
 	if n := len(l.Status("pedidos")); n != 3 {
 		t.Errorf("%d réplicas de pedidos; se esperaban 3", n)
+	}
+}
+
+// Con la misma época, un ISR nuevo en la imagen se adopta y se anota una vez,
+// con el anterior y el nuevo; una imagen con el mismo ISR no anota nada.
+func TestLocalReconcile_ISRChangedSameEpoch_LoggedOnce(t *testing.T) {
+	ml := cluster(t)
+	var buf bytes.Buffer
+	l := NewLocal(LocalConfig{Node: "n3", Dir: t.TempDir(), Logger: slog.New(slog.NewJSONHandler(&buf, nil))}, ml)
+	t.Cleanup(func() { l.closeAll() })
+	l.reconcile(context.Background(), ml.Current())
+	p, _ := ml.Current().Topic("pedidos")
+	ml.apply(t, metadata.ISRChange{Topic: "pedidos", Partition: 2, ISR: []string{"n3", "n4"}, LeaderEpoch: 1,
+		PartitionEpoch: p.Partitions[2].PartitionEpoch})
+	l.reconcile(context.Background(), ml.Current())
+	ml.apply(t, metadata.RegisterBroker{Node: "n6", Addr: "a-n6", Incarnation: "i-n6"}) // otra imagen, mismo ISR
+	l.reconcile(context.Background(), ml.Current())
+
+	var lines []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		var m map[string]any
+		if json.Unmarshal([]byte(line), &m) == nil && m["event"] == "isr_adopted" {
+			lines = append(lines, m)
+		}
+	}
+	if len(lines) != 1 {
+		t.Fatalf("%d líneas isr_adopted:\n%s", len(lines), buf.String())
+	}
+	e := lines[0]
+	if e["node"] != "n3" || e["topic"] != "pedidos" || e["partition"] != float64(2) || e["leader_epoch"] != float64(1) ||
+		fmt.Sprint(e["from"]) != "[n3 n4 n5]" || fmt.Sprint(e["isr"]) != "[n3 n4]" {
+		t.Fatalf("línea %v", e)
 	}
 }

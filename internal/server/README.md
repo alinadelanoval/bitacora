@@ -124,9 +124,11 @@ cierra.
 ## Logs
 
 Con `Logging` instalado, cada llamada deja una línea `rpc` con la duración y
-el resultado: en `Debug` si fue bien, en `Info` con un error de dominio o una
-cancelación (habitual en `Fetch` con espera) y en `Warn` con cualquier otro
-estado de gRPC. El `request_id` es el que envía el cliente en el metadato
+el resultado: en `Debug` si fue bien o se rechazó por sobrecarga, en `Info`
+con un error de dominio o una cancelación (habitual en `Fetch` con espera) y
+en `Warn` con cualquier otro estado de gRPC. Las transiciones que anotan los
+servicios llevan un campo `event` estable (catálogo en
+[`cmd/bitacorad`](../../cmd/bitacorad/README.md#registro-de-transiciones)). El `request_id` es el que envía el cliente en el metadato
 `x-request-id` o, si no lo envía, uno nuevo al azar; vuelve en la cabecera de
 la respuesta, para relacionar lo que vio el cliente con los logs del nodo. Lo
 que anoten los servicios durante la llamada lleva los mismos atributos.
