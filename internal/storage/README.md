@@ -23,8 +23,12 @@ en paralelo con implementaciones falsas:
   `atomic.Pointer` y `CompareAndSwap`: quien lo retira es el único que lo
   cierra, y los lectores no toman cerrojos;
 - `TruncateTo`, que nunca borra por debajo del high watermark;
+- `LatestEpoch` y `EndOffsetForEpoch`, la caché de épocas (ver abajo);
+- en `AppendAsLeader`, la regla de los lotes con identidad de productor (ver
+  «Productores» abajo);
 - errores que se traducen a los `ErrorCode` del contrato: `ErrOffsetOutOfRange`,
-  `record.ErrCorrupt` y `record.ErrInvalid`.
+  `record.ErrCorrupt`, `record.ErrInvalid`, `ErrDuplicateSequence` y
+  `ErrOutOfOrderSequence`.
 
 ## Implementación
 
@@ -64,6 +68,57 @@ vale el último guardado, que nunca supera el real.
 Cada lote se escribe con una sola llamada `pwrite`, que un `SIGKILL` no corta:
 matar el proceso no deja lotes a medias. Los deja una caída de la máquina, y
 eso lo cubren las pruebas que cortan un lote en cada byte posible.
+
+## Caché de épocas
+
+`epochs.go` guarda, para cada época de líder que hay en el log, el offset de
+su primer lote: una entrada nueva cada vez que un lote (de la líder o copiado
+por una seguidora) trae una época mayor que la última. Los lotes sin época
+(negativa) no cuentan. `TruncateTo` quita las épocas que empiezan en el corte
+o después.
+
+`EndOffsetForEpoch(e)` responde dónde termina la época `e` en este log: la
+mayor época que no pasa de `e` y el offset donde empieza la siguiente, o el
+LEO si es la última. Una seguidora que vuelve se lo pregunta a la líder con
+su última época y trunca ahí: así borra solo lo que la líder no tiene, y no
+lo que haya entre un high watermark guardado antiguo y lo realmente
+confirmado.
+
+La lista se publica como copia nueva con `atomic.Pointer`, y solo la cambia
+el escritor. El escritor anota una época nueva antes de mover el LEO, y lo
+baja antes de quitar épocas al truncar; `EndOffsetForEpoch` lee la lista, el
+LEO y otra vez la lista, y repite si cambió, así que su respuesta es siempre
+coherente sin tomar cerrojos.
+
+No hay archivo propio: `Open` ya lee la cabecera de cada lote para el índice,
+y la caché se reconstruye en ese mismo recorrido, de modo que coincide
+siempre con lo que hay en disco, también tras truncar un lote a medias.
+
+## Productores
+
+`producers.go` guarda, por cada productor con identidad que ha escrito en el
+log, la época de sus lotes y los 5 últimos (`ProducerWindow`): secuencias
+primera y última y offsets. Lo actualiza el escritor con cada lote escrito,
+de la líder o copiado por una seguidora, y `TruncateTo` olvida los lotes
+borrados; un productor sin lotes recordados sale de la tabla. Igual que la
+caché de épocas, no tiene archivo: `Open` la reconstruye al leer las
+cabeceras.
+
+`AppendAsLeader` compara cada lote con identidad con la tabla en el mismo
+paso del escritor que lo escribe (contrato, «Identidad de productor»;
+ADR-019):
+
+- si repite uno de los 5 últimos, no lo escribe y devuelve el offset base del
+  original con `ErrDuplicateSequence`;
+- si su secuencia no es la siguiente, `ErrOutOfOrderSequence` sin escribir;
+- un productor desconocido, o una época posterior, empieza en cualquier
+  secuencia.
+
+Como la comprobación y la escritura son una sola operación del escritor, dos
+reintentos simultáneos del mismo lote no se escriben los dos, aunque quien
+llama deje de esperar. Y como la tabla la llevan también las seguidoras, una
+réplica que pasa a líder reconoce desde el primer momento los reintentos de
+los lotes que copió.
 
 ## Rotación
 
