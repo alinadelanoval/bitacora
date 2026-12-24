@@ -99,7 +99,7 @@ func (c *Controller) CreateTopic(ctx context.Context, requestID, topic string, p
 	if !ok {
 		return metadata.Topic{}, 0, fmt.Errorf("controller: %s aplicado pero ausente de la imagen %d", topic, img.Index())
 	}
-	c.logger.Info("tema creado", "topic", topic, "request_id", requestID,
+	c.logger.Info("tema creado", "event", "topic_created", "topic", topic, "request_id", requestID,
 		"partitions", len(t.Partitions), "replication_factor", rf, "index", t.Created)
 	return t, img.Index(), nil
 }

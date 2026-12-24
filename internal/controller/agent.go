@@ -166,7 +166,7 @@ func (a *Agent) register(ctx context.Context) bool {
 	case bitacorav1.ErrorCode_ERROR_CODE_NONE:
 		a.epoch.Store(resp.GetBrokerEpoch())
 		a.fenced.Store(true)
-		a.logger.Info("nodo registrado en el controlador", "node", a.cfg.Node,
+		a.logger.Info("nodo registrado en el controlador", "event", "registered", "node", a.cfg.Node,
 			"controller", id, "broker_epoch", resp.GetBrokerEpoch(), "incarnation", a.incarnation)
 		return false
 	case bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER:
@@ -197,11 +197,11 @@ func (a *Agent) heartbeat(ctx context.Context) bool {
 	switch resp.GetError() {
 	case bitacorav1.ErrorCode_ERROR_CODE_NONE:
 		if old := a.fenced.Swap(resp.GetFenced()); old != resp.GetFenced() {
-			msg := "nodo disponible"
+			msg, event := "nodo disponible", "available"
 			if resp.GetFenced() {
-				msg = "nodo cercado"
+				msg, event = "nodo cercado", "fenced"
 			}
-			a.logger.Info(msg, "node", a.cfg.Node, "broker_epoch", epoch)
+			a.logger.Info(msg, "event", event, "node", a.cfg.Node, "broker_epoch", epoch)
 		}
 		return false
 	case bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER:

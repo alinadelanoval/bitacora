@@ -50,3 +50,32 @@ máquina de estados, una línea JSON por entrada. Como la propia máquina de
 estados, es volátil: el archivo se vacía al arrancar y el nodo lo vuelve a
 llenar al aplicar el log. Las pruebas de `tests/faults/` lo usan para comparar
 lo aplicado por cada nodo.
+
+## Registro de transiciones
+
+El nodo escribe su registro en JSON por la salida de error, una línea por
+evento, con `node` (el nodo que la escribe) y `run_id` si se dio. Cada
+transición que la campaña necesita reconstruir lleva además `event`, un nombre
+estable que no cambia aunque cambie el texto de `msg`, y los campos de lo que
+cambió: una transición de partición lleva siempre `topic`, `partition` y
+`leader_epoch`.
+
+| `event` | Lo escribe | Campos propios |
+|---|---|---|
+| `replica_opened` | El nodo que abre su réplica | `role`, `leader`, `index` |
+| `role_changed` | El nodo cuya réplica cambia de rol o de época | `from`, `role`, `leader`, `from_epoch`, `index` |
+| `isr_adopted` | La líder, al recibir un ISR nuevo con la misma época | `from`, `isr`, `index` |
+| `topic_created` | El controlador | `request_id`, `partitions`, `replication_factor`, `index` |
+| `leader_elected` | El controlador, por `ElectLeader` | `leader`, `index` |
+| `leader_changed` | El controlador, al cercar a la líder | `from`, `leader`, `isr` |
+| `isr_shrunk` | El controlador, al cercar a una réplica del ISR | `leader`, `from`, `isr` |
+| `broker_registered`, `broker_unfenced`, `broker_fenced` | El controlador | `broker` (el nodo del que se trata), `broker_epoch` |
+| `registered`, `available`, `fenced` | El propio nodo, al registrarse y cuando el controlador lo cerca o lo deja disponible | `broker_epoch` |
+| `controller_started`, `controller_stopped` | El nodo que pasa a ser, o deja de ser, el controlador activo | `term` |
+| `controller_sessions_reset` | El controlador nuevo, al abrir el periodo de gracia | `term`, `brokers`, `grace_ms` |
+| `member_joined`, `member_revoking`, `assignment_changed`, `member_left` | El coordinador | `group`, `generation`, `member` y lo que cambió |
+| `member_expelled` | El coordinador, al vencer un plazo | `group`, `generation`, `member`, `reason` |
+| `overload_started`, `overload_ended` | El nodo, al empezar a rechazar escrituras y al volver a admitirlas | `max_pending_writes`, o `pending_writes` y `rejected_total` |
+
+Los rechazos de autenticación y las acciones administrativas llevan
+`event` `denied` o `allowed` en sus líneas `auditoría`.
