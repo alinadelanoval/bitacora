@@ -166,8 +166,8 @@ func (e *env) addrFor(topic string, partition int32) string {
 }
 
 // Comprobación 10 (completo): sin credenciales válidas o con un rol que no
-// publica, Produce no escribe; sin un rol que lee, Fetch y ListOffsets no
-// entregan datos.
+// publica, Produce no escribe; sin un rol que lee, Fetch no entrega datos, y
+// sin uno que lee o consulta particiones, ListOffsets no da posiciones.
 func TestAuth_LogOperationsWithoutTheirRole_DeniedWithoutWritingOrReading(t *testing.T) {
 	e := connect(t)
 	e.requireAuth()
@@ -192,6 +192,9 @@ func TestAuth_LogOperationsWithoutTheirRole_DeniedWithoutWritingOrReading(t *tes
 		e.expectDenied("Fetch", c, fetch, err)
 		if len(fetch.GetRecordBatches()) > 0 || fetch.GetHighWatermark() > 0 {
 			t.Errorf("Fetch con %s entregó datos de la partición", c.name)
+		}
+		if c.name == "rol admin" {
+			continue // ListOffsets da posiciones, no registros: también es del rol admin
 		}
 		list, err := conn.Log.ListOffsets(e.ctx(), &pb.ListOffsetsRequest{TopicPartition: tp(topic, 0),
 			Position: pb.OffsetPosition_OFFSET_POSITION_LATEST})

@@ -42,6 +42,10 @@ especifica la semántica de sus operaciones.
   `FetchRequest` gana `leader_epoch`, y `Produce` y `Fetch` aplican la regla
   de «Época de líder». Es un campo nuevo: un cliente 1.0 no lo envía y no se
   comprueba.
+- **Aclaración propuesta:** consultar las posiciones de una partición
+  (`ListOffsets`) es también del rol `admin`, porque no entrega registros; la
+  herramienta de administración lo usa para mostrar el retraso de un grupo.
+  Leer los registros sigue siendo solo del rol `consumer`. No cambia la API.
 - **Aclaración propuesta
   ([ADR-019](decisions/ADR-019-productor-idempotente.md)):** la regla de
   «Identidad de productor»: qué lotes con identidad son reintentos
@@ -399,7 +403,7 @@ autoriza la operación antes de modificar estado o entregar datos.
 |---|---|
 | `producer` | Publicar |
 | `consumer` | Leer y operar con grupos |
-| `admin` | Consultar y modificar temas y particiones |
+| `admin` | Consultar y modificar temas y particiones, incluidas sus posiciones (`ListOffsets`), no sus registros |
 | `node` | Comunicación interna entre nodos |
 
 Ningún rol concede las capacidades de otro. La gestión avanzada de

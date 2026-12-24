@@ -50,8 +50,10 @@ func parseRole(s string) (Role, error) {
 // lo necesitan para encontrar a la líder de cada partición. Los servicios
 // internos (Replication, Raft, Controller, GroupCoordinator) son solo del rol
 // node, salvo
-// ClusterStatus y ElectLeader, la consulta de estado y el cambio de líder que
-// usa la CLI de administración.
+// ClusterStatus, DescribeGroup y ElectLeader, las consultas de estado y el
+// cambio de líder que usa la CLI de administración. ListOffsets es también del
+// rol admin: da posiciones de una partición, no sus registros, y la CLI lo usa
+// para calcular el retraso de un grupo.
 var permissions = map[Role][]string{
 	RoleProducer: {
 		"/bitacora.v1.Log/Produce",
@@ -68,7 +70,9 @@ var permissions = map[Role][]string{
 		"/bitacora.v1.Admin/GetMetadata",
 		"/bitacora.v1.Admin/CreateTopic",
 		"/bitacora.v1.Admin/ResetGroupOffsets",
+		"/bitacora.v1.Log/ListOffsets",
 		"/bitacora.controller.v1.Controller/ClusterStatus",
+		"/bitacora.controller.v1.Controller/DescribeGroup",
 		"/bitacora.controller.v1.Controller/ElectLeader",
 	},
 	RoleNode: {
