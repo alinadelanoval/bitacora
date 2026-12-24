@@ -105,6 +105,9 @@ message ProduceRequest {
   string topic = 1;
   // Presencia explícita: si falta, ERROR_CODE_INVALID_REQUEST.
   optional int32 partition = 2;
+  // Época de líder que el cliente leyó en GetMetadata. Menor que la de la
+  // líder: ERROR_CODE_FENCED_LEADER_EPOCH; mayor: ERROR_CODE_NOT_LEADER;
+  // 0 o negativa: no se comprueba (ADR-017).
   int32 leader_epoch = 3;
   Acks acks = 4;
   int32 timeout_ms = 5;
@@ -125,6 +128,9 @@ message FetchRequest {
   int64 offset = 3;
   int32 max_bytes = 4;
   int32 max_wait_ms = 5;
+  // Como en ProduceRequest (contrato 1.2, ADR-017): los clientes 1.0 no lo
+  // envían y no se comprueba.
+  int32 leader_epoch = 6;
 }
 
 message OffsetRecord {
