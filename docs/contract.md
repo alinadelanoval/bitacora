@@ -42,6 +42,9 @@ especifica la semántica de sus operaciones.
   `FetchRequest` gana `leader_epoch`, y `Produce` y `Fetch` aplican la regla
   de «Época de líder». Es un campo nuevo: un cliente 1.0 no lo envía y no se
   comprueba.
+- **Aclaración propuesta:** un nodo sobrecargado responde a `Produce` el
+  estado gRPC `RESOURCE_EXHAUSTED` sin escribir (ver «Errores»). No añade
+  ningún código a la lista ni cambia la API.
 - **Aclaración propuesta:** consultar las posiciones de una partición
   (`ListOffsets`) es también del rol `admin`, porque no entrega registros; la
   herramienta de administración lo usa para mostrar el retraso de un grupo.
@@ -386,6 +389,13 @@ La lista de códigos es cerrada:
 Ante errores temporales, el cliente debe aplicar retroceso exponencial, jitter
 y un presupuesto de reintentos. Un timeout no debe interpretarse como rechazo
 de la escritura.
+
+**Sobrecarga.** Un nodo que no admite más escrituras en espera responde a
+`Produce` el estado gRPC `RESOURCE_EXHAUSTED`, en el acto y sin escribir
+nada: es una escritura **fallida**, no indeterminada. El cliente puede
+reintentarla tras un retroceso, dentro de su presupuesto, sin refrescar los
+metadatos. No es un código de la lista: es un fallo del servidor, como los
+demás estados gRPC.
 
 ## Administración y autenticación
 

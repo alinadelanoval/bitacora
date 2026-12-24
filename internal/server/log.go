@@ -25,6 +25,7 @@ import (
 type LogService struct {
 	pb.UnimplementedLogServer
 	replicas replica.Manager
+	limit    writeLimiter
 }
 
 // NewLogService crea el servicio sobre las réplicas de este nodo.
@@ -42,7 +43,20 @@ func NewLogService(replicas replica.Manager) *LogService {
 // productor no se escribe otra vez: responde DUPLICATE_SEQUENCE con el offset
 // del original, cuando el original cumple acks. Uno cuya secuencia no es la
 // siguiente responde OUT_OF_ORDER_SEQUENCE sin escribir.
+//
+// Con el nodo por encima de su máximo de escrituras en espera
+// (SetMaxPendingWrites), responde en el acto el estado RESOURCE_EXHAUSTED sin
+// escribir.
 func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.ProduceResponse, error) {
+	if !s.limit.acquire(ctx) {
+		return nil, s.limit.errOverloaded()
+	}
+	detached := false // con ACKS_NONE, la escritura suelta su hueco al terminar
+	defer func() {
+		if !detached {
+			s.limit.release()
+		}
+	}()
 	switch {
 	case req.Partition == nil,
 		req.GetAcks() == pb.Acks_ACKS_UNSPECIFIED,
@@ -70,7 +84,9 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 			return produceError(ctx, err)
 		}
 		logger := loggerFrom(ctx)
+		detached = true
 		go func() {
+			defer s.limit.release()
 			wctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			if _, err := p.Append(wctx, req.GetRecordBatch()); err != nil {

@@ -59,6 +59,7 @@ d := p.Send(ctx, msg) // sin esperar; d.Wait(ctx) da el DeliveryResult
 | `NOT_LEADER`, `FENCED_LEADER_EPOCH`, `UNKNOWN_TOPIC_OR_PARTITION`, `NOT_ENOUGH_REPLICAS` | El lote no se escribió: refresca los metadatos y lo reintenta |
 | `REQUEST_TIMED_OUT`, o el canal falla tras enviar el lote | Resultado indeterminado (`ErrIndeterminate`): el lote pudo escribirse. Sin `Idempotent` no se reintenta, porque un reintento podría duplicarlo. Con `Idempotent` se reintenta con la misma secuencia; si no llega a saberse, el error final incluye `ErrIndeterminate` |
 | `DUPLICATE_SEQUENCE` (con `Idempotent`) | Un intento anterior lo escribió: éxito con el offset original |
+| Estado `RESOURCE_EXHAUSTED` | El nodo está sobrecargado y no lo escribió (`ErrOverloaded`): lo reintenta tras el retroceso, sin refrescar los metadatos, porque la líder no ha cambiado |
 | Otro código | Error definitivo, con su `ErrorCode` (`client.Code(err)`) |
 
 Cada reintento espera `RetryBackoff` (100 ms) duplicado a cada intento, sin

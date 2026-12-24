@@ -32,6 +32,20 @@ Si la escritura no termina en `timeout_ms`, la respuesta es
 resultado indeterminado. Si lo que vence es el plazo del propio cliente, este
 recibe el estado del canal, no un código del contrato.
 
+**Límite de carga** (`load.go`). El nodo cuenta sus escrituras en espera:
+las que están dentro de `Produce`, esperando a escribirse o a confirmarse, y
+las de `ACKS_NONE` que siguen escribiéndose después de responder. Cada una
+retiene su lote en memoria y, con `ACKS_ALL`, espera a las seguidoras; si la
+copia se frena, sin límite se acumularían sin fin. Por encima de
+`--max-pending-writes` (500 por defecto, 0 sin límite), `Produce` responde en
+el acto el estado `RESOURCE_EXHAUSTED`, antes de tocar el log: una escritura
+rechazada nunca aparece al leer. Se cuenta por nodo, no por conexión, porque
+el límite `MaxConcurrentStreams` de gRPC es por conexión y no protege al nodo
+de muchos clientes. Cada rechazo se anota en `Debug`; el principio y el fin de
+cada sobrecarga, en `Warn` e `Info` («nodo sobrecargado: se rechazan
+escrituras», «fin de la sobrecarga»). `PendingWrites` y `RejectedWrites` dan
+los dos contadores.
+
 - `admin.go`: el servicio `Admin`.
   - `GetMetadata` responde con la imagen de metadatos de este nodo: los temas
     pedidos o, con la lista vacía, todos, ordenados por nombre, y los nodos

@@ -114,6 +114,10 @@ var (
 	ErrRetryBudgetExhausted = errors.New("presupuesto de reintentos agotado")
 	// ErrDeliveryTimeout: venció DeliveryTimeout mientras se reintentaba.
 	ErrDeliveryTimeout = errors.New("plazo de entrega vencido")
+	// ErrOverloaded: el nodo rechazó el lote por sobrecarga (estado gRPC
+	// RESOURCE_EXHAUSTED) sin escribirlo. Se reintenta con retroceso, dentro
+	// del presupuesto, sin refrescar los metadatos: la líder no ha cambiado.
+	ErrOverloaded = errors.New("nodo sobrecargado: el lote no se escribió")
 )
 
 // Delivery es la entrega pendiente de un mensaje.
@@ -538,7 +542,9 @@ func (p *Producer) deliver(b *batch) {
 			end(-1, err)
 			return
 		}
-		p.meta.invalidate(b.tp.topic)
+		if !errors.Is(err, ErrOverloaded) {
+			p.meta.invalidate(b.tp.topic)
+		}
 		if !p.budget.withdraw() {
 			end(-1, fmt.Errorf("%w: %w", ErrRetryBudgetExhausted, err))
 			return
@@ -572,8 +578,11 @@ func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (ba
 	resp, err := pb.NewLogClient(conn).Produce(rctx, &pb.ProduceRequest{Topic: tp.topic, Partition: &part,
 		LeaderEpoch: epoch, Acks: p.cfg.Acks, TimeoutMs: int32(p.cfg.RequestTimeout.Milliseconds()), RecordBatch: data})
 	if err != nil {
-		if status.Code(err) == codes.PermissionDenied {
+		switch status.Code(err) {
+		case codes.PermissionDenied:
 			return 0, err, false
+		case codes.ResourceExhausted:
+			return 0, fmt.Errorf("%w: %w", ErrOverloaded, err), true
 		}
 		// El lote pudo llegar al líder antes del fallo.
 		p.meta.invalidate(tp.topic)
