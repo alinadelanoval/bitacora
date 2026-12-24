@@ -9,7 +9,6 @@ package cluster
 import (
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -242,22 +241,4 @@ func (n *Node) Tail(lines int) string {
 	}
 	all := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	return strings.Join(all[max(0, len(all)-lines):], "\n")
-}
-
-// freeAddrs reserva n direcciones libres y distintas de 127.0.0.1. Todas
-// siguen abiertas hasta tener las n: si cada una se cerrara antes de pedir la
-// siguiente, el sistema podría devolver el mismo puerto dos veces. Se cierran
-// antes de lanzar los procesos, así que otro programa podría ocuparlas entre
-// medias; en una máquina de pruebas es improbable.
-func freeAddrs(n int) ([]string, error) {
-	out := make([]string, n)
-	for i := range out {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			return nil, err
-		}
-		defer l.Close()
-		out[i] = l.Addr().String()
-	}
-	return out, nil
 }
