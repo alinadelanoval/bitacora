@@ -21,7 +21,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// LogService implementa el servicio Log del contrato: Produce y Fetch.
+// LogService implementa el servicio Log del contrato: Produce, Fetch y ListOffsets.
 type LogService struct {
 	pb.UnimplementedLogServer
 	replicas replica.Manager

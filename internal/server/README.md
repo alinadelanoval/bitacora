@@ -5,8 +5,14 @@ Validar entradas y mapear errores de forma explícita conforme al contrato.
 
 ## Estado
 
-- `log.go`: el servicio `Log`. Implementa `Produce` y `Fetch`; `ListOffsets`
-  responde `UNIMPLEMENTED` hasta su historia.
+- `log.go`: el servicio `Log`, con `Produce` y `Fetch`.
+- `offsets.go`: `ListOffsets`, en la líder. `EARLIEST` es el primer offset
+  disponible y `LATEST`, el high watermark. `TIMESTAMP` es el primer offset
+  confirmado, en orden de offset, cuyo registro tiene una marca de tiempo igual
+  o posterior a la pedida, o `-1`. Límites: la marca la pone el productor, así
+  que no tiene por qué crecer con el offset, y la búsqueda recorre el log desde
+  el principio, sin índice por tiempo; el `MaxTimestamp` de cada lote permite
+  saltar sin decodificarlos los que no pueden contener la respuesta.
 - Las particiones llegan por `replica.Manager`: `Get(tema, partición)` da la
   réplica líder local, o `ErrUnknownTopicOrPartition` o `ErrNotLeader`. El
   servicio no decide cuándo un lote queda confirmado: lo decide la réplica.
