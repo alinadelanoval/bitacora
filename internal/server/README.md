@@ -5,8 +5,14 @@ Validar entradas y mapear errores de forma explícita conforme al contrato.
 
 ## Estado
 
-- `log.go`: el servicio `Log`. Implementa `Produce` y `Fetch`; `ListOffsets`
-  responde `UNIMPLEMENTED` hasta su historia.
+- `log.go`: el servicio `Log`, con `Produce` y `Fetch`.
+- `offsets.go`: `ListOffsets`, en la líder. `EARLIEST` es el primer offset
+  disponible y `LATEST`, el high watermark. `TIMESTAMP` es el primer offset
+  confirmado, en orden de offset, cuyo registro tiene una marca de tiempo igual
+  o posterior a la pedida, o `-1`. Límites: la marca la pone el productor, así
+  que no tiene por qué crecer con el offset, y la búsqueda recorre el log desde
+  el principio, sin índice por tiempo; el `MaxTimestamp` de cada lote permite
+  saltar sin decodificarlos los que no pueden contener la respuesta.
 - Las particiones llegan por `replica.Manager`: `Get(tema, partición)` da la
   réplica líder local, o `ErrUnknownTopicOrPartition` o `ErrNotLeader`. El
   servicio no decide cuándo un lote queda confirmado: lo decide la réplica.
@@ -26,6 +32,20 @@ Si la escritura no termina en `timeout_ms`, la respuesta es
 resultado indeterminado. Si lo que vence es el plazo del propio cliente, este
 recibe el estado del canal, no un código del contrato.
 
+**Límite de carga** (`load.go`). El nodo cuenta sus escrituras en espera:
+las que están dentro de `Produce`, esperando a escribirse o a confirmarse, y
+las de `ACKS_NONE` que siguen escribiéndose después de responder. Cada una
+retiene su lote en memoria y, con `ACKS_ALL`, espera a las seguidoras; si la
+copia se frena, sin límite se acumularían sin fin. Por encima de
+`--max-pending-writes` (500 por defecto, 0 sin límite), `Produce` responde en
+el acto el estado `RESOURCE_EXHAUSTED`, antes de tocar el log: una escritura
+rechazada nunca aparece al leer. Se cuenta por nodo, no por conexión, porque
+el límite `MaxConcurrentStreams` de gRPC es por conexión y no protege al nodo
+de muchos clientes. Cada rechazo se anota en `Debug`; el principio y el fin de
+cada sobrecarga, en `Warn` e `Info` («nodo sobrecargado: se rechazan
+escrituras», «fin de la sobrecarga»). `PendingWrites` y `RejectedWrites` dan
+los dos contadores.
+
 - `admin.go`: el servicio `Admin`.
   - `GetMetadata` responde con la imagen de metadatos de este nodo: los temas
     pedidos o, con la lista vacía, todos, ordenados por nombre, y los nodos
@@ -37,10 +57,11 @@ recibe el estado del canal, no un código del contrato.
     respuesta del controlador, así que un `GetMetadata` posterior en el mismo
     nodo ve el tema. Sin controlador antes del plazo, `Unavailable`.
   - `ResetGroupOffsets` se lleva al controlador activo con `Groups`.
-  - `InitProducerId` se lleva al controlador si `bitacorad` arranca con
-    `--producer-ids`. Sin él responde `UNIMPLEMENTED`: las líderes todavía no
-    descartan los lotes repetidos, y un productor con identidad daría por hecha
-    esa garantía.
+  - `InitProducerId` se lleva al controlador. Con `--producer-ids=false`
+    responde `UNIMPLEMENTED`, como una implementación del perfil básico: así
+    lo arranca `make contract-native`. Las líderes descartan los lotes
+    repetidos de un productor con identidad (`storage`, `producers.go`), que es
+    la garantía que ese productor da por hecha.
 - `groups.go`: `Groups`, el servicio público, que reenvía cada operación al
   controlador con `controller.Route`; y `Coordination`, el servicio interno
   `GroupCoordinator`, que la atiende con `internal/coordinator` y traduce sus

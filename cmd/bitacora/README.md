@@ -34,6 +34,32 @@ para clientes (`--addr` de `bitacorad`) de cualquier nodo; el nodo lleva
 `list` y `describe` responden con la imagen del nodo al que se pregunta, que
 puede ir algo atrasada.
 
+```sh
+bitacora group describe facturacion --addr 127.0.0.1:7101
+```
+
+`group describe` pregunta al nodo de `--addr`, en su puerto interno, por el
+grupo tal como lo ve: sus miembros, con su época, sus temas, las particiones
+que tienen y las que están dejando, y el progreso confirmado. Después pide a
+la líder de cada partición su high watermark (`ListOffsets`, por la dirección
+para clientes que anuncia el nodo) y muestra, por partición, quién la tiene,
+lo confirmado, el high watermark y el retraso: el high watermark menos lo
+confirmado, o todo lo visible si no hay nada confirmado. Si una líder no
+responde, su high watermark sale como `?` y una línea dice por qué. Con
+autenticación usa un token del rol `admin`.
+
+```text
+MIEMBRO  ÉPOCA  TEMAS    PARTICIONES          DEJANDO
+m1       5      pedidos  pedidos-0            -
+m2       4      pedidos  pedidos-1,pedidos-2  pedidos-2
+
+TEMA     PARTICIÓN  MIEMBRO  CONFIRMADO  HW  RETRASO
+pedidos  0          m1       10          15  5
+pedidos  1          m2       -           8   8
+
+época del grupo: 5 · respondió: n2 (imagen hasta el índice 40)
+```
+
 Código de salida: 0 si fue bien, 1 si el nodo no respondió o rechazó la orden
 (el error del contrato se muestra, como `ERROR_CODE_TOPIC_ALREADY_EXISTS`) y 2
 si la orden no es válida.

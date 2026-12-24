@@ -80,12 +80,16 @@ sin decidir. Lo que no está en la tabla está prohibido para todos.
 |---|---|
 | `producer` | `Produce`, `InitProducerId`, `GetMetadata` |
 | `consumer` | `Fetch`, `ListOffsets`, el servicio `Groups` entero, `GetMetadata` |
-| `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets`, la consulta de estado del clúster y el cambio de líder de una partición |
+| `admin` | `GetMetadata`, `CreateTopic`, `ResetGroupOffsets`, `ListOffsets`, las consultas de estado del clúster y de un grupo, y el cambio de líder de una partición |
 | `node` | Los servicios internos `Raft`, `Controller`, `GroupCoordinator` y `Replication` |
 
 `GetMetadata` es de todos los roles de cliente porque un productor y un
 consumidor lo necesitan para encontrar a la líder de cada partición; solo
-lee metadatos que no son secretos.
+lee metadatos que no son secretos. `ListOffsets` es también del rol `admin`:
+da posiciones de una partición (su principio, su high watermark o el offset
+de una hora), no sus registros, y la CLI lo necesita para mostrar el retraso
+de un grupo. Leer los registros (`Fetch`) sigue siendo solo del rol
+`consumer`.
 
 ## Despliegue
 
@@ -163,5 +167,10 @@ repetición tenga efecto es la propia operación:
   estado no cambió en ningún nodo, cada intento dejó un evento de auditoría en
   el nodo que lo recibió, ningún log ni respuesta contenía un token, y el
   tráfico autorizado siguió sin errores. Rechazar costó 0,26 ms de mediana.
-- La comprobación 10 de `contracttest/` (pendiente): tokens inválidos y roles
-  insuficientes rechazados sin exponer credenciales.
+- La comprobación 10 de `contracttest/`, con `make contract-native-auth` contra
+  cinco nodos: cada operación pública, llamada sin token, con un token mal
+  formado o desconocido, o con un rol que no le corresponde, recibe
+  `PERMISSION_DENIED` sin escribir, sin entregar datos y sin cambiar temas ni
+  grupos. La suite entera se ejecuta además con el token del rol de cada
+  operación, y al terminar ni los logs de los nodos ni la salida de la suite
+  contienen un token o su hash.

@@ -2,7 +2,7 @@ GO ?= go
 PYTHON ?= python3
 BUF ?= buf
 
-.PHONY: all build vet test race python-test verify contract contract-native buf-install proto cluster stop clean
+.PHONY: all build vet test race python-test verify contract contract-native contract-native-auth buf-install proto cluster stop clean
 
 all: verify
 
@@ -30,6 +30,10 @@ contract: proto
 
 contract-native:
 	$(PYTHON) scripts/test/contract_native.py
+
+# La misma suite con autenticación y el perfil completo.
+contract-native-auth:
+	$(PYTHON) scripts/test/contract_native.py --auth
 
 buf-install:
 	$(GO) install github.com/bufbuild/buf/cmd/buf@v1.75.0

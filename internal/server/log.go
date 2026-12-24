@@ -21,10 +21,11 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// LogService implementa el servicio Log del contrato: Produce y Fetch.
+// LogService implementa el servicio Log del contrato: Produce, Fetch y ListOffsets.
 type LogService struct {
 	pb.UnimplementedLogServer
 	replicas replica.Manager
+	limit    writeLimiter
 }
 
 // NewLogService crea el servicio sobre las réplicas de este nodo.
@@ -37,7 +38,25 @@ func NewLogService(replicas replica.Manager) *LogService {
 // ACKS_LEADER, cuando la líder lo ha escrito, y con ACKS_ALL, cuando lo tienen
 // todas las réplicas sincronizadas, con el offset de su primer registro. Si
 // timeout_ms vence antes, REQUEST_TIMED_OUT: el lote pudo escribirse.
+//
+// Un lote con identidad de productor que repite uno de los últimos de ese
+// productor no se escribe otra vez: responde DUPLICATE_SEQUENCE con el offset
+// del original, cuando el original cumple acks. Uno cuya secuencia no es la
+// siguiente responde OUT_OF_ORDER_SEQUENCE sin escribir.
+//
+// Con el nodo por encima de su máximo de escrituras en espera
+// (SetMaxPendingWrites), responde en el acto el estado RESOURCE_EXHAUSTED sin
+// escribir.
 func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.ProduceResponse, error) {
+	if !s.limit.acquire(ctx) {
+		return nil, s.limit.errOverloaded()
+	}
+	detached := false // con ACKS_NONE, la escritura suelta su hueco al terminar
+	defer func() {
+		if !detached {
+			s.limit.release()
+		}
+	}()
 	switch {
 	case req.Partition == nil,
 		req.GetAcks() == pb.Acks_ACKS_UNSPECIFIED,
@@ -48,6 +67,9 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
 	}
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
+	if err == nil {
+		err = p.CheckLeaderEpoch(req.GetLeaderEpoch())
+	}
 	if err != nil {
 		return produceError(ctx, err)
 	}
@@ -62,7 +84,9 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 			return produceError(ctx, err)
 		}
 		logger := loggerFrom(ctx)
+		detached = true
 		go func() {
+			defer s.limit.release()
 			wctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			if _, err := p.Append(wctx, req.GetRecordBatch()); err != nil {
@@ -79,6 +103,12 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 		write = p.AppendCommitted
 	}
 	base, err := write(wctx, req.GetRecordBatch())
+	if errors.Is(err, storage.ErrDuplicateSequence) {
+		// Un reintento de un lote que ya está en el log: el productor lo
+		// trata como éxito con el offset del original.
+		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_DUPLICATE_SEQUENCE, BaseOffset: base,
+			LogStartOffset: p.Log().LogStartOffset()}, nil
+	}
 	if err != nil {
 		return produceError(ctx, err)
 	}
@@ -118,6 +148,9 @@ func (s *LogService) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.Fetch
 		return &pb.FetchResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
 	}
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
+	if err == nil {
+		err = p.CheckLeaderEpoch(req.GetLeaderEpoch())
+	}
 	if err != nil {
 		return fetchError(err)
 	}
@@ -172,6 +205,8 @@ func errorCode(err error) (pb.ErrorCode, bool) {
 		return pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION, true
 	case errors.Is(err, replica.ErrNotLeader):
 		return pb.ErrorCode_ERROR_CODE_NOT_LEADER, true
+	case errors.Is(err, replica.ErrFencedLeaderEpoch):
+		return pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH, true
 	case errors.Is(err, replica.ErrNotEnoughReplicas):
 		return pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS, true
 	case errors.Is(err, replica.ErrUnconfirmed):
@@ -180,6 +215,8 @@ func errorCode(err error) (pb.ErrorCode, bool) {
 		return pb.ErrorCode_ERROR_CODE_INVALID_REQUEST, true
 	case errors.Is(err, storage.ErrOffsetOutOfRange):
 		return pb.ErrorCode_ERROR_CODE_OFFSET_OUT_OF_RANGE, true
+	case errors.Is(err, storage.ErrOutOfOrderSequence):
+		return pb.ErrorCode_ERROR_CODE_OUT_OF_ORDER_SEQUENCE, true
 	}
 	return pb.ErrorCode_ERROR_CODE_NONE, false
 }
