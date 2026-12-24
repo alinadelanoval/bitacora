@@ -82,14 +82,20 @@ type PartitionLog struct {
 	start    atomic.Int64
 	leo      atomic.Int64
 	hw       atomic.Int64
-	queue    chan writeReq
-	done     chan struct{} // se cierra cuando el escritor termina
-	saved    chan struct{} // se cierra cuando checkpointer termina
-	closing  chan struct{} // se cierra al empezar Close
-	once     sync.Once
-	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
-	opened   recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
-	retired  []*Segment   // segmentos borrados por un truncado; se cierran en Close
+	epochs   *epochCache
+	// producers es el estado de los productores con identidad; lo usa
+	// AppendAsLeader para descartar reintentos (ver producerTable).
+	producers *producerTable
+	// batches y duplicates son los contadores de Stats.
+	batches, duplicates atomic.Int64
+	queue               chan writeReq
+	done                chan struct{} // se cierra cuando el escritor termina
+	saved               chan struct{} // se cierra cuando checkpointer termina
+	closing             chan struct{} // se cierra al empezar Close
+	once                sync.Once
+	scanned             atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
+	opened              recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
+	retired             []*Segment   // segmentos borrados por un truncado; se cierran en Close
 	// hwSignal es el canal que se cerrará en el próximo avance del HW. Tras
 	// Close, es un canal ya cerrado que no se sustituye.
 	hwSignal atomic.Pointer[chan struct{}]
@@ -142,6 +148,8 @@ func Open(opts Options) (*PartitionLog, error) {
 
 // recover abre los segmentos de la carpeta, o crea el primero si no hay.
 func (l *PartitionLog) recover() ([]*Segment, error) {
+	l.epochs = newEpochCache(nil)
+	l.producers = newProducerTable()
 	entries, err := os.ReadDir(l.opts.Dir)
 	if err != nil {
 		return nil, err
@@ -175,11 +183,14 @@ func (l *PartitionLog) recover() ([]*Segment, error) {
 			return fail(fmt.Errorf("%w: el segmento %d no empieza donde termina el anterior (%d)",
 				record.ErrCorrupt, base, l.leo.Load()))
 		}
-		seg, rec, err := openSegment(l.opts.Dir, base, l.opts.IndexIntervalBytes, active)
+		seg, rec, err := openSegment(l.opts.Dir, base, l.opts.IndexIntervalBytes, active, l.producers)
 		if err != nil {
 			return fail(err)
 		}
 		segs = append(segs, seg)
+		for _, e := range rec.epochs {
+			l.epochs.assign(e.Epoch, e.StartOffset)
+		}
 		l.leo.Store(rec.next)
 		if active {
 			// La edad de un segmento recuperado se cuenta desde que se reabre.
@@ -269,6 +280,22 @@ func (l *PartitionLog) header(seg *Segment, pos int64) (record.Header, error) {
 func (l *PartitionLog) LogStartOffset() int64 { return l.start.Load() }
 func (l *PartitionLog) LogEndOffset() int64   { return l.leo.Load() }
 func (l *PartitionLog) HighWatermark() int64  { return l.hw.Load() }
+func (l *PartitionLog) LatestEpoch() int32    { return l.epochs.latest() }
+
+// EndOffsetForEpoch combina la caché con el LEO sin parar al escritor. El
+// escritor anota una época nueva antes de mover el LEO y lo baja antes de
+// quitar épocas al truncar, así que un LEO leído entre dos lecturas de la
+// caché que dan la misma lista es coherente con ella: ni atribuye a la última
+// época lotes de una que aún no ve, ni queda por detrás de donde empieza.
+func (l *PartitionLog) EndOffsetForEpoch(epoch int32) (int32, int64) {
+	for {
+		entries := l.epochs.entries.Load()
+		leo := l.leo.Load()
+		if l.epochs.entries.Load() == entries {
+			return endOffsetFor(*entries, epoch, leo)
+		}
+	}
+}
 
 // --- Escrituras: todas pasan por el escritor único ---------------------------------
 
@@ -404,9 +431,22 @@ func (l *PartitionLog) appendLeader(b []byte, epoch int32) writeRes {
 	record.SetBaseOffset(b, base)
 	record.SetLeaderEpoch(b, epoch)
 	h, _ := record.ParseHeader(b) // ya validado
+	// La comprobación de la secuencia y la escritura van juntas en el
+	// escritor único: ningún otro lote del productor puede colarse entre las
+	// dos, y el resultado no depende de si quien llama sigue esperando.
+	if hasIdentity(h) {
+		if dup, err := l.producers.check(h); errors.Is(err, ErrDuplicateSequence) {
+			l.duplicates.Add(1)
+			return writeRes{base: dup.BaseOffset, err: err}
+		} else if err != nil {
+			return writeRes{err: err}
+		}
+	}
 	if err := l.write(b); err != nil {
 		return writeRes{err: err}
 	}
+	l.epochs.assign(epoch, base) // antes que el LEO: ver EndOffsetForEpoch
+	l.producers.record(h)
 	l.leo.Store(h.NextOffset())
 	return writeRes{base: base}
 }
@@ -425,6 +465,8 @@ func (l *PartitionLog) appendFollower(batches [][]byte) error {
 		if err := l.write(b); err != nil {
 			return err
 		}
+		l.epochs.assign(h.PartitionLeaderEpoch, h.BaseOffset)
+		l.producers.record(h)
 		l.leo.Store(h.NextOffset())
 	}
 	return nil
@@ -444,6 +486,7 @@ func (l *PartitionLog) write(b []byte) error {
 	}
 	h, _ := record.ParseHeader(b) // ya validado
 	seg.index.maybeAdd(h.BaseOffset, pos)
+	l.batches.Add(1)
 	if l.opts.SyncEachAppend {
 		return seg.sync()
 	}
@@ -524,9 +567,13 @@ func (l *PartitionLog) truncate(offset int64) error {
 			return err
 		}
 		l.leo.Store(h.BaseOffset)
+		l.epochs.truncateFrom(h.BaseOffset)
+		l.producers.truncateFrom(h.BaseOffset)
 		return nil
 	}
 	l.leo.Store(nextOffsetOf(seg))
+	l.epochs.truncateFrom(l.leo.Load())
+	l.producers.truncateFrom(l.leo.Load())
 	return nil
 }
 
@@ -645,6 +692,11 @@ func (l *PartitionLog) Read(ctx context.Context, offset int64, maxBytes int, iso
 
 // Close deja de aceptar escrituras, espera a que el escritor termine las que
 // ya tiene, guarda el HW y cierra los segmentos. Es idempotente.
+// Stats devuelve los contadores del log desde que se abrió.
+func (l *PartitionLog) Stats() Stats {
+	return Stats{BatchesWritten: l.batches.Load(), DuplicatesDropped: l.duplicates.Load()}
+}
+
 func (l *PartitionLog) Close() error {
 	var err error
 	l.once.Do(func() {

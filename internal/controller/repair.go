@@ -38,10 +38,10 @@ func (c *Controller) repair(ctx context.Context) {
 			}
 			switch cmd := cmd.(type) {
 			case metadata.LeaderChange:
-				c.logger.Info("líder cambiado", "topic", t.Name, "partition", p.Index,
+				c.logger.Info("líder cambiado", "event", "leader_changed", "topic", t.Name, "partition", p.Index,
 					"from", p.Leader, "leader", cmd.Leader, "leader_epoch", p.LeaderEpoch+1, "isr", cmd.ISR)
 			case metadata.ISRChange:
-				c.logger.Info("ISR reducido", "topic", t.Name, "partition", p.Index,
+				c.logger.Info("ISR reducido", "event", "isr_shrunk", "topic", t.Name, "partition", p.Index,
 					"leader", p.Leader, "leader_epoch", p.LeaderEpoch, "from", p.ISR, "isr", cmd.ISR)
 			}
 		}

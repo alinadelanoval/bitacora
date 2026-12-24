@@ -25,6 +25,10 @@ service Controller {
   // ClusterStatus devuelve los metadatos del clúster tal como los ve el nodo
   // que responde. Lo atiende cualquier nodo.
   rpc ClusterStatus(ClusterStatusRequest) returns (ClusterStatusResponse);
+  // DescribeGroup devuelve un grupo de consumidores tal como lo ve el nodo que
+  // responde: sus miembros, lo que tiene cada uno y su progreso confirmado. Lo
+  // atiende cualquier nodo, con su copia de los metadatos.
+  rpc DescribeGroup(DescribeGroupRequest) returns (DescribeGroupResponse);
   // CreateTopic crea un tema. Cualquier nodo que recibe Admin.CreateTopic de
   // un cliente lo reenvía aquí al controlador activo, con la misma petición.
   rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse);
@@ -112,6 +116,38 @@ message Broker {
   bool fenced = 4;
 }
 
+message DescribeGroupRequest {
+  string group_id = 1;
+}
+
+message DescribeGroupResponse {
+  // ERROR_CODE_INVALID_REQUEST si el identificador no es válido. Un grupo en
+  // el que nadie ha entrado no es un error: no tiene miembros ni progreso.
+  bitacora.v1.ErrorCode error = 1;
+  // Nodo que responde e índice del log hasta el que está aplicada su copia.
+  string node_id = 2;
+  uint64 applied_index = 3;
+  // Época del grupo: sube con cada cambio de miembros o de suscripciones.
+  int32 group_epoch = 4;
+  // Miembros, ordenados por identificador.
+  repeated GroupMember members = 5;
+  // Progreso confirmado: el siguiente offset que el grupo debe leer de cada
+  // partición. No están las que no se han confirmado nunca.
+  repeated bitacora.v1.CommittedOffset offsets = 6;
+}
+
+message GroupMember {
+  string member_id = 1;
+  // Época del grupo a la que ha llegado el miembro: se queda atrás mientras
+  // le quedan particiones por dejar.
+  int32 member_epoch = 2;
+  repeated string topics = 3;
+  // Particiones que tiene, incluidas las que está dejando.
+  repeated bitacora.v1.TopicPartition current = 4;
+  // La parte de current que debe dejar.
+  repeated bitacora.v1.TopicPartition revoking = 5;
+}
+
 message CreateTopicRequest {
   // La petición del cliente, sin cambios: el mismo request_id deduplica los
   // reintentos aunque lleguen por nodos distintos.
@@ -152,4 +188,62 @@ message ElectLeaderResponse {
   string controller_id = 3;
   // Índice del log hasta el que estaba aplicada la imagen de la respuesta.
   uint64 applied_index = 4;
+}
+
+// Node da el estado de un nodo: sus réplicas locales y sus contadores. Lo
+// atiende cada nodo sobre sí mismo, en su puerto interno y en su dirección
+// para clientes, para que bitacora topics describe y las instantáneas de los
+// experimentos lleguen a todas las réplicas.
+service Node {
+  rpc Status(NodeStatusRequest) returns (NodeStatusResponse);
+}
+
+message NodeStatusRequest {
+  // Temas de los que se quieren las réplicas; vacío, todos.
+  repeated string topics = 1;
+}
+
+message NodeStatusResponse {
+  string node_id = 1;
+  // Réplicas locales, ordenadas por tema y partición.
+  repeated ReplicaStatus replicas = 2;
+  NodeCounters counters = 3;
+}
+
+message ReplicaStatus {
+  string topic = 1;
+  int32 partition = 2;
+  // «leader» o «follower».
+  string role = 3;
+  // Líder y época de líder de la imagen que dio el rol.
+  string leader_id = 4;
+  int32 leader_epoch = 5;
+  // Posiciones del log local.
+  int64 log_start_offset = 6;
+  int64 log_end_offset = 7;
+  int64 high_watermark = 8;
+  // Última época de líder que hay en el log local; -1 sin lotes.
+  int32 latest_epoch = 9;
+  // En la líder, el ISR con el que confirma; vacío en una seguidora.
+  repeated string isr_ids = 10;
+  // Lotes escritos y reintentos descartados en este log desde que se abrió.
+  int64 batches_written = 11;
+  int64 duplicates_dropped = 12;
+}
+
+// Contadores del nodo desde que arrancó.
+message NodeCounters {
+  // Lotes escritos en todas sus réplicas, de líder o de seguidora.
+  int64 batches_written = 1;
+  // Produce y Fetch rechazados por traer otra época de líder.
+  int64 epoch_rejections = 2;
+  // Reintentos de productores con identidad que no se escribieron.
+  int64 duplicates_dropped = 3;
+  // Produce rechazados por sobrecarga (RESOURCE_EXHAUSTED).
+  int64 overload_rejections = 4;
+  // Miembros de grupo expulsados por vencer su sesión o su plazo de
+  // reequilibrio; solo los cuenta el controlador.
+  int64 group_expulsions = 5;
+  // Escrituras en espera ahora.
+  int64 pending_writes = 6;
 }

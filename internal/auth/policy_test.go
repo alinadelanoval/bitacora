@@ -55,10 +55,12 @@ func TestPermissions_EveryMethodOfEveryService_HasARole(t *testing.T) {
 }
 
 // adminInternal son las RPC internas que también usa la CLI de
-// administración: la consulta de estado y el cambio de líder.
+// administración: las consultas de estado y el cambio de líder.
 var adminInternal = map[string]bool{
 	"/bitacora.controller.v1.Controller/ClusterStatus": true,
+	"/bitacora.controller.v1.Controller/DescribeGroup": true,
 	"/bitacora.controller.v1.Controller/ElectLeader":   true,
+	"/bitacora.controller.v1.Node/Status":              true,
 }
 
 // Ningún rol concede las capacidades de otro: los clientes no llegan a los
@@ -87,7 +89,7 @@ func TestPermissions_ContractTable(t *testing.T) {
 		{"/bitacora.v1.Log/Produce", []Role{RoleProducer}},
 		{"/bitacora.v1.Admin/InitProducerId", []Role{RoleProducer}},
 		{"/bitacora.v1.Log/Fetch", []Role{RoleConsumer}},
-		{"/bitacora.v1.Log/ListOffsets", []Role{RoleConsumer}},
+		{"/bitacora.v1.Log/ListOffsets", []Role{RoleConsumer, RoleAdmin}},
 		{"/bitacora.v1.Groups/Heartbeat", []Role{RoleConsumer}},
 		{"/bitacora.v1.Groups/CommitOffsets", []Role{RoleConsumer}},
 		{"/bitacora.v1.Groups/FetchCommittedOffsets", []Role{RoleConsumer}},
@@ -98,6 +100,8 @@ func TestPermissions_ContractTable(t *testing.T) {
 		{"/bitacora.raft.v1.Raft/AppendEntries", []Role{RoleNode}},
 		{"/bitacora.controller.v1.Controller/CreateTopic", []Role{RoleNode}},
 		{"/bitacora.controller.v1.Controller/ClusterStatus", []Role{RoleAdmin, RoleNode}},
+		{"/bitacora.controller.v1.Controller/DescribeGroup", []Role{RoleAdmin, RoleNode}},
+		{"/bitacora.controller.v1.Node/Status", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/ElectLeader", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/RegisterBroker", []Role{RoleNode}},
 		{"/bitacora.controller.v1.GroupCoordinator/ResetGroupOffsets", []Role{RoleNode}},

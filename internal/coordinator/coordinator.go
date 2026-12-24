@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alinadelanoval/bitacora/internal/controller"
@@ -87,6 +88,8 @@ type Coordinator struct {
 	mu     sync.Mutex
 	term   uint64 // término al que pertenecen groups; 0 si no es controlador
 	groups map[string]*sessions
+
+	expelled atomic.Int64 // miembros expulsados por plazo, para Expelled
 }
 
 // sessions son los plazos de los miembros de un grupo. Quien la tiene, por
@@ -111,6 +114,10 @@ func New(cfg Config, ml metadata.MetadataLog, status func() raft.Status, logger 
 	}
 	return &Coordinator{cfg: cfg, ml: ml, status: status, logger: logger, now: time.Now}
 }
+
+// Expelled es el número de miembros que este coordinador ha expulsado por
+// vencer su sesión o su plazo de reequilibrio desde que se creó.
+func (c *Coordinator) Expelled() int64 { return c.expelled.Load() }
 
 // HeartbeatInterval devuelve cada cuánto debe latir un miembro.
 func (c *Coordinator) HeartbeatInterval() time.Duration { return c.cfg.HeartbeatInterval }
@@ -217,18 +224,18 @@ func (c *Coordinator) logChanges(id string, old, next group.State) {
 	for _, m := range next.Members {
 		prev, ok := old.Member(m.ID)
 		if !ok {
-			log.Info("miembro nuevo", "member", m.ID, "topics", m.Topics)
+			log.Info("miembro nuevo", "event", "member_joined", "member", m.ID, "topics", m.Topics)
 		}
 		if len(m.Revoking) > 0 && !slices.Equal(prev.Revoking, m.Revoking) {
-			log.Info("particiones por dejar", "member", m.ID, "partitions", m.Revoking)
+			log.Info("particiones por dejar", "event", "member_revoking", "member", m.ID, "partitions", m.Revoking)
 		}
 		if !slices.Equal(prev.Current, m.Current) {
-			log.Info("asignación cambiada", "member", m.ID, "member_epoch", m.Epoch, "partitions", m.Current)
+			log.Info("asignación cambiada", "event", "assignment_changed", "member", m.ID, "member_epoch", m.Epoch, "partitions", m.Current)
 		}
 	}
 	for _, m := range old.Members {
 		if _, ok := next.Member(m.ID); !ok {
-			log.Info("miembro fuera del grupo", "member", m.ID, "partitions", m.Current)
+			log.Info("miembro fuera del grupo", "event", "member_left", "member", m.ID, "partitions", m.Current)
 		}
 	}
 }

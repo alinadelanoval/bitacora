@@ -29,10 +29,42 @@ para clientes (`--addr` de `bitacorad`) de cualquier nodo; el nodo lleva
   y repetirla con el mismo `--request-id` no crea un segundo tema.
 - `list` muestra cada tema con su número de particiones y de réplicas.
 - `describe` muestra, por partición, el líder, la época del líder, las
-  réplicas y el ISR.
+  réplicas y el ISR, tal como están en los metadatos. Debajo, una fila por
+  réplica con lo que dice su propio nodo (`Node.Status`, por la dirección que
+  anuncia `GetMetadata`): su rol, la época de líder con la que lo adoptó, la
+  última época de su log, su LEO, su high watermark y, en la líder, el ISR con
+  el que confirma. Si un nodo no responde o aún no ha abierto la réplica, su
+  fila sale con `?` y una línea dice por qué.
 
 `list` y `describe` responden con la imagen del nodo al que se pregunta, que
-puede ir algo atrasada.
+puede ir algo atrasada; la tabla de réplicas, con el estado de cada nodo en el
+momento en que responde.
+
+```sh
+bitacora group describe facturacion --addr 127.0.0.1:7101
+```
+
+`group describe` pregunta al nodo de `--addr`, en su puerto interno, por el
+grupo tal como lo ve: sus miembros, con su época, sus temas, las particiones
+que tienen y las que están dejando, y el progreso confirmado. Después pide a
+la líder de cada partición su high watermark (`ListOffsets`, por la dirección
+para clientes que anuncia el nodo) y muestra, por partición, quién la tiene,
+lo confirmado, el high watermark y el retraso: el high watermark menos lo
+confirmado, o todo lo visible si no hay nada confirmado. Si una líder no
+responde, su high watermark sale como `?` y una línea dice por qué. Con
+autenticación usa un token del rol `admin`.
+
+```text
+MIEMBRO  ÉPOCA  TEMAS    PARTICIONES          DEJANDO
+m1       5      pedidos  pedidos-0            -
+m2       4      pedidos  pedidos-1,pedidos-2  pedidos-2
+
+TEMA     PARTICIÓN  MIEMBRO  CONFIRMADO  HW  RETRASO
+pedidos  0          m1       10          15  5
+pedidos  1          m2       -           8   8
+
+época del grupo: 5 · respondió: n2 (imagen hasta el índice 40)
+```
 
 Código de salida: 0 si fue bien, 1 si el nodo no respondió o rechazó la orden
 (el error del contrato se muestra, como `ERROR_CODE_TOPIC_ALREADY_EXISTS`) y 2
