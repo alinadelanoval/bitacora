@@ -40,8 +40,9 @@ func loggerFrom(ctx context.Context) *slog.Logger {
 // partition.
 // Los servicios lo toman del contexto, de modo que todo lo que anoten durante
 // la llamada lleva esos atributos. Al terminar anota una línea con la
-// duración y el resultado: en Debug si fue bien, en Info con un error de
-// dominio o una cancelación, en Warn con cualquier otro estado de gRPC.
+// duración y el resultado: en Debug si fue bien o se rechazó por sobrecarga,
+// en Info con un error de dominio o una cancelación, en Warn con cualquier
+// otro estado de gRPC.
 func Logging(logger *slog.Logger, node string) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		id := requestID(ctx)
@@ -60,8 +61,14 @@ func Logging(logger *slog.Logger, node string) grpc.UnaryServerInterceptor {
 		level, result := slog.LevelDebug, []any{"duration", time.Since(start)}
 		if err != nil {
 			level = slog.LevelWarn
-			if status.Code(err) == codes.Canceled {
+			switch status.Code(err) {
+			case codes.Canceled:
 				level = slog.LevelInfo
+			case codes.ResourceExhausted:
+				// Una sobrecarga rechaza miles por segundo: anotar cada una
+				// añadiría trabajo justo entonces. El servicio anota el
+				// principio y el fin de cada sobrecarga.
+				level = slog.LevelDebug
 			}
 			result = append(result, "status", status.Code(err).String(), "error", err)
 		} else if r, ok := resp.(interface{ GetError() pb.ErrorCode }); ok && r.GetError() != pb.ErrorCode_ERROR_CODE_NONE {

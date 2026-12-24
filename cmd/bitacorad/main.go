@@ -70,6 +70,7 @@ type options struct {
 	tokens       string
 	clusterToken string
 	minISR       int  // --min-insync-replicas
+	maxPending   int  // --max-pending-writes
 	producerIDs  bool // --producer-ids
 }
 
@@ -88,13 +89,17 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
 	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
 	fs.IntVar(&o.minISR, "min-insync-replicas", 2, "réplicas sincronizadas que hacen falta para aceptar escrituras con ACKS_ALL")
-	fs.BoolVar(&o.producerIDs, "producer-ids", false, "atender InitProducerId; las líderes todavía no descartan lotes repetidos")
+	fs.IntVar(&o.maxPending, "max-pending-writes", server.DefaultMaxPendingWrites,
+		"escrituras en espera por nodo por encima de las cuales Produce responde RESOURCE_EXHAUSTED sin escribir; 0, sin límite")
+	fs.BoolVar(&o.producerIDs, "producer-ids", true, "atender InitProducerId (perfil completo); con false responde UNIMPLEMENTED, como el perfil básico")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	switch {
 	case o.minISR < 1:
 		return o, errors.New("--min-insync-replicas debe ser al menos 1")
+	case o.maxPending < 0:
+		return o, errors.New("--max-pending-writes no puede ser negativo")
 	case o.nodeID == "":
 		return o, errors.New("falta --node-id")
 	case o.clusterID == "":
@@ -249,8 +254,15 @@ func run(args []string) int {
 		}
 		admin.Register(pub)
 		pb.RegisterGroupsServer(pub, groupsSrv)
-		pb.RegisterLogServer(pub, server.NewLogService(replicas))
+		logSrv := server.NewLogService(replicas)
+		logSrv.SetMaxPendingWrites(o.maxPending)
+		pb.RegisterLogServer(pub, logSrv)
 		pb.RegisterReplicationServer(srv, server.NewReplicationService(replicas))
+		// El estado del nodo, en los dos puertos: la CLI lo pide a cada réplica
+		// por la dirección que anuncia GetMetadata.
+		status := server.NewNodeStatus(o.nodeID, replicas, logSrv, groups.Expelled)
+		status.Register(srv)
+		status.Register(pub)
 		go pub.Serve(pubLis)
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
