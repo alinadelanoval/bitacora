@@ -90,14 +90,35 @@ func (p *Partition) Log() storage.Log { return p.log }
 // LeaderEpoch es la época de líder con la que se escriben los lotes.
 func (p *Partition) LeaderEpoch() int32 { return p.cfg.Epoch }
 
+// EndOffsetForEpoch responde a una seguidora que pregunta dónde termina en
+// esta líder su última época (storage.Log.EndOffsetForEpoch). Una época
+// mayor que la de esta líder solo puede venir de una líder posterior: esta ya
+// no lo es y responde ErrNotLeader, igual que tras retirarse.
+func (p *Partition) EndOffsetForEpoch(epoch int32) (int32, int64, error) {
+	if epoch > p.cfg.Epoch {
+		return 0, 0, fmt.Errorf("%w: la seguidora tiene la época %d y esta réplica lidera la %d", ErrNotLeader, epoch, p.cfg.Epoch)
+	}
+	p.mu.Lock()
+	retired := p.retired
+	p.mu.Unlock()
+	if retired {
+		return 0, 0, fmt.Errorf("%w: la época %d ya terminó", ErrNotLeader, p.cfg.Epoch)
+	}
+	e, end := p.log.EndOffsetForEpoch(epoch)
+	return e, end, nil
+}
+
 // Append escribe un lote recibido de un productor y devuelve el offset de su
 // primer registro en cuanto está en el log de esta réplica. No espera a las
 // seguidoras: si esta réplica cae antes de que lo copien, el lote se pierde.
 //
-// Los errores del lote son los de storage.Log.AppendAsLeader (record.ErrCorrupt
-// y record.ErrInvalid), y no escriben nada. Si la réplica ya no es la líder,
-// ErrNotLeader, también sin escribir. Si el contexto vence con el lote ya
-// entregado al escritor, el resultado es indeterminado: puede haberse escrito.
+// Los errores del lote son los de storage.Log.AppendAsLeader (record.ErrCorrupt,
+// record.ErrInvalid y storage.ErrOutOfOrderSequence), y no escriben nada. Un
+// reintento de un lote que ya está en el log devuelve el offset base del
+// original con storage.ErrDuplicateSequence, también sin escribir. Si la
+// réplica ya no es la líder, ErrNotLeader, también sin escribir. Si el
+// contexto vence con el lote ya entregado al escritor, el resultado es
+// indeterminado: puede haberse escrito.
 func (p *Partition) Append(ctx context.Context, batch []byte) (int64, error) {
 	p.writing.RLock()
 	defer p.writing.RUnlock()
@@ -107,6 +128,9 @@ func (p *Partition) Append(ctx context.Context, batch []byte) (int64, error) {
 	default:
 	}
 	base, err := p.log.AppendAsLeader(ctx, batch, p.cfg.Epoch)
+	if errors.Is(err, storage.ErrDuplicateSequence) {
+		return base, err
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -121,12 +145,18 @@ func (p *Partition) Append(ctx context.Context, batch []byte) (int64, error) {
 // escribir. Una vez escrito, si vence el contexto devuelve su error y, si la
 // réplica deja de ser la líder, ErrUnconfirmed: en los dos casos el lote está
 // en el log y puede acabar confirmado o no.
+//
+// Un reintento de un lote que ya está en el log espera, igual que el
+// original, a que esté confirmado, y entonces devuelve el offset base del
+// original con storage.ErrDuplicateSequence: responder antes daría por
+// confirmado un lote que la líder podría perder.
 func (p *Partition) AppendCommitted(ctx context.Context, batch []byte) (int64, error) {
 	if n := p.isrSize(); n < p.cfg.MinISR {
 		return 0, fmt.Errorf("%w: hay %d y hacen falta %d", ErrNotEnoughReplicas, n, p.cfg.MinISR)
 	}
 	base, err := p.Append(ctx, batch)
-	if err != nil {
+	duplicate := errors.Is(err, storage.ErrDuplicateSequence)
+	if err != nil && !duplicate {
 		return 0, err
 	}
 	h, err := record.ParseHeader(batch) // ya validado: solo para saber cuántos registros tiene
@@ -141,6 +171,9 @@ func (p *Partition) AppendCommitted(ctx context.Context, batch []byte) (int64, e
 		done, err := p.committed(end)
 		if err != nil {
 			return 0, fmt.Errorf("lote en %d: %w", base, err)
+		}
+		if done && duplicate {
+			return base, storage.ErrDuplicateSequence
 		}
 		if done {
 			return base, nil
@@ -226,4 +259,21 @@ func (p *Partition) retire() {
 		p.retired = true
 		close(p.gone)
 	}
+}
+
+// CheckLeaderEpoch aplica a una petición de cliente la regla de épocas: una
+// época menor que la de esta líder viene de metadatos atrasados
+// (ErrFencedLeaderEpoch); una mayor, de una líder posterior que este nodo aún
+// no conoce (ErrNotLeader). Una época 0 o negativa es que el cliente no la
+// envió, y no se comprueba: los temas empiezan en la época 1.
+func (p *Partition) CheckLeaderEpoch(epoch int32) error {
+	switch {
+	case epoch <= 0:
+		return nil
+	case epoch < p.cfg.Epoch:
+		return fmt.Errorf("%w: la petición trae la época %d y esta réplica lidera la %d", ErrFencedLeaderEpoch, epoch, p.cfg.Epoch)
+	case epoch > p.cfg.Epoch:
+		return fmt.Errorf("%w: la petición trae la época %d y esta réplica lidera la %d", ErrNotLeader, epoch, p.cfg.Epoch)
+	}
+	return nil
 }

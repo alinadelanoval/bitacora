@@ -37,6 +37,17 @@ especifica la semántica de sus operaciones.
   [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md)):** `GetMetadataResponse`
   anuncia los nodos disponibles con su dirección para clientes, para llegar al
   líder de cada partición. Es un campo nuevo: los clientes 1.0 lo ignoran.
+- **1.2 (propuesta,
+  [ADR-017](decisions/ADR-017-epoca-de-lider-en-produce-y-fetch.md)):**
+  `FetchRequest` gana `leader_epoch`, y `Produce` y `Fetch` aplican la regla
+  de «Época de líder». Es un campo nuevo: un cliente 1.0 no lo envía y no se
+  comprueba.
+- **Aclaración propuesta
+  ([ADR-019](decisions/ADR-019-productor-idempotente.md)):** la regla de
+  «Identidad de productor»: qué lotes con identidad son reintentos
+  (`DUPLICATE_SEQUENCE`) y cuáles están fuera de orden
+  (`OUT_OF_ORDER_SEQUENCE`). Concreta los códigos y el formato de lote de la
+  1.0; no cambia la API.
 - **Aclaración propuesta
   ([ADR-011](decisions/ADR-011-creacion-de-temas-asincrona-en-los-lideres.md)):**
   crear un tema es asíncrono en los líderes. Justo después de `CreateTopic`,
@@ -72,14 +83,15 @@ implementación del perfil básico; nunca como superadas.
 
 | Operación | Perfil | `prototype/` (básico) | `bitacorad` (completo) | Caso en `contracttest/` |
 |---|---|---|---|---|
-| `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | básico: superada; completo: pendiente | 1, 6 y `ACKS_NONE` |
+| `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | básico: superada; deduplicación: superada; mínimo de réplicas: pendiente | 1, 6, 7 y `ACKS_NONE` |
 | `Fetch` | Básico | superada | superada | 1, 2, 6 |
-| `ListOffsets` | Básico | superada | pendiente | 3 |
-| `Heartbeat` | Básico | superada | pendiente | 4, 5 |
-| `CommitOffsets`, `FetchCommittedOffsets` | Básico | superada | pendiente | 4, 5 |
+| `ListOffsets` | Básico | superada | superada | 3 |
+| `Heartbeat` | Básico | superada | superada | 4, 5 |
+| `CommitOffsets`, `FetchCommittedOffsets` | Básico | superada | superada | 4, 5 |
 | `GetMetadata`, `CreateTopic` | Básico; épocas e ISR: completo | básico: superada; completo: no aplica | básico: superada; completo: pendiente | `CreateTopic` y `GetMetadata` |
-| `InitProducerId` | Completo | `UNIMPLEMENTED`, comprobado | `UNIMPLEMENTED`, comprobado; completo: pendiente | `InitProducerId` en el perfil básico |
-| `ResetGroupOffsets` | Básico | superada | pendiente | 3 (reprocesamiento) |
+| `InitProducerId` | Completo | `UNIMPLEMENTED`, comprobado | con `--producer-ids=false`, `UNIMPLEMENTED`, comprobado; completo: superada | `InitProducerId` en cada perfil |
+| `ResetGroupOffsets` | Básico | superada | superada | 3 (reprocesamiento) |
+| Autenticación y roles | Completo | no aplica | superada | 10 |
 
 «Pendiente» indica que la regla todavía no se ha comprobado, no que sea
 opcional. Los números son los de la tabla «Conformidad»; la prueba de cada uno
@@ -90,7 +102,18 @@ prototipo: `make contract` del 15/11/2026 (13 pruebas, todas superadas); el
 básico: 8 pruebas superadas (las de `Produce`, `Fetch`, `CreateTopic`,
 `GetMetadata` e `InitProducerId`, tres ejecuciones seguidas); las 5 restantes
 fallan con `UNIMPLEMENTED` porque `ListOffsets`, el servicio `Groups` y
-`ResetGroupOffsets` aún no existen en la versión nativa.
+`ResetGroupOffsets` aún no existen en la versión nativa. El 22/12/2026, con
+los grupos ya en la versión nativa, `make contract-native` supera 12 de 13 y
+solo falla `ListOffsets` (`UNIMPLEMENTED`). Ese mismo día,
+`make contract-native-auth` arranca los cinco nodos con autenticación y ejecuta
+la suite con el perfil completo y un token por rol: superan 11 de las 13
+pruebas anteriores y las 3 de la comprobación 10. Falla `ListOffsets`, y la de
+`InitProducerId` del perfil completo sigue pendiente. Con la identidad de
+productor, el mismo 22/12/2026: el perfil completo supera 16 pruebas, entre
+ellas la comprobación 7 y la de `InitProducerId`, y solo falla `ListOffsets`;
+el básico, arrancado con `--producer-ids=false`, sigue en 12 de 13. El
+24/12/2026, con `ListOffsets` en la versión nativa, el perfil básico supera
+las 13 pruebas y el completo, las 17 que le corresponden.
 
 ## Operaciones
 
@@ -102,7 +125,7 @@ implementadas.
 | Operación | Precondiciones | Resultado | Errores de dominio | Reintento | Visible después |
 |---|---|---|---|---|---|
 | `Produce` | Tema y partición existentes; `partition` presente; `acks` especificado; `timeout_ms > 0`; lote válido | Offset del primer registro del lote; `-1` con `ACKS_NONE` | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `CORRUPT_MESSAGE`, `NOT_LEADER`, `REQUEST_TIMED_OUT`; perfil completo: `NOT_ENOUGH_REPLICAS`, `FENCED_LEADER_EPOCH`, `OUT_OF_ORDER_SEQUENCE`, `DUPLICATE_SEQUENCE` | Con identidad de productor (perfil completo), sin duplicar. Sin identidad, puede duplicar | Cuando el high watermark cubre el lote |
-| `Fetch` | Tema y partición existentes; `partition` presente; `max_bytes > 0` | Lotes desde el que contiene `offset`, por debajo del high watermark | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `OFFSET_OUT_OF_RANGE`, `NOT_LEADER` | Sí | — |
+| `Fetch` | Tema y partición existentes; `partition` presente; `max_bytes > 0` | Lotes desde el que contiene `offset`, por debajo del high watermark | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `OFFSET_OUT_OF_RANGE`, `NOT_LEADER`; perfil completo: `FENCED_LEADER_EPOCH` | Sí | — |
 | `ListOffsets` | Partición existente; posición especificada | Primer offset disponible, high watermark o primer offset con timestamp igual o posterior al pedido; `-1` si no existe | `UNKNOWN_TOPIC_OR_PARTITION`, `INVALID_REQUEST`, `NOT_LEADER` | Sí | — |
 | `Heartbeat` | `group_id` y `member_id` válidos; `member_epoch ≥ -1`; al entrar, al menos un tema válido | Época del miembro, intervalo de latido, asignación utilizable y pendiente, época del grupo | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí, con el mismo `member_id` | En la asignación del miembro |
 | `CommitOffsets` | Miembro y época de miembro vigentes; particiones asignadas al miembro | Por partición, el mayor entre el offset confirmado y el pedido | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí | En `FetchCommittedOffsets` |
@@ -227,6 +250,49 @@ identidad no tiene protección contra duplicados.
 
 Una respuesta vacía indica que no hay registros disponibles en ese momento; no
 indica el final del tema.
+
+## Época de líder
+
+En el perfil completo, cada partición tiene una época de líder que sube en
+cada cambio de líder y que `GetMetadata` anuncia en `leader_epoch`. Un cliente
+puede enviarla en `ProduceRequest.leader_epoch` y `FetchRequest.leader_epoch`
+(desde 1.2). La líder, en la época `E`, responde según la época `e` recibida:
+
+| `e` | Respuesta |
+|---|---|
+| `e = E` | Atiende la petición. |
+| `0 < e < E` | `ERROR_CODE_FENCED_LEADER_EPOCH`, sin escribir ni leer: los metadatos del cliente están atrasados. |
+| `e > E` | `ERROR_CODE_NOT_LEADER`, sin escribir ni leer: hay una líder posterior que ese nodo aún no conoce. |
+| `e ≤ 0` | Atiende la petición sin comprobar la época. |
+
+En los dos rechazos, el cliente refresca los metadatos y reintenta. Una
+implementación sin épocas, como el prototipo, anuncia `leader_epoch = 0` y no
+rechaza nada por época.
+
+## Identidad de productor
+
+En el perfil completo, un productor puede obtener una identidad con
+`InitProducerId` y enviarla en la cabecera de cada lote (`producerId`,
+`producerEpoch`, `baseSequence`). La secuencia cuenta registros por
+partición: el primer registro de un lote lleva la secuencia siguiente a la del
+último registro del lote anterior, empezando en `0`, y después de
+`2^31 − 1` vuelve a `0`. La líder recuerda, por productor y partición, sus
+últimos 5 lotes:
+
+- Un lote cuyas secuencias primera y última coinciden con las de uno de ellos
+  es un reintento: no se escribe, y la respuesta es
+  `ERROR_CODE_DUPLICATE_SEQUENCE` con el `base_offset` del original, cuando el
+  original cumple el `acks` de la petición. El cliente lo trata como éxito.
+- Un lote cuya primera secuencia no es la siguiente a la del último recibe
+  `ERROR_CODE_OUT_OF_ORDER_SEQUENCE` sin escribirse: un hueco, un lote más
+  antiguo que los cinco, uno que solapa a otro o uno de una época de
+  productor anterior.
+- El primer lote de un productor en una partición, o el primero de una época
+  posterior, puede empezar en cualquier secuencia.
+- Tras un cambio de líder, la líder nueva reconoce los reintentos de los lotes
+  que tiene en su log.
+
+Un lote sin identidad no se compara con nada: reintentarlo puede duplicarlo.
 
 ## Grupos de consumidores
 
