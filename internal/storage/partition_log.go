@@ -86,14 +86,14 @@ type PartitionLog struct {
 	// producers es el estado de los productores con identidad; lo usa
 	// AppendAsLeader para descartar reintentos (ver producerTable).
 	producers *producerTable
-	queue    chan writeReq
-	done     chan struct{} // se cierra cuando el escritor termina
-	saved    chan struct{} // se cierra cuando checkpointer termina
-	closing  chan struct{} // se cierra al empezar Close
-	once     sync.Once
-	scanned  atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
-	opened   recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
-	retired  []*Segment   // segmentos borrados por un truncado; se cierran en Close
+	queue     chan writeReq
+	done      chan struct{} // se cierra cuando el escritor termina
+	saved     chan struct{} // se cierra cuando checkpointer termina
+	closing   chan struct{} // se cierra al empezar Close
+	once      sync.Once
+	scanned   atomic.Int64 // cabeceras leídas al buscar; lo usan las pruebas
+	opened    recovered    // lo que encontró Open en el segmento activo; lo usan las pruebas
+	retired   []*Segment   // segmentos borrados por un truncado; se cierran en Close
 	// hwSignal es el canal que se cerrará en el próximo avance del HW. Tras
 	// Close, es un canal ya cerrado que no se sustituye.
 	hwSignal atomic.Pointer[chan struct{}]
