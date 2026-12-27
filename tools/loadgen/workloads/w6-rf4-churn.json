@@ -1,0 +1,17 @@
+{
+  "name": "W6-RF4-CHURN",
+  "description": "Como W6-RF4-GRUPO, y cada 5 s sale un consumidor del grupo, por turno, y vuelve 5 s después.",
+  "topic": "w6rf4",
+  "partitions": 3,
+  "replication_factor": 4,
+  "acks": "all",
+  "concurrency": 4,
+  "duration_s": 30,
+  "max_writes": 0,
+  "timeout_ms": 5000,
+  "probe_interval_ms": 1000,
+  "probe_window": 500,
+  "idempotent": true,
+  "consumers": 3,
+  "churn_ms": 5000
+}

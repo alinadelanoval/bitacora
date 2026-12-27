@@ -36,6 +36,9 @@ type Workload struct {
 	// como si su proceso muriera: no confirma ni sale del grupo, y en su lugar
 	// entra otro con un identificador nuevo; 0, nunca.
 	ConsumerCrashEveryS int `json:"consumer_crash_every_s,omitempty"`
+	// ChurnMs hace entrar y salir a los consumidores: cada ChurnMs sale uno, por
+	// turno, y vuelve ChurnMs después. 0: no salen hasta el final.
+	ChurnMs int `json:"churn_ms,omitempty"`
 }
 
 // LoadWorkload lee una definición y rechaza campos desconocidos.
@@ -72,6 +75,10 @@ func (w Workload) Validate() error {
 		return fmt.Errorf("consumers no puede ser negativo")
 	case w.ConsumerCrashEveryS < 0 || (w.ConsumerCrashEveryS > 0 && w.Consumers < 1):
 		return fmt.Errorf("consumer_crash_every_s necesita al menos un consumidor")
+	case w.ChurnMs < 0 || (w.ChurnMs > 0 && w.Consumers < 2):
+		return fmt.Errorf("churn_ms necesita al menos dos consumidores")
+	case w.ChurnMs > 0 && w.ConsumerCrashEveryS > 0:
+		return fmt.Errorf("churn_ms y consumer_crash_every_s no se combinan")
 	}
 	if _, err := acksProto(w.Acks); err != nil {
 		return err

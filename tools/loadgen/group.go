@@ -68,6 +68,40 @@ func (r *recorder) read(rec client.ConsumerRecord) {
 		Offset: history.Int64(rec.Offset), Value: string(rec.Value)})
 }
 
+// stay es cuánto permanece en el grupo el miembro i, de n, en su estancia
+// número turn: la primera es más corta cuanto menor es i, para que salgan de
+// uno en uno, y las demás duran lo que tarda el turno en volver a él.
+func stay(churn time.Duration, i, n, turn int) time.Duration {
+	if turn == 0 {
+		return time.Duration(i+1) * churn
+	}
+	return time.Duration(n-1) * churn
+}
+
+// consumeWithChurn ejecuta el miembro i del grupo hasta que ctx termina. Con
+// ChurnMs, sale al acabar cada estancia y vuelve ChurnMs después.
+func consumeWithChurn(ctx context.Context, rt *router, w Workload, i int, crashEvery time.Duration,
+	start time.Time, out *history.Writer) (reads, crashes int, err error) {
+	member := fmt.Sprintf("lg-%d", i+1)
+	if w.ChurnMs == 0 {
+		return consume(ctx, rt, w, member, crashEvery, start, out)
+	}
+	churn := time.Duration(w.ChurnMs) * time.Millisecond
+	for turn := 0; ctx.Err() == nil; turn++ {
+		in, cancel := context.WithTimeout(ctx, stay(churn, i, w.Consumers, turn))
+		n, _, err := consume(in, rt, w, member, 0, start, out)
+		cancel()
+		if reads += n; err != nil {
+			return reads, 0, err
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(churn):
+		}
+	}
+	return reads, 0, nil
+}
+
 // consume ejecuta un miembro del grupo hasta que ctx termina: lee, anota cada
 // registro y deja que el consumidor confirme cada groupAutoCommit. Al terminar
 // lo cierra, que confirma lo leído y sale del grupo.
