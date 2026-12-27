@@ -203,11 +203,10 @@ func (l *Log) step(term uint64) {
 	if old == term {
 		return
 	}
-	node := string(l.node.Status().ID)
 	if term != 0 {
-		l.logger.Info("controlador activo", "node", node, "term", term,
+		l.logger.Info("controlador activo", "event", "controller_started", "term", term,
 			"applied_index", l.Current().Index())
 	} else {
-		l.logger.Info("deja de ser el controlador activo", "node", node, "term", old)
+		l.logger.Info("deja de ser el controlador activo", "event", "controller_stopped", "term", old)
 	}
 }

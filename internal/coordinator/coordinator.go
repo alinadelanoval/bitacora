@@ -224,18 +224,18 @@ func (c *Coordinator) logChanges(id string, old, next group.State) {
 	for _, m := range next.Members {
 		prev, ok := old.Member(m.ID)
 		if !ok {
-			log.Info("miembro nuevo", "member", m.ID, "topics", m.Topics)
+			log.Info("miembro nuevo", "event", "member_joined", "member", m.ID, "topics", m.Topics)
 		}
 		if len(m.Revoking) > 0 && !slices.Equal(prev.Revoking, m.Revoking) {
-			log.Info("particiones por dejar", "member", m.ID, "partitions", m.Revoking)
+			log.Info("particiones por dejar", "event", "member_revoking", "member", m.ID, "partitions", m.Revoking)
 		}
 		if !slices.Equal(prev.Current, m.Current) {
-			log.Info("asignación cambiada", "member", m.ID, "member_epoch", m.Epoch, "partitions", m.Current)
+			log.Info("asignación cambiada", "event", "assignment_changed", "member", m.ID, "member_epoch", m.Epoch, "partitions", m.Current)
 		}
 	}
 	for _, m := range old.Members {
 		if _, ok := next.Member(m.ID); !ok {
-			log.Info("miembro fuera del grupo", "member", m.ID, "partitions", m.Current)
+			log.Info("miembro fuera del grupo", "event", "member_left", "member", m.ID, "partitions", m.Current)
 		}
 	}
 }

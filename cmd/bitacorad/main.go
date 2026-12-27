@@ -214,8 +214,8 @@ func run(args []string) int {
 	if err != nil {
 		return fail("no se pudo escuchar en --raft-addr", err)
 	}
-	ml := metadata.NewLog(node, fsm, base)
-	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, base)
+	ml := metadata.NewLog(node, fsm, logger)
+	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, logger)
 	srv := grpc.NewServer(internalOpts...)
 	raft.NewGRPCServer(node, node).Register(srv)
 	ctrlSrv := controller.NewGRPCServer(ctrl, ml, node.Status)

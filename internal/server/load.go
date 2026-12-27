@@ -35,12 +35,12 @@ func (l *writeLimiter) acquire(ctx context.Context) bool {
 		l.pending.Add(-1)
 		l.rejected.Add(1)
 		if l.overloaded.CompareAndSwap(false, true) {
-			loggerFrom(ctx).Warn("nodo sobrecargado: se rechazan escrituras", "max_pending_writes", l.max)
+			loggerFrom(ctx).Warn("nodo sobrecargado: se rechazan escrituras", "event", "overload_started", "max_pending_writes", l.max)
 		}
 		return false
 	}
 	if l.overloaded.Load() && l.overloaded.CompareAndSwap(true, false) {
-		loggerFrom(ctx).Info("fin de la sobrecarga", "pending_writes", n, "rejected_total", l.rejected.Load())
+		loggerFrom(ctx).Info("fin de la sobrecarga", "event", "overload_ended", "pending_writes", n, "rejected_total", l.rejected.Load())
 	}
 	return true
 }

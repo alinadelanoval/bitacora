@@ -203,7 +203,7 @@ topics:
 				st := l.newState(log, want, p)
 				st.fetch = l.newFetcher(k, st)
 				set(k, st)
-				l.logger.Info("réplica abierta", "topic", k.topic, "partition", k.partition,
+				l.logger.Info("réplica abierta", "event", "replica_opened", "topic", k.topic, "partition", k.partition,
 					"role", want.String(), "leader", p.Leader, "leader_epoch", p.LeaderEpoch, "index", img.Index())
 			case p.LeaderEpoch < old.epoch:
 				// Una imagen nunca retrocede; si llegara una más vieja, se
@@ -218,13 +218,17 @@ topics:
 				st := l.newState(old.log, want, p)
 				st.fetch = l.newFetcher(k, st)
 				set(k, st)
-				l.logger.Info("cambio de rol", "topic", k.topic, "partition", k.partition,
+				l.logger.Info("cambio de rol", "event", "role_changed", "topic", k.topic, "partition", k.partition,
 					"from", old.role.String(), "role", want.String(), "leader", p.Leader,
 					"from_epoch", old.epoch, "leader_epoch", p.LeaderEpoch, "index", img.Index())
 			case old.part != nil:
 				// Misma época: solo puede haber cambiado el ISR.
+				prev := old.part.isrSnapshot()
 				if err := old.part.setISR(p.ISR); err != nil {
 					l.logger.Error("no se pudo adoptar el ISR", "topic", k.topic, "partition", k.partition, "err", err)
+				} else if !slices.Equal(prev, p.ISR) {
+					l.logger.Info("ISR adoptado", "event", "isr_adopted", "topic", k.topic, "partition", k.partition,
+						"leader_epoch", p.LeaderEpoch, "from", prev, "isr", p.ISR, "index", img.Index())
 				}
 			}
 		}
