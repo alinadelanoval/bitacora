@@ -31,6 +31,17 @@ En las 50 ejecuciones de la campaña (EXP-010 a 016 y 050 a 052), el Checker no 
 |---|---|---|
 | EXP-018, EXP-019 | F18, F15 con grupos | Aprobar la predicción y ejecutarlos con la carga con grupos |
 | EXP-017 | Confirmar sin esperar al ISR | Aprobar la predicción y ejecutarlo |
+| [EXP-030](../../../evidence/phase-2-native/EXP-030-f00-linea-base-con-grupo/record.md) | F0 con productor idempotente y grupo | Ejecutarlo |
+| [EXP-031](../../../evidence/phase-2-native/EXP-031-f02-cae-y-vuelve-la-lider/record.md) | F2, cae la líder y vuelve | Ejecutarlo |
+| [EXP-032](../../../evidence/phase-2-native/EXP-032-f03-seguidora-pausada/record.md) | F3, una seguidora se para y vuelve | Ejecutarlo |
+| [EXP-033](../../../evidence/phase-2-native/EXP-033-f07-sanar-y-reconciliar/record.md) | F7, la antigua líder se reconcilia | Ejecutarlo |
+| [EXP-034](../../../evidence/phase-2-native/EXP-034-f08-f09-respuestas-perdidas/record.md) | F8 y F9, respuestas perdidas | Ejecutarlo |
+| [EXP-035](../../../evidence/phase-2-native/EXP-035-f10-f11-cliente-con-la-antigua-lider/record.md) | F10 y F11, el cliente con la antigua líder | Ejecutarlo |
+| [EXP-036](../../../evidence/phase-2-native/EXP-036-f12-productores-concurrentes/record.md) | F12, 32 productores y cambio de líder | Ejecutarlo |
+| [EXP-037](../../../evidence/phase-2-native/EXP-037-f16-sobrecarga-sostenida/record.md) | F16, sobrecarga sostenida | Ejecutarlo |
+| [EXP-038](../../../evidence/phase-2-native/EXP-038-f17-amplificacion-por-reintentos/record.md) | F17, amplificación por reintentos | Ejecutarlo |
+| [EXP-039](../../../evidence/phase-2-native/EXP-039-f21-replica-autenticada/record.md) | F21, réplica de una escritura autenticada | Ejecutarlo |
+| [EXP-040](../../../evidence/phase-2-native/EXP-040-reinicio-de-consumidor/record.md) | Un consumidor muere sin confirmar | Ejecutarlo |
 
 ## Comparación con el prototipo
 
