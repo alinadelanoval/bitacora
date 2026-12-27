@@ -51,7 +51,7 @@ func (f creatorFunc) CreateTopic(ctx context.Context, r *pb.CreateTopicRequest) 
 }
 
 func TestAdminGetMetadata_NoTopics_AllTopicsSortedByName(t *testing.T) {
-	a := NewAdmin(fsmLog{withTopics(t)}, nil)
+	a := NewAdmin(fsmLog{withTopics(t)}, nil, nil)
 	resp, err := a.GetMetadata(t.Context(), &pb.GetMetadataRequest{})
 	if err != nil || resp.GetError() != pb.ErrorCode_ERROR_CODE_NONE || len(resp.GetTopics()) != 2 {
 		t.Fatalf("GetMetadata = %v, %v", resp, err)
@@ -69,7 +69,7 @@ func TestAdminGetMetadata_FencedAndUnfenced_ListsOnlyAvailableNodes(t *testing.T
 	f := withTopics(t) // n1–n3 registrados: arrancan cercados
 	applyCmd(t, f, 6, metadata.UnfenceBroker{Node: "n3", Epoch: 3})
 	applyCmd(t, f, 7, metadata.UnfenceBroker{Node: "n1", Epoch: 1})
-	a := NewAdmin(fsmLog{f}, nil)
+	a := NewAdmin(fsmLog{f}, nil, nil)
 	for _, req := range []*pb.GetMetadataRequest{{}, {Topics: []string{"a"}}} {
 		resp, err := a.GetMetadata(t.Context(), req)
 		if err != nil {
@@ -87,7 +87,7 @@ func TestAdminGetMetadata_FencedAndUnfenced_ListsOnlyAvailableNodes(t *testing.T
 }
 
 func TestAdminGetMetadata_UnknownTopic_UnknownTopicOrPartition(t *testing.T) {
-	a := NewAdmin(fsmLog{withTopics(t)}, nil)
+	a := NewAdmin(fsmLog{withTopics(t)}, nil, nil)
 	resp, err := a.GetMetadata(t.Context(), &pb.GetMetadataRequest{Topics: []string{"a", "nadie"}})
 	if err != nil || resp.GetError() != pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION || len(resp.GetTopics()) != 0 {
 		t.Errorf("GetMetadata = %v, %v; quiero UNKNOWN_TOPIC_OR_PARTITION sin temas", resp, err)
@@ -109,7 +109,7 @@ func TestAdminCreateTopic_LocalImageBehind_WaitsForAppliedIndex(t *testing.T) {
 		}()
 		return &pb.CreateTopicResponse{Metadata: &pb.TopicMetadata{Topic: "c"}}, 6, nil
 	})
-	a := NewAdmin(fsmLog{f}, creator)
+	a := NewAdmin(fsmLog{f}, creator, nil)
 	resp, err := a.CreateTopic(t.Context(), &pb.CreateTopicRequest{RequestId: "r3", Topic: "c", Partitions: 1, ReplicationFactor: 1})
 	if err != nil || resp.GetMetadata().GetTopic() != "c" {
 		t.Fatalf("CreateTopic = %v, %v", resp, err)
@@ -123,7 +123,7 @@ func TestAdminCreateTopic_NoController_Unavailable(t *testing.T) {
 	creator := creatorFunc(func(context.Context, *pb.CreateTopicRequest) (*pb.CreateTopicResponse, uint64, error) {
 		return nil, 0, errors.New("sin controlador")
 	})
-	a := NewAdmin(fsmLog{metadata.NewFSM()}, creator)
+	a := NewAdmin(fsmLog{metadata.NewFSM()}, creator, nil)
 	_, err := a.CreateTopic(t.Context(), &pb.CreateTopicRequest{RequestId: "r", Topic: "t", Partitions: 1, ReplicationFactor: 1})
 	if status.Code(err) != codes.Unavailable {
 		t.Errorf("estado = %v; quiero Unavailable", status.Code(err))
@@ -131,7 +131,7 @@ func TestAdminCreateTopic_NoController_Unavailable(t *testing.T) {
 }
 
 func TestAdminInitProducerID_BasicProfile_Unimplemented(t *testing.T) {
-	a := NewAdmin(fsmLog{metadata.NewFSM()}, nil)
+	a := NewAdmin(fsmLog{metadata.NewFSM()}, nil, nil)
 	if _, err := a.InitProducerId(t.Context(), &pb.InitProducerIdRequest{}); status.Code(err) != codes.Unimplemented {
 		t.Errorf("estado = %v; quiero Unimplemented", status.Code(err))
 	}

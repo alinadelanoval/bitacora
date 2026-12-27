@@ -21,10 +21,17 @@ evidence/<fase>/EXP-NNN-<nombre>/
     │   ├── loadgen.txt    salida del LoadGen
     │   ├── checker.json   veredicto del Checker por propiedad
     │   ├── checker.txt    el mismo veredicto, legible
-    │   └── nodes/         log JSON de cada nodo
+    │   ├── nodes/         log JSON de cada nodo
+    │   └── metrics/       estado de cada nodo antes, tras cada paso y al final
     ├── 2/
     └── …
 ```
+
+`metrics/` tiene una instantánea por momento (`before.json`, `step-NN.json`
+y `after.json`) con lo que cuenta cada nodo de sí mismo: sus réplicas con su
+LEO, su high watermark, su época y el ISR en la líder, sus contadores y lo que
+ve del clúster. El formato está en
+[`scripts/experiments/README.md`](../scripts/experiments/README.md), «Instantáneas».
 
 | Carpeta | Contenido |
 |---|---|

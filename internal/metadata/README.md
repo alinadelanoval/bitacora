@@ -23,7 +23,7 @@ metadatos.
   epoch. Un nodo registrado empieza cercado. Ante una entrada que no sabe
   aplicar, se detiene (`Failed`, `Err`) para no divergir de los demás nodos.
   `CreateTopic` trae las réplicas ya asignadas: la primera de cada partición
-  es su líder, el ISR empieza con todas y las épocas en cero. El tema guarda
+  es su líder, el ISR empieza con todas, la época de líder en 1 y la de partición en 0. El tema guarda
   el `request_id` de la petición que lo creó; un `CreateTopic` posterior con
   el mismo identificador no cambia nada y, con otro, se rechaza
   (`ErrTopicExists`). Así el efecto y su deduplicación están en la misma

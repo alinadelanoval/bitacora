@@ -116,14 +116,14 @@ func TestControllerRun_LeaderStopsHeartbeats_NextInISRLeadsAndOldOneDoesNotRetur
 	stopN1()
 
 	eventually(t, "otra líder", func() bool { return partition0(c).Leader == "n2" })
-	if p := partition0(c); p.LeaderEpoch != 1 || !slices.Equal(p.ISR, []string{"n2", "n3"}) {
-		t.Fatalf("p0 = %+v; se esperaba epoch 1 e ISR [n2 n3]", p)
+	if p := partition0(c); p.LeaderEpoch != 2 || !slices.Equal(p.ISR, []string{"n2", "n3"}) {
+		t.Fatalf("p0 = %+v; se esperaba epoch 2 e ISR [n2 n3]", p)
 	}
 	// n1 vuelve: queda disponible, pero n2 sigue siendo la líder.
 	beat(t, g, "n1")
 	eventually(t, "n1 disponible", func() bool { return !broker(t, c, "n1").Fenced })
 	time.Sleep(10 * cfg.CheckInterval)
-	if p := partition0(c); p.Leader != "n2" || p.LeaderEpoch != 1 || slices.Contains(p.ISR, "n1") {
+	if p := partition0(c); p.Leader != "n2" || p.LeaderEpoch != 2 || slices.Contains(p.ISR, "n1") {
 		t.Fatalf("p0 = %+v; se esperaba que n1 no recuperase nada por volver", p)
 	}
 }
@@ -137,7 +137,7 @@ func TestControllerRun_FencedLeaderLeftByAnotherController_Repaired(t *testing.T
 		t.Fatal(err)
 	}
 	eventually(t, "p0 pasa a n2", func() bool { return partition0(c).Leader == "n2" })
-	if p := partition0(c); p.LeaderEpoch != 1 || !slices.Equal(p.ISR, []string{"n2", "n3"}) {
+	if p := partition0(c); p.LeaderEpoch != 2 || !slices.Equal(p.ISR, []string{"n2", "n3"}) {
 		t.Fatalf("p0 = %+v", p)
 	}
 }

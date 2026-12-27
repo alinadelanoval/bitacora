@@ -112,7 +112,7 @@ func (c *Controller) syncLocked(now time.Time) bool {
 			c.sessions[b.Node] = session{epoch: b.Epoch, last: now}
 		}
 	}
-	c.logger.Info("tabla de sesiones nueva; periodo de gracia", "node", string(st.ID),
+	c.logger.Info("tabla de sesiones nueva; periodo de gracia", "event", "controller_sessions_reset",
 		"term", st.Term, "brokers", len(c.sessions), "grace_ms", c.cfg.SessionTimeout.Milliseconds())
 	return true
 }
@@ -165,7 +165,7 @@ func (c *Controller) Register(ctx context.Context, node, addr, incarnation strin
 	c.mu.Lock()
 	c.sessions[node] = session{epoch: b.Epoch, last: time.Now()}
 	c.mu.Unlock()
-	c.logger.Info("nodo registrado", "node", node, "broker_epoch", b.Epoch, "client_addr", addr)
+	c.logger.Info("nodo registrado", "event", "broker_registered", "broker", node, "broker_epoch", b.Epoch, "client_addr", addr)
 	return b.Epoch, nil
 }
 
@@ -197,13 +197,13 @@ func (c *Controller) Heartbeat(ctx context.Context, node string, epoch, applied 
 	var nc *metadata.NotControllerError
 	switch {
 	case err == nil:
-		c.logger.Info("nodo disponible", "node", node, "broker_epoch", epoch, "applied_index", applied)
+		c.logger.Info("nodo disponible", "event", "broker_unfenced", "broker", node, "broker_epoch", epoch, "applied_index", applied)
 		return false, nil
 	case errors.As(err, &nc):
 		return false, err
 	default:
 		// Sigue cercado; el siguiente heartbeat lo vuelve a intentar.
-		c.logger.Warn("no se pudo quitar el cercado", "node", node, "broker_epoch", epoch, "err", err)
+		c.logger.Warn("no se pudo quitar el cercado", "broker", node, "broker_epoch", epoch, "err", err)
 		return true, nil
 	}
 }
@@ -261,10 +261,10 @@ func (c *Controller) check(ctx context.Context) {
 		err := c.ml.Propose(pctx, metadata.FenceBroker{Node: e.b.Node, Epoch: e.b.Epoch})
 		cancel()
 		if err != nil {
-			c.logger.Warn("no se pudo cercar", "node", e.b.Node, "broker_epoch", e.b.Epoch, "err", err)
+			c.logger.Warn("no se pudo cercar", "broker", e.b.Node, "broker_epoch", e.b.Epoch, "err", err)
 			continue
 		}
-		c.logger.Info("nodo cercado por falta de heartbeats", "node", e.b.Node,
+		c.logger.Info("nodo cercado por falta de heartbeats", "event", "broker_fenced", "broker", e.b.Node,
 			"broker_epoch", e.b.Epoch, "silent_ms", e.silent.Milliseconds())
 	}
 }

@@ -1,0 +1,1 @@
+{"type":"CommitOffsets","v":1,"payload":{"group":"g","revision":4,"offsets":[{"topic":"pedidos","partition":0,"next":10},{"topic":"pedidos","partition":1,"next":0}]}}

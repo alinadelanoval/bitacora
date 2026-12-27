@@ -18,6 +18,11 @@ const (
 	OpProduce       = "produce"         // una escritura y su resultado
 	OpRead          = "read"            // un registro leído por un lector
 	OpFinalReadDone = "final_read_done" // la lectura final de una partición llegó a su HW
+	OpAcquire       = "acquire"         // un miembro de un grupo empieza a usar una partición
+	OpRelease       = "release"         // deja de usarla, o el coordinador lo expulsa, o muere
+	OpCommit        = "commit"          // un miembro confirma su progreso, y el resultado
+	OpReset         = "reset"           // un administrador fija la posición de un grupo
+	OpWatermark     = "watermark"       // high watermark que declara la líder de una partición
 )
 
 // Resultados de una escritura (docs/contract.md, «Resultado indeterminado»).
@@ -52,18 +57,28 @@ type Entry struct {
 	Result    string `json:"result,omitempty"`
 	Error     string `json:"error,omitempty"`
 	LatencyUs int64  `json:"latency_us,omitempty"`
-	// ElapsedUs: microsegundos desde el inicio de la carga hasta la respuesta,
+	// ElapsedUs: microsegundos desde el inicio de la carga hasta la respuesta o,
+	// en los eventos que no son peticiones, hasta que ocurren,
 	// con reloj monotónico. ts es la hora de pared, que puede saltar (por
 	// ejemplo, cuando WSL2 corrige su reloj): los intervalos se calculan con
 	// ElapsedUs.
 	ElapsedUs int64 `json:"elapsed_us,omitempty"`
 
-	// produce (offset devuelto, -1 si no es ok) y read (offset leído)
+	// produce (offset devuelto, -1 si no es ok), read (offset leído), commit y
+	// reset (siguiente offset que el grupo debe leer)
 	Offset *int64 `json:"offset,omitempty"`
 
 	// read
 	Reader string `json:"reader,omitempty"`
 	Value  string `json:"value,omitempty"`
+
+	// acquire, release, commit y reset; read, si lee un miembro de un grupo
+	Group       string `json:"group,omitempty"`
+	Member      string `json:"member,omitempty"`
+	MemberEpoch int32  `json:"member_epoch,omitempty"`
+
+	// watermark, con high_watermark
+	LeaderEpoch *int32 `json:"leader_epoch,omitempty"`
 
 	// final_read_done
 	StartOffset   *int64 `json:"start_offset,omitempty"`
@@ -75,6 +90,9 @@ type Entry struct {
 
 // Int64 devuelve un puntero a v, para los campos opcionales.
 func Int64(v int64) *int64 { return &v }
+
+// Int32 devuelve un puntero a v, para los campos opcionales.
+func Int32(v int32) *int32 { return &v }
 
 // Validate comprueba que la entrada tiene los campos de su tipo.
 func (e *Entry) Validate() error {
@@ -114,10 +132,34 @@ func (e *Entry) Validate() error {
 		if *e.StartOffset > *e.HighWatermark {
 			return fmt.Errorf("start_offset %d mayor que high_watermark %d", *e.StartOffset, *e.HighWatermark)
 		}
+	case OpAcquire, OpRelease, OpCommit, OpReset:
+		return e.validateGroup()
+	case OpWatermark:
+		if e.HighWatermark == nil || *e.HighWatermark < 0 || e.LeaderEpoch == nil {
+			return fmt.Errorf("watermark sin high_watermark o leader_epoch")
+		}
 	default:
 		return fmt.Errorf("op desconocida %q", e.Op)
 	}
 	return nil
+}
+
+// validateGroup comprueba los campos de un evento de grupo.
+func (e *Entry) validateGroup() error {
+	if e.Group == "" || e.Member == "" && e.Op != OpReset {
+		return fmt.Errorf("%s sin group o member", e.Op)
+	}
+	if e.Op == OpAcquire || e.Op == OpRelease {
+		return nil
+	}
+	if e.Offset == nil || *e.Offset < 0 {
+		return fmt.Errorf("%s sin offset", e.Op)
+	}
+	switch e.Result {
+	case ResultOK, ResultFail, ResultIndeterminate:
+		return nil
+	}
+	return fmt.Errorf("result desconocido %q", e.Result)
 }
 
 // Read lee un historial completo. Rechaza líneas mal formadas o con campos

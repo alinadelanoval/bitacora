@@ -171,6 +171,58 @@ func (s *GRPCServer) ElectLeader(ctx context.Context, req *controllerv1.ElectLea
 	}
 }
 
+// AlterPartition atiende el cambio de ISR que pide la líder de una partición.
+func (s *GRPCServer) AlterPartition(ctx context.Context, req *controllerv1.AlterPartitionRequest) (*controllerv1.AlterPartitionResponse, error) {
+	if req.GetTopic() == "" || req.GetLeaderId() == "" || len(req.GetIsrIds()) == 0 {
+		return &controllerv1.AlterPartitionResponse{Error: bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
+	}
+	p, err := s.c.AlterPartition(ctx, AlterPartitionRequest{Topic: req.GetTopic(), Partition: req.GetPartition(),
+		Leader: req.GetLeaderId(), LeaderEpoch: req.GetLeaderEpoch(), PartitionEpoch: req.GetPartitionEpoch(),
+		ISR: req.GetIsrIds()})
+	resp := &controllerv1.AlterPartitionResponse{}
+	if p.Leader != "" || len(p.Replicas) > 0 {
+		resp.Partition = partitionMetadata(p)
+	}
+	var nc *metadata.NotControllerError
+	switch {
+	case err == nil:
+	case errors.As(err, &nc):
+		setControllerTrailer(ctx, nc)
+		resp.Error, resp.ControllerId = bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER, nc.Leader
+	case errors.Is(err, ErrUnknownPartition):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION
+	case errors.Is(err, ErrStaleLeader):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH
+	case errors.Is(err, ErrStalePartitionEpoch):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_ILLEGAL_GENERATION
+	case errors.Is(err, ErrInvalidISR):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST
+	case errors.Is(err, metadata.ErrResultUnknown), ctx.Err() != nil:
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT
+	default:
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	return resp, nil
+}
+
+// InitProducerId atiende una petición de identidad reenviada por un nodo. Un
+// resultado desconocido es UNAVAILABLE, que hace que ese nodo la repita.
+func (s *GRPCServer) InitProducerId(ctx context.Context, req *controllerv1.InitProducerIdRequest) (*controllerv1.InitProducerIdResponse, error) {
+	id, err := s.c.InitProducerID(ctx, req.GetRequest().GetRequestId())
+	resp := &bitacorav1.InitProducerIdResponse{ProducerId: id}
+	var nc *metadata.NotControllerError
+	switch {
+	case err == nil:
+	case errors.As(err, &nc):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER
+	case errors.Is(err, ErrInvalidRequest):
+		resp.Error = bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST
+	default:
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	return &controllerv1.InitProducerIdResponse{Response: resp}, nil
+}
+
 // setControllerTrailer añade a la respuesta la dirección del controlador, si
 // se conoce.
 func setControllerTrailer(ctx context.Context, nc *metadata.NotControllerError) {

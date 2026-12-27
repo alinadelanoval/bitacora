@@ -142,8 +142,8 @@ func TestFailoverProcesses_LeaderKilledWhileProducing_NothingConfirmedIsLost(t *
 				t.Errorf("la líder nueva solo confirmó %d de 20", len(confirmed)-before)
 			}
 			m := partitionMeta(t, leader, topic, 0)
-			if m.GetLeaderEpoch() != 1 || len(m.GetIsrIds()) != 2 {
-				t.Errorf("metadatos %v; se esperaba epoch 1 y dos réplicas en el ISR", m)
+			if m.GetLeaderEpoch() != 2 || len(m.GetIsrIds()) != 2 {
+				t.Errorf("metadatos %v; se esperaba epoch 2 y dos réplicas en el ISR", m)
 			}
 			got := readAll(t, leader, topic)
 			for off, v := range confirmed {
@@ -187,7 +187,7 @@ func TestFailoverProcesses_FollowerKilled_WritesResumeWithTwoReplicas(t *testing
 	})
 	t.Logf("se vuelve a confirmar %v después de matar a la seguidora", time.Since(killed))
 	m := partitionMeta(t, leader, "pedidos", 0)
-	if m.GetLeaderId() != leader.ID || m.GetLeaderEpoch() != 0 || len(m.GetIsrIds()) != 2 {
+	if m.GetLeaderId() != leader.ID || m.GetLeaderEpoch() != 1 || len(m.GetIsrIds()) != 2 {
 		t.Fatalf("metadatos %v; se esperaba la misma líder y época, con dos réplicas en el ISR", m)
 	}
 }

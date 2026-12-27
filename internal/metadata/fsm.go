@@ -51,6 +51,19 @@ var ErrInvalidLeader = errors.New("metadata: líder o ISR no válidos")
 // cambia la imagen.
 var ErrInvalidISR = errors.New("metadata: ISR no válido")
 
+// ErrStaleGroup indica que un comando de grupo se decidió sobre una revisión del
+// grupo que ya no es la actual. El comando no cambia la imagen.
+var ErrStaleGroup = errors.New("metadata: revisión del grupo obsoleta")
+
+// ErrInvalidGroup indica que un comando de grupo no trae identificador, da una
+// partición a dos miembros, trae un offset negativo o fija la posición de un
+// grupo que tiene miembros. El comando no cambia la imagen.
+var ErrInvalidGroup = errors.New("metadata: cambio de grupo no válido")
+
+// ErrNoRequestID indica que una reserva de identificador no dice de qué petición
+// es. El comando no cambia la imagen.
+var ErrNoRequestID = errors.New("metadata: petición sin identificador")
+
 // FSM es la máquina de estados de metadatos: aplica los comandos del log en
 // orden y publica una imagen nueva tras cada uno.
 //
@@ -159,6 +172,14 @@ func apply(cur *Image, index uint64, cmd Command) (*Image, error) {
 		return leaderChange(cur, index, c)
 	case ISRChange:
 		return isrChange(cur, index, c)
+	case GroupChange:
+		return groupChange(cur, index, c)
+	case CommitOffsets:
+		return setOffsets(cur, index, c.Group, c.Revision, c.Offsets, false)
+	case ResetOffsets:
+		return setOffsets(cur, index, c.Group, c.Revision, c.Offsets, true)
+	case AllocateProducerID:
+		return allocateProducer(cur, index, c)
 	default:
 		return cur.at(index), fmt.Errorf("%w: %T", ErrUnknownCommand, cmd)
 	}
@@ -208,6 +229,10 @@ func createTopic(cur *Image, index uint64, c CreateTopic) (*Image, error) {
 			Replicas: slices.Clone(pa.Replicas),
 			ISR:      slices.Clone(pa.Replicas),
 			Leader:   pa.Replicas[0],
+			// La primera época es 1: en protobuf el 0 es también «sin
+			// rellenar», y una petición con época 0 no podría distinguirse
+			// de una que no la envía.
+			LeaderEpoch: 1,
 		}
 	}
 	return cur.withTopic(index, t), nil

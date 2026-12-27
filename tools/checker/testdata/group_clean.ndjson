@@ -1,0 +1,16 @@
+{"op":"produce","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"id":"a","acks":"all","result":"ok","offset":0,"elapsed_us":100}
+{"op":"produce","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"id":"b","acks":"all","result":"ok","offset":1,"elapsed_us":110}
+{"op":"produce","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"id":"c","acks":"all","result":"ok","offset":2,"elapsed_us":120}
+{"op":"watermark","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":130,"leader_epoch":0,"high_watermark":3}
+{"op":"acquire","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":200,"group":"g","member":"c1","member_epoch":1}
+{"op":"read","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":210,"group":"g","member":"c1","reader":"c1","offset":0,"value":"a"}
+{"op":"read","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":220,"group":"g","member":"c1","reader":"c1","offset":1,"value":"b"}
+{"op":"commit","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":300,"group":"g","member":"c1","member_epoch":1,"offset":2,"result":"ok"}
+{"op":"release","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":500,"group":"g","member":"c1"}
+{"op":"watermark","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":550,"leader_epoch":0,"high_watermark":3}
+{"op":"acquire","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":600,"group":"g","member":"c2","member_epoch":2}
+{"op":"read","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"elapsed_us":610,"group":"g","member":"c2","reader":"c2","offset":2,"value":"c"}
+{"op":"read","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"reader":"final","offset":0,"value":"a"}
+{"op":"read","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"reader":"final","offset":1,"value":"b"}
+{"op":"read","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"reader":"final","offset":2,"value":"c"}
+{"op":"final_read_done","ts":"2026-12-21T10:00:00Z","topic":"pedidos","partition":0,"start_offset":0,"high_watermark":3}

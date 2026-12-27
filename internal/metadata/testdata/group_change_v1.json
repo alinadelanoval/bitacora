@@ -1,0 +1,1 @@
+{"type":"GroupChange","v":1,"payload":{"group":"g","revision":4,"state":{"epoch":2,"members":[{"id":"c1","topics":["pedidos"],"epoch":2,"current":[{"topic":"pedidos","partition":0}]},{"id":"c2","topics":["pedidos"],"epoch":2,"current":[{"topic":"pedidos","partition":1}]}]}}}

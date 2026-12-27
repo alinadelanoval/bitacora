@@ -80,7 +80,7 @@ func TestGetMetadata_CreatedTopic_ReportsLeaderReplicasAndISR(t *testing.T) {
 func TestInitProducerID_BasicProfile_IsUnimplemented(t *testing.T) {
 	e := connect(t)
 	if e.profile == profileComplete {
-		t.Skip("pendiente: la comprobación del perfil completo llega con la identidad de productor (BIT-80)")
+		t.Skip("no aplica: en el perfil completo la comprueba TestInitProducerID_CompleteProfile_UniquePerRequestAndRepeatable")
 	}
 	_, err := e.c.Admin.InitProducerId(e.ctx(), &pb.InitProducerIdRequest{RequestId: name("req")})
 	if status.Code(err) != codes.Unimplemented {

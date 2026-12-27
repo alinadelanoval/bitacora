@@ -72,13 +72,13 @@ func TestLocalReconcile_TopicCreated_OpensOwnReplicasWithTheirRole(t *testing.T)
 	l := newLocal(t, "n3", ml, t.TempDir())
 	l.reconcile(context.Background(), ml.Current())
 
-	wantRole(t, l, 0, Follower, 0)
-	wantRole(t, l, 1, Follower, 0)
-	wantRole(t, l, 2, Leader, 0)
+	wantRole(t, l, 0, Follower, 1)
+	wantRole(t, l, 1, Follower, 1)
+	wantRole(t, l, 2, Leader, 1)
 	if _, _, ok := l.Role("pedidos", 3); ok {
 		t.Fatal("pedidos-3 abierta en n3, que no es réplica")
 	}
-	if p, err := l.Get("pedidos", 2); err != nil || p.LeaderEpoch() != 0 {
+	if p, err := l.Get("pedidos", 2); err != nil || p.LeaderEpoch() != 1 {
 		t.Fatalf("Get(pedidos-2) = %v, %v; se esperaba la réplica líder", p, err)
 	}
 	if _, err := l.Get("pedidos", 0); !errors.Is(err, ErrNotLeader) {
@@ -98,15 +98,15 @@ func TestLocalReconcile_LeaderChange_SwapsRolesAndEpoch(t *testing.T) {
 	n2 := newLocal(t, "n2", ml, t.TempDir())
 	n1.reconcile(context.Background(), ml.Current())
 	n2.reconcile(context.Background(), ml.Current())
-	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n1", "n2", "n3"}, LeaderEpoch: 0})
+	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n1", "n2", "n3"}, LeaderEpoch: 1})
 	n1.reconcile(context.Background(), ml.Current())
 	n2.reconcile(context.Background(), ml.Current())
 
-	wantRole(t, n1, 0, Follower, 1)
-	wantRole(t, n2, 0, Leader, 1)
+	wantRole(t, n1, 0, Follower, 2)
+	wantRole(t, n2, 0, Leader, 2)
 	p, err := n2.Get("pedidos", 0)
-	if err != nil || p.LeaderEpoch() != 1 {
-		t.Fatalf("Get en n2 = %v, %v; se esperaba la líder con epoch 1", p, err)
+	if err != nil || p.LeaderEpoch() != 2 {
+		t.Fatalf("Get en n2 = %v, %v; se esperaba la líder con epoch 2", p, err)
 	}
 	if _, err := n1.Get("pedidos", 0); !errors.Is(err, ErrNotLeader) {
 		t.Fatalf("Get en n1 = %v; se esperaba ErrNotLeader", err)
@@ -119,16 +119,16 @@ func TestLocalReconcile_ImagesSkipped_SameRoleNewEpochIsAChange(t *testing.T) {
 	l.reconcile(context.Background(), ml.Current())
 	old, _ := l.Get("pedidos", 2)
 
-	// Dos cambios entre dos imágenes procesadas: n4 lidera con epoch 1 y n3
-	// vuelve con epoch 2. El rol de n3 es el mismo antes y después.
-	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: "n4", ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: 0})
-	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: "n3", ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: 1})
+	// Dos cambios entre dos imágenes procesadas: n4 lidera con epoch 2 y n3
+	// vuelve con epoch 3. El rol de n3 es el mismo antes y después.
+	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: "n4", ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: 1})
+	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: "n3", ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: 2})
 	l.reconcile(context.Background(), ml.Current())
 
-	wantRole(t, l, 2, Leader, 2)
+	wantRole(t, l, 2, Leader, 3)
 	p, _ := l.Get("pedidos", 2)
-	if p == old || p.LeaderEpoch() != 2 {
-		t.Fatalf("la réplica sigue con epoch %d; se esperaba una réplica nueva con epoch 2", p.LeaderEpoch())
+	if p == old || p.LeaderEpoch() != 3 {
+		t.Fatalf("la réplica sigue con epoch %d; se esperaba una réplica nueva con epoch 3", p.LeaderEpoch())
 	}
 	if p.Log() != old.Log() {
 		t.Fatal("el cambio de epoch abrió otro log; debe reutilizar el mismo")
@@ -145,18 +145,18 @@ func TestLocalReconcile_Cancelled_ImageNotMarkedApplied(t *testing.T) {
 		t.Fatalf("Applied = %d tras una pasada cancelada; se esperaba 0", l.Applied())
 	}
 	l.reconcile(context.Background(), ml.Current())
-	wantRole(t, l, 2, Leader, 0)
+	wantRole(t, l, 2, Leader, 1)
 }
 
 func TestLocalReconcile_OlderImage_Ignored(t *testing.T) {
 	ml := cluster(t)
 	l := newLocal(t, "n3", ml, t.TempDir())
 	before := ml.Current()
-	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: "n4", ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: 0})
+	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: "n4", ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: 1})
 	l.reconcile(context.Background(), ml.Current())
 	l.reconcile(context.Background(), before)
 
-	wantRole(t, l, 2, Follower, 1)
+	wantRole(t, l, 2, Follower, 2)
 }
 
 func TestLocalRun_TopicCreatedAfterStart_OpenedAndClosedOnCancel(t *testing.T) {
@@ -217,12 +217,12 @@ func TestLocalGet_ConcurrentWithReconcile_NoRace(t *testing.T) {
 		if e%2 == 0 {
 			leader = "n4"
 		}
-		ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: leader, ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: e})
+		ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 2, Leader: leader, ISR: []string{"n3", "n4", "n5"}, LeaderEpoch: e + 1})
 		l.reconcile(ctx, ml.Current())
 	}
 	cancel()
 	<-done
-	wantRole(t, l, 2, Leader, 20)
+	wantRole(t, l, 2, Leader, 21)
 }
 
 // eventually espera a que cond se cumpla, como mucho 2 s.

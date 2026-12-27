@@ -242,7 +242,7 @@ func TestLocalReconcile_LeaderChange_RetiresTheOldLeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := appendCommitted(context.Background(), t, p, "a")
-	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n1", "n2", "n3"}, LeaderEpoch: 0})
+	ml.apply(t, metadata.LeaderChange{Topic: "pedidos", Partition: 0, Leader: "n2", ISR: []string{"n1", "n2", "n3"}, LeaderEpoch: 1})
 	l.reconcile(context.Background(), ml.Current())
 	if r := result(t, out); !errors.Is(r.err, ErrUnconfirmed) {
 		t.Fatalf("resultado %+v; se esperaba ErrUnconfirmed", r)

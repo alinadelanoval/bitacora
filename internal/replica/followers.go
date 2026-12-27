@@ -62,6 +62,7 @@ type followerState struct {
 	lastCaughtUp time.Time // última vez que se sabe que tenía todo lo de la líder
 	lastFetch    time.Time // cuándo llegó su última petición
 	lastFetchLEO int64     // LEO de la líder en ese momento
+	admitted     time.Time // cuándo volvió al ISR en esta época; su retraso cuenta desde ahí
 }
 
 // FollowerState es lo que la líder sabe de una seguidora: su LEO (el offset
@@ -140,10 +141,7 @@ func (p *Partition) ReplicaFetch(ctx context.Context, req FetchRequest) (storage
 // que una seguidora que copia sin pausa parezca rezagada solo porque la líder
 // recibe escrituras pequeñas continuamente.
 func (p *Partition) recordFetch(follower string, offset, leo int64) {
-	now := time.Now()
-	if p.now != nil {
-		now = p.now()
-	}
+	now := p.clock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.followers == nil {
@@ -160,6 +158,9 @@ func (p *Partition) recordFetch(follower string, offset, leo int64) {
 	st.lastFetchLEO = max(leo, st.lastFetchLEO)
 	st.lastFetch = now
 	p.followers[follower] = st
+	if p.cfg.CaughtUp != nil && !slices.Contains(p.isr, follower) && offset >= max(p.log.HighWatermark(), p.epochStart) {
+		p.cfg.CaughtUp()
+	}
 }
 
 // Follower devuelve lo que la líder sabe de la seguidora, y false si todavía

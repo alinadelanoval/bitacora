@@ -33,8 +33,8 @@ func TestFSMApply_CreateTopic_LeaderIsFirstReplicaAndISRIsAllReplicas(t *testing
 		t.Fatal("el tema no está en la imagen")
 	}
 	want := Topic{Name: "pedidos", RequestID: "r1", Created: 6, Partitions: []Partition{
-		{Index: 0, Replicas: []string{"n1", "n2", "n3"}, ISR: []string{"n1", "n2", "n3"}, Leader: "n1"},
-		{Index: 1, Replicas: []string{"n2", "n3", "n4"}, ISR: []string{"n2", "n3", "n4"}, Leader: "n2"},
+		{Index: 0, Replicas: []string{"n1", "n2", "n3"}, ISR: []string{"n1", "n2", "n3"}, Leader: "n1", LeaderEpoch: 1},
+		{Index: 1, Replicas: []string{"n2", "n3", "n4"}, ISR: []string{"n2", "n3", "n4"}, Leader: "n2", LeaderEpoch: 1},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tema = %+v\nquiero  %+v", got, want)

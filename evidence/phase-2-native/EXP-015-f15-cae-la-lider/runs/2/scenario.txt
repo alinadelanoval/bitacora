@@ -1,0 +1,5 @@
+# F15: cae la líder de la partición y no vuelve.
+wait 5s
+name old leader
+kill old
+wait 15s

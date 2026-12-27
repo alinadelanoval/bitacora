@@ -1,4 +1,4 @@
-# F5 y F7: la líder queda con un nodo que no es réplica, y se repara la red.
+# F5: la líder queda con un nodo que no es réplica; al final se repara la red.
 wait 5s
 name old leader
 partition old,spare | rest

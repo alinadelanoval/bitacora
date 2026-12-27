@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -300,8 +301,11 @@ func TestRun_Probe_RereadsOffsets(t *testing.T) {
 	if reread == 0 {
 		t.Fatal("el probe no relee ningún offset: I-01 quedaría sin evaluar")
 	}
-	if code, out := checker(t, path); code != 0 || !strings.Contains(out, "I-01") || strings.Contains(out, "not_evaluable") {
-		t.Fatalf("checker %d:\n%s", code, out)
+	code, out := checker(t, path)
+	for _, id := range []string{"I-01", "I-02", "I-03", "I-04", "I-08"} {
+		if ok, _ := regexp.MatchString(id+` .* verified `, out); code != 0 || !ok {
+			t.Errorf("%s sin comprobar; checker %d:\n%s", id, code, out)
+		}
 	}
 }
 

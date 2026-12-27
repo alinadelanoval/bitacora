@@ -1,6 +1,7 @@
 // Command bitacorad ejecuta un nodo del grupo de metadatos: el log en disco,
 // el término y el voto, la máquina de estados de metadatos, el controlador y
-// los servicios internos Raft y Controller sobre gRPC, en --raft-addr.
+// el coordinador de los grupos, con sus servicios internos sobre gRPC, en
+// --raft-addr.
 //
 // Uso:
 //
@@ -9,9 +10,9 @@
 //	    [--addr 127.0.0.1:9101] [--init]
 //
 // Con --addr, el nodo atiende en esa dirección el servicio público Admin
-// (GetMetadata y CreateTopic), se registra en el controlador con ella y le
-// envía un heartbeat cada segundo. Sin --addr, solo forma parte del grupo de
-// metadatos.
+// (GetMetadata, CreateTopic y ResetGroupOffsets) y el servicio Groups, se
+// registra en el controlador con ella y le envía un heartbeat cada segundo. Sin
+// --addr, solo forma parte del grupo de metadatos.
 //
 // Con --tokens y --cluster-token-file, toda llamada debe traer un token
 // (docs/confianza.md): los servicios internos solo aceptan el token de
@@ -39,13 +40,16 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/controller"
+	"github.com/alinadelanoval/bitacora/internal/coordinator"
 	"github.com/alinadelanoval/bitacora/internal/metadata"
 	"github.com/alinadelanoval/bitacora/internal/raft"
 	"github.com/alinadelanoval/bitacora/internal/replica"
@@ -66,7 +70,10 @@ type options struct {
 	// token de clúster. Van juntos: o los dos o ninguno.
 	tokens       string
 	clusterToken string
-	minISR       int // --min-insync-replicas
+	minISR       int           // --min-insync-replicas
+	lagTimeMax   time.Duration // --replica-lag-time-max
+	maxPending   int           // --max-pending-writes
+	producerIDs  bool          // --producer-ids
 }
 
 func parseFlags(args []string) (options, error) {
@@ -84,12 +91,20 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
 	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
 	fs.IntVar(&o.minISR, "min-insync-replicas", 2, "réplicas sincronizadas que hacen falta para aceptar escrituras con ACKS_ALL")
+	fs.DurationVar(&o.lagTimeMax, "replica-lag-time-max", replica.DefaultLagTimeMax, "cuánto puede pasar una seguidora sin estar al día antes de salir del ISR")
+	fs.IntVar(&o.maxPending, "max-pending-writes", server.DefaultMaxPendingWrites,
+		"escrituras en espera por nodo por encima de las cuales Produce responde RESOURCE_EXHAUSTED sin escribir; 0, sin límite")
+	fs.BoolVar(&o.producerIDs, "producer-ids", true, "atender InitProducerId (perfil completo); con false responde UNIMPLEMENTED, como el perfil básico")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	switch {
 	case o.minISR < 1:
 		return o, errors.New("--min-insync-replicas debe ser al menos 1")
+	case o.lagTimeMax <= 0:
+		return o, errors.New("--replica-lag-time-max debe ser positivo")
+	case o.maxPending < 0:
+		return o, errors.New("--max-pending-writes no puede ser negativo")
 	case o.nodeID == "":
 		return o, errors.New("falta --node-id")
 	case o.clusterID == "":
@@ -204,12 +219,14 @@ func run(args []string) int {
 	if err != nil {
 		return fail("no se pudo escuchar en --raft-addr", err)
 	}
-	ml := metadata.NewLog(node, fsm, base)
-	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, base)
+	ml := metadata.NewLog(node, fsm, logger)
+	ctrl := controller.New(controller.DefaultConfig(), ml, node.Status, logger)
 	srv := grpc.NewServer(internalOpts...)
 	raft.NewGRPCServer(node, node).Register(srv)
 	ctrlSrv := controller.NewGRPCServer(ctrl, ml, node.Status)
 	ctrlSrv.Register(srv)
+	groups := coordinator.New(coordinator.DefaultConfig(), ml, node.Status, logger)
+	controllerv1.RegisterGroupCoordinatorServer(srv, server.NewCoordination(groups))
 
 	var agent *controller.Agent
 	var replicas *replica.Local
@@ -232,12 +249,25 @@ func run(args []string) int {
 		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
 			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base, Peers: peersData,
-			MinInsyncReplicas: o.minISR,
+			MinInsyncReplicas: o.minISR, ISR: fwd, LagTimeMax: o.lagTimeMax,
 		}, ml)
 		pub := grpc.NewServer(publicOpts...)
-		server.NewAdmin(ml, fwd).Register(pub)
-		pb.RegisterLogServer(pub, server.NewLogService(replicas))
+		groupsSrv := server.NewGroups(fwd)
+		admin := server.NewAdmin(ml, fwd, groupsSrv)
+		if o.producerIDs {
+			admin.ServeProducerIDs(fwd)
+		}
+		admin.Register(pub)
+		pb.RegisterGroupsServer(pub, groupsSrv)
+		logSrv := server.NewLogService(replicas)
+		logSrv.SetMaxPendingWrites(o.maxPending)
+		pb.RegisterLogServer(pub, logSrv)
 		pb.RegisterReplicationServer(srv, server.NewReplicationService(replicas))
+		// El estado del nodo, en los dos puertos: la CLI lo pide a cada réplica
+		// por la dirección que anuncia GetMetadata.
+		status := server.NewNodeStatus(o.nodeID, replicas, logSrv, groups.Expelled)
+		status.Register(srv)
+		status.Register(pub)
 		go pub.Serve(pubLis)
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
@@ -261,6 +291,7 @@ func run(args []string) int {
 	var wg sync.WaitGroup
 	wg.Go(func() { ml.Run(ctx) })
 	wg.Go(func() { ctrl.Run(ctx) })
+	wg.Go(func() { groups.Run(ctx) })
 	if agent != nil {
 		wg.Go(func() { agent.Run(ctx) })
 	}

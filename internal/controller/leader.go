@@ -58,7 +58,7 @@ func (c *Controller) ElectLeader(ctx context.Context, topic string, partition in
 		return metadata.Partition{}, 0, fmt.Errorf("%w: otro cambio dejó a %s como líder de %s-%d",
 			ErrIneligibleLeader, p.Leader, topic, partition)
 	}
-	c.logger.Info("líder elegido", "topic", topic, "partition", partition, "leader", leader,
+	c.logger.Info("líder elegido", "event", "leader_elected", "topic", topic, "partition", partition, "leader", leader,
 		"leader_epoch", p.LeaderEpoch, "index", img.Index())
 	return p, img.Index(), nil
 }
