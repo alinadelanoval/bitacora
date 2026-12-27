@@ -33,6 +33,10 @@ antes del fallo llegara el último latido.
 - **Workload:** W5-RF4 (`tools/loadgen/workloads/w5-rf4.json`), con
   `-duration 45` para que la carga dure más que el escenario.
 - **Disparador y momento del fallo:** el corte `partition old,spare | rest` a los 5 s, durante 12 s, y `heal`, que solo deja la red como estaba. La carga sigue viendo a todos los nodos.
+- **Revisión de la predicción:** versionada en `5e5f1be` antes de ejecutar
+  (la versión ejecutada, `0e6a2d1`, la contiene). La revisora la aprobó el
+  2026-12-23 (#122), después de las ejecuciones y no antes, como pide el
+  procedimiento.
 - **Comando de reproducción y limpieza:**
 
   ```sh
