@@ -1,0 +1,3 @@
+{"ts":"2026-12-22T10:42:05.944599669Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-22T10:42:10.947559563Z","elapsed_ms":5002,"step":"kill follower","nodes":{"follower":"n2"}}
+{"ts":"2026-12-22T10:42:10.95018106Z","elapsed_ms":5005,"step":"wait 10s"}

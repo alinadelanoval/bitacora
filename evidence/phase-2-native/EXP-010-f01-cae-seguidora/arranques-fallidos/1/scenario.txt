@@ -1,0 +1,4 @@
+# F1: cae una seguidora y no vuelve.
+wait 5s
+kill follower
+wait 10s

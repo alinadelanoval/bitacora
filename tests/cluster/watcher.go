@@ -158,11 +158,19 @@ func roleIn(role string, p *pb.PartitionMetadata, c *Cluster) (string, error) {
 		if p.GetLeaderId() != "" {
 			return p.GetLeaderId(), nil
 		}
-	case RoleFollower:
+	case RoleFollower, RoleFollower2:
+		skip := 0
+		if role == RoleFollower2 {
+			skip = 1
+		}
 		for _, id := range p.GetIsrIds() {
-			if id != p.GetLeaderId() {
+			if id == p.GetLeaderId() {
+				continue
+			}
+			if skip == 0 {
 				return id, nil
 			}
+			skip--
 		}
 	case RoleFollowers:
 		out := slices.DeleteFunc(slices.Clone(p.GetReplicaIds()), func(id string) bool { return id == p.GetLeaderId() })

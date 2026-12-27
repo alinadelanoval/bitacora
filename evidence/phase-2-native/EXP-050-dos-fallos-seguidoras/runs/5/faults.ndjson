@@ -1,0 +1,6 @@
+{"ts":"2026-12-22T10:57:53.626488837Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-22T10:57:58.628769034Z","elapsed_ms":5002,"step":"name f1 follower","nodes":{"follower":"n2"}}
+{"ts":"2026-12-22T10:57:58.629294918Z","elapsed_ms":5002,"step":"name f2 follower2","nodes":{"follower2":"n3"}}
+{"ts":"2026-12-22T10:57:58.629323666Z","elapsed_ms":5002,"step":"kill f1","nodes":{"f1":"n2"}}
+{"ts":"2026-12-22T10:57:58.631178376Z","elapsed_ms":5004,"step":"kill f2","nodes":{"f2":"n3"}}
+{"ts":"2026-12-22T10:57:58.632680227Z","elapsed_ms":5006,"step":"wait 12s"}

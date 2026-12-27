@@ -3,7 +3,8 @@
 
 Arranca el gateway con una carpeta de datos nueva, lanza la carga con
 tools/loadgen y, si se pide, termina con SIGKILL el proceso worker de la
-réplica líder (`F1` / `F15`). Al acabar la carga ejecuta tools/checker y deja
+réplica líder (`F1` / `F15`), o el de la líder y una seguidora, o el de dos
+seguidoras (dos fallos simultáneos). Al acabar la carga ejecuta tools/checker y deja
 en la carpeta de salida:
 
     config.yaml      parámetros de la ejecución, versiones y commit
@@ -11,10 +12,11 @@ en la carpeta de salida:
     summary.json     resumen del LoadGen (rendimiento, latencia, errores)
     checker.json     informe del Checker; checker.txt, su versión en texto
     fault.json       caída inyectada, cambio de líder y hueco sin escrituras ok
+    resources.json   arranque del gateway, CPU y memoria de sus procesos
     nodes/           events.ndjson y controller.json del Controller, log del gateway
 
     python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/run-01 \\
-        --acks all --kill-after 10 [--task-retries 3]
+        --acks all --kill-after 10 [--task-retries 3] [--kill leader-follower]
 
 Sin --kill-after es la línea base (EXP-001). El código de salida es el del
 Checker (1 si alguna propiedad está violada) o 2 si la ejecución no se pudo
@@ -40,8 +42,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "test"))
+sys.path.insert(0, str(ROOT / "scripts" / "experiments"))
 
 from contract_ray import wait_for_listening  # noqa: E402
+from resources import Sampler, descendants, write as write_resources  # noqa: E402
 
 from prototype.actors.controller import CONTROLLER_NAME, EVENTS_FILE  # noqa: E402
 from prototype.actors.partition_replica import replica_actor_name  # noqa: E402
@@ -50,6 +54,7 @@ from prototype.config import NAMESPACE  # noqa: E402
 WORKLOAD = ROOT / "tools" / "loadgen" / "workloads" / "w5.json"
 PARTITION = 0
 CONDITION_TIMEOUT = 60  # s: plazo de cada espera por condición
+KILLS = ("leader", "leader-follower", "two-followers")
 
 
 def main() -> int:
@@ -59,6 +64,8 @@ def main() -> int:
     parser.add_argument("--duration", type=int, default=30, help="segundos de carga")
     parser.add_argument("--kill-after", type=float, default=0,
                         help="segundos de carga antes de matar a la líder; 0 = sin fallo")
+    parser.add_argument("--kill", choices=KILLS, default="leader",
+                        help="qué réplicas caen a la vez: la líder, la líder y una seguidora, o dos seguidoras")
     parser.add_argument("--task-retries", type=int, default=0, help="max_task_retries de las réplicas")
     parser.add_argument("--workload", type=Path, default=WORKLOAD)
     args = parser.parse_args()
@@ -81,12 +88,15 @@ def main() -> int:
                "BITACORA_REPLICA_TASK_RETRIES": str(args.task_retries)}
         env.pop("RAY_ADDRESS", None)            # siempre un nodo Ray propio
         gateway_log = open(out / "nodes" / "gateway.log", "w")
+        launched = time.monotonic()
         gateway = subprocess.Popen(
             [sys.executable, "-u", "-m", "prototype.gateway", "--listen", "127.0.0.1:0"],
             cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=gateway_log, text=True)
         try:
             endpoint = wait_for_listening(gateway)
-            log(f"gateway en {endpoint}")
+            startup_s = round(time.monotonic() - launched, 3)
+            log(f"gateway en {endpoint} tras {startup_s} s")
+            sampler = Sampler(lambda: descendants(gateway.pid)).start()
             started = time.monotonic()
             load = subprocess.Popen(
                 [loadgen, "-endpoint", endpoint, "-workload", str(args.workload), "-acks", args.acks,
@@ -96,11 +106,13 @@ def main() -> int:
 
             fault = {"injected": False}
             if args.kill_after:
-                fault = inject_leader_loss(out / "history.ndjson", data_dir, topic, started, args.kill_after)
+                fault = inject_loss(out / "history.ndjson", data_dir, topic, started, args.kill_after, args.kill)
 
             load_out, _ = load.communicate(timeout=args.duration + 2 * CONDITION_TIMEOUT)
             (out / "loadgen.txt").write_text(load_out)
             print(load_out, end="")
+            resources = sampler.stop()
+            write_resources(out / "resources.json", {"startup_s": startup_s, **resources})
             if load.returncode != 0:
                 log(f"el LoadGen terminó con {load.returncode}")
                 return 2
@@ -160,8 +172,9 @@ def write_config(out: Path, args, workload: dict) -> None:
         "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
         "command": " ".join([Path(sys.argv[0]).name, *sys.argv[1:]]),
         "workload": {**workload, "acks": args.acks, "duration_s": args.duration},
-        "fault": ({"scenario": "F1/F15", "signal": "SIGKILL", "target": "worker de la réplica líder",
-                   "after_s": args.kill_after} if args.kill_after else None),
+        "fault": ({"scenario": "F1/F15" if args.kill == "leader" else "dos fallos simultáneos",
+                   "signal": "SIGKILL", "target": f"workers de las réplicas ({args.kill})",
+                   "after_s": args.kill_after, "kill": args.kill} if args.kill_after else None),
         "prototype": {"replica_task_retries": args.task_retries,
                       "replication_timeout_ms": int(os.environ.get("BITACORA_REPLICATION_TIMEOUT_MS", 2000)),
                       "fsync_per_batch": os.environ.get("BITACORA_FSYNC", "0") == "1"},
@@ -192,24 +205,39 @@ def ok_writes(history: Path) -> int:
         return sum(1 for line in f if '"result":"ok"' in line)
 
 
-def inject_leader_loss(history: Path, data_dir: Path, topic: str, started: float, after: float) -> dict:
-    """Mata el worker de la líder cuando la carga lleva `after` segundos y ya
-    hay escrituras confirmadas; espera después a que el Controller registre el
-    cambio de líder."""
+def inject_loss(history: Path, data_dir: Path, topic: str, started: float, after: float, kill: str) -> dict:
+    """Mata los workers de las réplicas elegidas cuando la carga lleva `after`
+    segundos y ya hay escrituras confirmadas. Si cae la líder, espera después a
+    que el Controller registre el cambio de líder."""
     wait_for(lambda: time.monotonic() - started >= after and ok_writes(history) > 0,
              "carga en marcha con escrituras ok")
     ray.init(address="auto", namespace=NAMESPACE, log_to_driver=False)
     try:
         controller = ray.get_actor(CONTROLLER_NAME, namespace=NAMESPACE)
-        leader = ray.get(controller.describe_topic.remote(topic)).leaders[PARTITION]
-        replica = ray.get_actor(replica_actor_name(topic, PARTITION, leader), namespace=NAMESPACE)
-        pid = ray.get(replica.runtime_info.remote())["pid"]
+        info = ray.get(controller.describe_topic.remote(topic))
+        leader = info.leaders[PARTITION]
+        isr = list(info.isr[PARTITION])
+        followers = [n for n in isr if n != leader]
+        victims = {"leader": [leader], "leader-follower": [leader] + followers[:1],
+                   "two-followers": followers[:2]}[kill]
+        if len(victims) < (1 if kill == "leader" else 2):
+            raise RuntimeError(f"el ISR {isr} no tiene réplicas para --kill {kill}")
+        pids = {n: ray.get(ray.get_actor(replica_actor_name(topic, PARTITION, n),
+                                         namespace=NAMESPACE).runtime_info.remote())["pid"]
+                for n in victims}
         ok_before = ok_writes(history)
         killed_at = now()
-        os.kill(pid, signal.SIGKILL)
-        log(f"SIGKILL al worker de la líder {leader} (pid {pid}) con {ok_before} escrituras ok")
+        for pid in pids.values():               # una tras otra, sin esperas entre ellas
+            os.kill(pid, signal.SIGKILL)
+        log(f"SIGKILL a {', '.join(f'{n} (pid {p})' for n, p in pids.items())} con {ok_before} escrituras ok")
     finally:
         ray.shutdown()
+
+    fault = {"injected": True, "scenario": "F1/F15" if kill == "leader" else f"dos fallos: {kill}",
+             "killed_at": killed_at, "old_leader": leader, "killed": victims, "pids": pids,
+             "isr_before": isr, "ok_writes_before_kill": ok_before}
+    if leader not in victims:
+        return fault
 
     def leader_change():
         events = data_dir / EVENTS_FILE
@@ -223,8 +251,7 @@ def inject_leader_loss(history: Path, data_dir: Path, topic: str, started: float
 
     change = wait_for(leader_change, "cambio de líder en events.ndjson")
     log(f"nueva líder {change.get('leader')} (ISR {change.get('isr')})")
-    return {"injected": True, "scenario": "F1/F15", "killed_at": killed_at, "old_leader": leader, "pid": pid,
-            "ok_writes_before_kill": ok_before, "leader_change": change}
+    return {**fault, "leader_change": change}
 
 
 def ok_gaps(history: Path, killed_at: str | None) -> dict:

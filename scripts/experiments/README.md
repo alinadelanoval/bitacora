@@ -39,7 +39,8 @@ Uno por línea; lo que sigue a `#` es un comentario.
 | `kill X`, `restart X` | `SIGKILL`, y volver a arrancar sobre la misma carpeta |
 | `stop X`, `cont X`, `pause X 5s` | `SIGSTOP`, `SIGCONT` y los dos con una espera en medio |
 | `partition X,Y \| Z,rest` | Corta la red entre los dos grupos |
-| `cut X->Y`, `delay X->Y 200ms`, `drop X->Y` | Corta, retrasa o pierde las respuestas de lo que X pide a Y |
+| `cut X->Y`, `drop X->Y` | Corta o pierde las respuestas de lo que X pide a Y |
+| `delay X->Y 200ms` | Retrasa lo que X pide a Y en los dos sentidos: cada petición y cada respuesta llegan 200 ms tarde, así que una ida y vuelta tarda 400 ms más |
 | `heal` | Deshace todos los cambios en la red |
 
 Un nodo se nombra por su identificador (`n1`) o por su papel en la partición 0
@@ -68,6 +69,20 @@ python scripts/experiments/leader_loss.py --out evidence/local/EXP-001/all-1 --a
 python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/all-1 --acks all --kill-after 10
 # EXP-003: igual, con max_task_retries=3 en las réplicas
 python scripts/experiments/leader_loss.py --out evidence/local/EXP-003/run-1 --kill-after 10 --task-retries 3
+```
+
+`--kill` elige qué réplicas caen a la vez: `leader` (por defecto),
+`leader-follower` o `two-followers`, para los dos fallos simultáneos de la
+comparación. Las víctimas se eligen del ISR en el momento del fallo y se anotan
+en `fault.json`.
+
+`resources.json` guarda el arranque del gateway (desde que se lanza hasta que
+acepta conexiones) y, cada segundo, la memoria residente sumada y el tiempo de
+CPU de todos sus procesos descendientes, que incluyen los de Ray. Lo mide
+[`resources.py`](resources.py), que sirve también para la versión nativa:
+
+```sh
+python scripts/experiments/resources.py bitacorad 60 evidence/local/f00-1/resources.json
 ```
 
 La caída se dispara cuando la carga lleva `--kill-after` segundos **y** ya hay
