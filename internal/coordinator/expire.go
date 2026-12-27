@@ -76,8 +76,9 @@ func (c *Coordinator) expireGroup(ctx context.Context, id string) error {
 		return err
 	}
 	for m, reason := range expired {
+		c.expelled.Add(1)
 		delete(s.members, m)
-		c.logger.Info("miembro expulsado", "group", id, "member", m, "reason", reason, "generation", st.Epoch)
+		c.logger.Info("miembro expulsado", "event", "member_expelled", "group", id, "member", m, "reason", reason, "generation", st.Epoch)
 	}
 	return nil
 }

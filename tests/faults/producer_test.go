@@ -147,8 +147,8 @@ func TestProducerProcesses_KeyedMessagesAndLeaderChange_DeliveredToTheLeaders(t 
 		t.Fatalf("ElectLeader: %v %v", er, err)
 	}
 	// ElectLeader responde cuando el controlador aplica el cambio. Hasta que
-	// el líder antiguo lo aplica también, sigue aceptando escrituras: la
-	// validación del epoch de líder en cada Produce todavía no existe. Se
+	// el líder antiguo lo aplica también, sigue aceptando escrituras de quien
+	// traiga su época, y la caché del productor aún tiene esa (ADR-017). Se
 	// espera a que los dos nodos afectados hayan cambiado el rol de su réplica.
 	for _, id := range []string{p0.GetLeaderId(), target} {
 		n := c.byID(id)

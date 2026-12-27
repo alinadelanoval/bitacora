@@ -255,7 +255,7 @@ func (f *fetcher) truncate(ctx context.Context, offset int64) error {
 	if err := f.log.TruncateTo(ctx, offset); err != nil {
 		return fmt.Errorf("truncar de %d a %d: %w", leo, offset, err)
 	}
-	f.logger.Info("log truncado", "topic", f.k.topic, "partition", f.k.partition,
+	f.logger.Info("log truncado", "event", "log_truncated", "topic", f.k.topic, "partition", f.k.partition,
 		"leader", f.leader, "leader_epoch", f.epoch, "from", leo, "to", f.log.LogEndOffset(), "high_watermark", hw)
 	return nil
 }

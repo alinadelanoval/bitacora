@@ -38,6 +38,12 @@ type Log interface {
 	// de su primer registro. Valida el lote con record.Validate y, si no la
 	// supera, no escribe nada: record.ErrCorrupt (versión, longitud o CRC) o
 	// record.ErrInvalid (una regla de forma del contrato).
+	//
+	// Un lote con identidad de productor se compara antes con los últimos
+	// ProducerWindow lotes de ese productor en el log, en la misma operación
+	// que lo escribe: si repite uno, no se escribe y devuelve el offset base
+	// del original con ErrDuplicateSequence; si su secuencia no es la
+	// siguiente, ErrOutOfOrderSequence sin escribir. Ver producerTable.
 	AppendAsLeader(ctx context.Context, batch []byte, leaderEpoch int32) (baseOffset int64, err error)
 
 	// AppendAsFollower añade lotes ya numerados por la líder, sin tocarlos.
@@ -90,8 +96,20 @@ type Log interface {
 	//     siguiente).
 	EndOffsetForEpoch(epoch int32) (leaderEpoch int32, endOffset int64)
 
+	// Stats son los contadores del log desde que se abrió.
+	Stats() Stats
+
 	// Close detiene el escritor y cierra los archivos.
 	Close() error
+}
+
+// Stats son los contadores de un log desde que se abrió.
+type Stats struct {
+	// BatchesWritten son los lotes escritos, de líder o de seguidora.
+	BatchesWritten int64
+	// DuplicatesDropped son los reintentos de un productor con identidad que
+	// AppendAsLeader no escribió por repetir un lote del log.
+	DuplicatesDropped int64
 }
 
 // Isolation decide hasta dónde lee Read.

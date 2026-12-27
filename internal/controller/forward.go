@@ -13,6 +13,7 @@ import (
 	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/raft"
+	"github.com/alinadelanoval/bitacora/internal/replica"
 )
 
 // forwardBackoff es la espera entre dos intentos de llegar al controlador
@@ -112,6 +113,26 @@ func (f *Forwarder) InitProducerID(ctx context.Context, req *bitacorav1.InitProd
 		return r.GetResponse(), err
 	})
 }
+
+// AlterISR lleva al controlador activo el cambio de ISR que pide una líder
+// de este nodo (implementa replica.ISRAlterer). Repetirlo es seguro: si ya se
+// aplicó, la época de partición ha subido y el controlador lo rechaza.
+func (f *Forwarder) AlterISR(ctx context.Context, req replica.AlterISRRequest) error {
+	resp, err := Route(ctx, f, func(ctx context.Context, c grpc.ClientConnInterface) (*controllerv1.AlterPartitionResponse, error) {
+		return controllerv1.NewControllerClient(c).AlterPartition(ctx, &controllerv1.AlterPartitionRequest{
+			Topic: req.Topic, Partition: req.Partition, LeaderId: req.Leader, LeaderEpoch: req.LeaderEpoch,
+			PartitionEpoch: req.PartitionEpoch, IsrIds: req.ISR})
+	})
+	if err != nil {
+		return err
+	}
+	if code := resp.GetError(); code != bitacorav1.ErrorCode_ERROR_CODE_NONE {
+		return fmt.Errorf("controller: AlterPartition: %v", code)
+	}
+	return nil
+}
+
+var _ replica.ISRAlterer = (*Forwarder)(nil)
 
 // call envía req al servicio Controller del nodo target, o lo atiende aquí si
 // target es este nodo.
