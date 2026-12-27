@@ -12,6 +12,7 @@ import (
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/record"
+	"github.com/alinadelanoval/bitacora/internal/storage"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 )
 
@@ -19,6 +20,8 @@ import (
 // autenticada) sobre cinco procesos bitacorad con autenticación: en cada ronda,
 // alguien que ha capturado una escritura legítima (con su token y sus bytes) la
 // reenvía tal cual exp039Replays veces, con identidad de productor y sin ella.
+// Al final reenvía otra vez la primera petición con identidad, que para
+// entonces ya está fuera de la ventana de deduplicación.
 // Escribe una línea NDJSON por ronda en $BITACORA_EXP039_OUT/runs.ndjson y el
 // resumen en summary.json. Sin esa variable, no se ejecuta.
 //
@@ -89,7 +92,11 @@ type exp039Summary struct {
 	IdemCopies  map[int]int `json:"idem_copies"`  // copias → valores con ese número de copias
 	PlainCopies map[int]int `json:"plain_copies"` // ídem
 	Records     int         `json:"records"`
-	FinishedAt  time.Time   `json:"finished_at"`
+	// LateReplay es la respuesta al reenvío tardío de la primera petición
+	// con identidad, cuando ya hay más de storage.ProducerWindow lotes más
+	// nuevos del mismo productor.
+	LateReplay string    `json:"late_replay,omitempty"`
+	FinishedAt time.Time `json:"finished_at"`
 }
 
 func runEXP039(t *testing.T, rounds int, enc *json.Encoder) exp039Summary {
@@ -153,11 +160,15 @@ func runEXP039(t *testing.T, rounds int, enc *json.Encoder) exp039Summary {
 	}
 
 	sum := exp039Summary{Rounds: rounds, Replays: exp039Replays}
+	var first *pb.ProduceRequest
 	for r := range rounds {
 		rec := exp039Round{Round: r}
 		// Con identidad: el original y sus reenvíos idénticos.
 		idem := request(fmt.Sprintf("idem-%03d", r), record.Producer{ID: id.GetProducerId(),
 			Epoch: int16(id.GetProducerEpoch()), BaseSequence: int32(r)})
+		if r == 0 {
+			first = idem
+		}
 		orig := send(producer, idem)
 		rec.IdemOriginalOK, rec.IdemOffset = orig.GetError() == pb.ErrorCode_ERROR_CODE_NONE, orig.GetBaseOffset()
 		for range exp039Replays {
@@ -191,6 +202,12 @@ func runEXP039(t *testing.T, rounds int, enc *json.Encoder) exp039Summary {
 		sum.IdemOther += rec.IdemOther
 		sum.PlainWritten += rec.PlainWritten
 		sum.PlainOther += rec.PlainOther
+	}
+
+	// Reenvío tardío: la primera petición con identidad, cuando ya quedó fuera
+	// de la ventana de lotes que la líder recuerda de cada productor.
+	if rounds > storage.ProducerWindow {
+		sum.LateReplay = send(attacker, first).GetError().String()
 	}
 
 	// Lectura final: cuántas copias de cada valor quedaron en el log.
