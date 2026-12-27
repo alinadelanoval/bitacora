@@ -7,6 +7,7 @@ import (
 	"time"
 
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/replica"
 	clustertest "github.com/alinadelanoval/bitacora/tests/cluster"
 )
 
@@ -20,6 +21,10 @@ const isrLag = 1500 * time.Millisecond
 // controlador la cerque, y después siguen con dos réplicas. Al continuar
 // (SIGCONT), se pone al día y la líder la readmite; la líder y su época no
 // cambian en ningún momento.
+// followerMaxWait es lo que una seguidora al día espera en cada ReplicaFetch
+// si no hay nada nuevo.
+const followerMaxWait = replica.FetchMaxWait
+
 func TestISRProcesses_FollowerPaused_LeavesTheISRAndReturns(t *testing.T) {
 	c := startCluster(t, clustertest.Config{Clients: true, Args: []string{"--replica-lag-time-max", isrLag.String()}})
 	ctrl := c.controllerNode(nil)
@@ -61,8 +66,10 @@ func TestISRProcesses_FollowerPaused_LeavesTheISRAndReturns(t *testing.T) {
 		t.Fatalf("ISR %v; se esperaba sin %s", m.GetIsrIds(), follower.ID)
 	case m.GetLeaderId() != leader.ID || m.GetLeaderEpoch() != before.GetLeaderEpoch():
 		t.Fatalf("metadatos %v; la líder y su época no debían cambiar", m)
-	case out < isrLag:
-		t.Fatalf("salió del ISR a los %v, antes de replica.lag.time.max (%v)", out, isrLag)
+	case out < isrLag-followerMaxWait:
+		// El plazo cuenta desde la última vez que la seguidora estuvo al día,
+		// que puede ser hasta una espera de ReplicaFetch antes de pausarla.
+		t.Fatalf("salió del ISR a los %v, antes de replica.lag.time.max (%v) menos una espera de copia", out, isrLag)
 	case out > 5*time.Second:
 		t.Fatalf("se volvió a confirmar a los %v: lo explica el cercado, no el retraso", out)
 	}

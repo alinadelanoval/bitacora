@@ -20,7 +20,11 @@ Escenarios de fallo controlado automatizados (`F1`, `F2`, `F5`, `F7`, `F8`,
   usa, y no necesitan red externa.
 - `partition_test.go`: la líder de una partición queda en minoría por un corte de
   red, con clientes a los dos lados (`F5`), y la red sana (`F7`). Solo la mayoría
-  confirma, y al sanar no falta nada de lo confirmado (`I-03`, `I-04`).
+  confirma, y al sanar no falta nada de lo confirmado (`I-03`, `I-04`). La
+  antigua líder borra lo que escribió sola y acaba con el mismo log (`AI-05`).
+- `truncation_test.go`: una líder escribe lotes que nadie copia, muere y se
+  reinicia con otra ya elegida (`F2`). Los borra y acaba con el mismo log que la
+  nueva (`I-01`, `I-04`, `AI-05`).
 - `groups_test.go`: grupos de consumidores contra cinco nodos. Un consumidor que
   muere en silencio, el controlador parado, y consumidores que entran, salen y
   mueren sin parar mientras muere el controlador (`F18`): ninguna partición la

@@ -110,4 +110,13 @@ func TestPartitionProcesses_LeaderInMinority_OnlyTheMajorityConfirms(t *testing.
 		}
 	}
 	t.Logf("%d lotes confirmados, todos en su offset", len(confirmed))
+
+	// La antigua líder borra lo que escribió sola y copia lo de la nueva: las
+	// tres réplicas acaban con el mismo contenido.
+	var nodes []*node
+	for _, id := range replicas {
+		nodes = append(nodes, c.byID(id))
+	}
+	waitIdentical(t, leader, nodes, "la antigua líder tiene el mismo log que la nueva")
+	wantTruncated(t, old)
 }

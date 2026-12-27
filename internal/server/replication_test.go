@@ -77,3 +77,28 @@ func TestOffsetForLeaderEpoch_Rejections_ReturnTheirErrorCode(t *testing.T) {
 		}
 	}
 }
+
+// Solo responde la líder de la época por la que pregunta la seguidora: el log
+// de una anterior aún puede cambiar.
+func TestOffsetForLeaderEpoch_CurrentEpoch_OnlyThatLeaderAnswers(t *testing.T) {
+	l := openPartition(t)
+	appendInEpoch(t, l, 1, "a", "b")
+	for _, c := range []struct {
+		current int32
+		want    pb.ErrorCode
+	}{
+		{0, pb.ErrorCode_ERROR_CODE_NONE}, // no enviada
+		{leaderEpoch - 1, pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH},
+		{leaderEpoch, pb.ErrorCode_ERROR_CODE_NONE},
+		{leaderEpoch + 1, pb.ErrorCode_ERROR_CODE_NOT_LEADER},
+	} {
+		resp, err := NewReplicationService(catalog{l}).OffsetForLeaderEpoch(ctx(t), &pb.OffsetForLeaderEpochRequest{
+			Topic: topic, LeaderEpoch: 1, CurrentLeaderEpoch: c.current})
+		if err != nil || resp.GetError() != c.want {
+			t.Errorf("época actual %d: %v, %v; se esperaba %v", c.current, resp, err, c.want)
+		}
+		if c.want != pb.ErrorCode_ERROR_CODE_NONE && (resp.GetLeaderEpoch() != -1 || resp.GetEndOffset() != -1) {
+			t.Errorf("época actual %d: el rechazo trae datos: %v", c.current, resp)
+		}
+	}
+}

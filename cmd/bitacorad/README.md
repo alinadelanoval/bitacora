@@ -65,6 +65,7 @@ cambió: una transición de partición lleva siempre `topic`, `partition` y
 | `replica_opened` | El nodo que abre su réplica | `role`, `leader`, `index` |
 | `role_changed` | El nodo cuya réplica cambia de rol o de época | `from`, `role`, `leader`, `from_epoch`, `index` |
 | `isr_adopted` | La líder, al recibir un ISR nuevo con la misma época | `from`, `isr`, `index` |
+| `log_truncated` | La seguidora, al borrar lo que su líder no tiene antes de copiar | `leader`, `from`, `to`, `high_watermark` |
 | `topic_created` | El controlador | `request_id`, `partitions`, `replication_factor`, `index` |
 | `leader_elected` | El controlador, por `ElectLeader` | `leader`, `index` |
 | `leader_changed` | El controlador, al cercar a la líder | `from`, `leader`, `isr` |
