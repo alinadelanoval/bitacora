@@ -77,7 +77,9 @@ func (s *ReplicationService) fetch(stream grpc.ServerStream, req *pb.ReplicaFetc
 // OffsetForLeaderEpoch dice a una seguidora dónde termina en esta líder la
 // época que pide (su última): la seguidora trunca ahí, y no en su high
 // watermark, para no borrar registros confirmados que la líder también
-// tiene. Una época negativa no identifica ninguna y es INVALID_REQUEST; si
+// tiene. Con current_leader_epoch, solo responde la líder de esa época: el log
+// de una anterior aún puede cambiar antes de que la seguidora empiece a
+// copiar. Una época negativa no identifica ninguna y es INVALID_REQUEST; si
 // esta líder no sabe responder, la respuesta lleva -1 y -1.
 func (s *ReplicationService) OffsetForLeaderEpoch(_ context.Context, req *pb.OffsetForLeaderEpochRequest) (*pb.OffsetForLeaderEpochResponse, error) {
 	if req.GetLeaderEpoch() < 0 {
@@ -86,6 +88,9 @@ func (s *ReplicationService) OffsetForLeaderEpoch(_ context.Context, req *pb.Off
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
 	var epoch int32
 	var end int64
+	if err == nil {
+		err = p.CheckLeaderEpoch(req.GetCurrentLeaderEpoch())
+	}
 	if err == nil {
 		epoch, end, err = p.EndOffsetForEpoch(req.GetLeaderEpoch())
 	}
@@ -101,9 +106,6 @@ func (s *ReplicationService) OffsetForLeaderEpoch(_ context.Context, req *pb.Off
 // replicaFetchError traduce un rechazo a su ErrorCode; lo demás se devuelve
 // como error.
 func replicaFetchError(err error) (*pb.ReplicaFetchResponse, error) {
-	if errors.Is(err, replica.ErrFencedLeaderEpoch) {
-		return &pb.ReplicaFetchResponse{Error: pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH}, nil
-	}
 	if code, ok := errorCode(err); ok {
 		return &pb.ReplicaFetchResponse{Error: code}, nil
 	}

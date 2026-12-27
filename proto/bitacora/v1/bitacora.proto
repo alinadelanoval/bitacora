@@ -281,6 +281,10 @@ message OffsetForLeaderEpochRequest {
   string topic = 1;
   int32 partition = 2;
   int32 leader_epoch = 3;
+  // Época de la líder a la que cree preguntar la seguidora. Menor que la de
+  // la líder: ERROR_CODE_FENCED_LEADER_EPOCH; mayor: ERROR_CODE_NOT_LEADER;
+  // 0 o negativa: no se comprueba (ADR-021).
+  int32 current_leader_epoch = 4;
 }
 
 message OffsetForLeaderEpochResponse {
