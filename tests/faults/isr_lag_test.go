@@ -15,6 +15,11 @@ import (
 // y no porque el controlador la cerque.
 const isrLag = 1500 * time.Millisecond
 
+// fetchWait es lo que una seguidora al día espera, como mucho, en cada petición:
+// su retraso cuenta desde la última, que pudo llegar ese tiempo antes de la
+// pausa.
+const fetchWait = 500 * time.Millisecond
+
 // F3, pasado replica.lag.time.max: una seguidora se para (SIGSTOP) sin morir. Las escrituras con ACKS_ALL
 // se detienen hasta que la líder pide sacarla del ISR, antes de que el
 // controlador la cerque, y después siguen con dos réplicas. Al continuar
@@ -61,8 +66,8 @@ func TestISRProcesses_FollowerPaused_LeavesTheISRAndReturns(t *testing.T) {
 		t.Fatalf("ISR %v; se esperaba sin %s", m.GetIsrIds(), follower.ID)
 	case m.GetLeaderId() != leader.ID || m.GetLeaderEpoch() != before.GetLeaderEpoch():
 		t.Fatalf("metadatos %v; la líder y su época no debían cambiar", m)
-	case out < isrLag:
-		t.Fatalf("salió del ISR a los %v, antes de replica.lag.time.max (%v)", out, isrLag)
+	case out < isrLag-fetchWait:
+		t.Fatalf("salió del ISR a los %v, mucho antes de replica.lag.time.max (%v)", out, isrLag)
 	case out > 5*time.Second:
 		t.Fatalf("se volvió a confirmar a los %v: lo explica el cercado, no el retraso", out)
 	}
