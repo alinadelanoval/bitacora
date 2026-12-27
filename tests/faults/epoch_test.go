@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
 )
@@ -90,10 +89,8 @@ func TestEpochProcesses_ProduceAndFetch_FollowTheLeaderEpochRule(t *testing.T) {
 			break
 		}
 	}
-	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx,
-		&controllerv1.ElectLeaderRequest{Topic: "epocas", Partition: 0, LeaderId: target.ID})
-	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE || er.GetPartition().GetLeaderEpoch() != epoch+1 {
-		t.Fatalf("ElectLeader: %v %v", er, err)
+	if er, _ := c.electLeader(ctx, "epocas", 0, target); er.GetPartition().GetLeaderEpoch() != epoch+1 {
+		t.Fatalf("ElectLeader: %v; se esperaba la época %d", er, epoch+1)
 	}
 	// Cada nodo atiende según el rol que ya aplicó: se espera a que los dos
 	// afectados lo hayan cambiado.

@@ -14,7 +14,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	grpcstatus "google.golang.org/grpc/status"
 
-	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/auth"
 	"github.com/alinadelanoval/bitacora/internal/record"
@@ -109,12 +108,7 @@ func TestReplicationProcesses_FollowersCatchUp_IdenticalLogsKeepEpochsAcrossLead
 	t.Logf("las dos seguidoras tenían los seis lotes %v después del último Produce", time.Since(start))
 
 	// Época 1: la segunda réplica pasa a líder y escribe tres lotes más.
-	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
-		Topic: "pedidos", Partition: 0, LeaderId: second.ID,
-	})
-	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
-		t.Fatalf("ElectLeader: %v, %v", er, err)
-	}
+	c.electLeader(ctx, "pedidos", 0, second)
 	waitFor(t, "la líder nueva acepta escrituras", func() bool {
 		return produce(t, second, "pedidos", 0, "e1-0").GetError() == bitacorav1.ErrorCode_ERROR_CODE_NONE
 	})

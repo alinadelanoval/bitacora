@@ -73,6 +73,29 @@ func (c *cluster) controllerNode(except *node) *node {
 	return found
 }
 
+// electLeader pide que la partición pase a target y devuelve la respuesta y el
+// nodo que la dio. Si el controlador cambia entre medias, contesta
+// NOT_CONTROLLER sin haber hecho nada, y la petición se repite al nuevo.
+func (c *cluster) electLeader(ctx context.Context, topic string, partition int32, target *node) (*controllerv1.ElectLeaderResponse, *node) {
+	c.t.Helper()
+	var resp *controllerv1.ElectLeaderResponse
+	var from *node
+	waitFor(c.t, "el controlador atiende ElectLeader", func() bool {
+		from = c.controllerNode(nil)
+		var err error
+		resp, err = controllerv1.NewControllerClient(from.Conn).ElectLeader(ctx,
+			&controllerv1.ElectLeaderRequest{Topic: topic, Partition: partition, LeaderId: target.ID})
+		if err != nil {
+			c.t.Fatalf("ElectLeader: %v", err)
+		}
+		return resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NOT_CONTROLLER
+	})
+	if resp.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
+		c.t.Fatalf("ElectLeader: %v", resp)
+	}
+	return resp, from
+}
+
 // allAvailable indica si, según n, los cinco nodos están registrados y
 // disponibles.
 func (c *cluster) allAvailable(n *node) bool {
