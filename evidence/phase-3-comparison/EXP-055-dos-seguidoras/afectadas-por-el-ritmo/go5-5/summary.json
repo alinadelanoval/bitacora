@@ -1,0 +1,48 @@
+{
+  "workload": {
+    "name": "W5",
+    "description": "Escritura intensiva: un tema de 1 partición con RF=3, un registro por lote, 4 escritores sin reintentos durante 30 s; un lector probe lee cada segundo lo nuevo y vuelve a leer los 500 offsets anteriores.",
+    "topic": "w5",
+    "partitions": 1,
+    "replication_factor": 3,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 30,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500
+  },
+  "endpoint": "127.0.0.1:45177,127.0.0.1:32823,127.0.0.1:43937,127.0.0.1:42603,127.0.0.1:40321",
+  "commit": "5dfda6a",
+  "started": "2026-12-22T17:58:29.578639714Z",
+  "duration_s": 30.001128408,
+  "writes": {
+    "fail": 1073,
+    "indeterminate": 8,
+    "ok": 5043
+  },
+  "errors": {
+    "ERROR_CODE_NOT_ENOUGH_REPLICAS": 1073,
+    "ERROR_CODE_REQUEST_TIMED_OUT": 8
+  },
+  "throughput_ok_per_s": 168.09367739165606,
+  "latency_ok": {
+    "count": 5043,
+    "p50_ms": 3.568,
+    "p95_ms": 6.035,
+    "p99_ms": 7.524,
+    "max_ms": 19.446
+  },
+  "probe_passes": 29,
+  "probe_errors": 0,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 5043,
+      "records": 5043
+    }
+  ]
+}

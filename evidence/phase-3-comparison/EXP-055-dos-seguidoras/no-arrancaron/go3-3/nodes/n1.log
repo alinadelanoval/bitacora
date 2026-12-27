@@ -1,0 +1,6 @@
+{"time":"2026-12-22T18:52:30.085744462+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-22T18:52:30.088336743+01:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:44495","addr":"127.0.0.1:34569","last_index":0,"pid":124707}
+{"time":"2026-12-22T18:52:30.625785539+01:00","level":"INFO","msg":"voto concedido","node":"n1","term":1,"candidate":"n2"}
+{"time":"2026-12-22T18:52:30.629154069+01:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n2"}
+{"time":"2026-12-22T18:52:31.113302522+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n1","controller":"n2","broker_epoch":4,"incarnation":"fd9b4179940a0373b0efbf31d878e54f"}
+{"time":"2026-12-22T18:52:32.093348883+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":4}

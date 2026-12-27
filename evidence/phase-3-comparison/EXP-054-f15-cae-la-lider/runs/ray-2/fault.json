@@ -1,0 +1,49 @@
+{
+  "injected": true,
+  "scenario": "F1/F15",
+  "killed_at": "2026-12-22T12:06:29.923Z",
+  "old_leader": "n1",
+  "killed": [
+    "n1"
+  ],
+  "pids": {
+    "n1": 108869
+  },
+  "isr_before": [
+    "n1",
+    "n2",
+    "n3"
+  ],
+  "ok_writes_before_kill": 3746,
+  "leader_change": {
+    "ts": "2026-12-22T12:06:31.796Z",
+    "event": "leader_change",
+    "topic": "w5",
+    "partition": 0,
+    "old_leader": "n1",
+    "leader": "n1",
+    "isr": [
+      "n1",
+      "n2",
+      "n3"
+    ],
+    "leos": {
+      "n1": 3748,
+      "n2": 3747,
+      "n3": 3747
+    }
+  },
+  "max_ok_gap_s": 1.922,
+  "max_ok_gap_between": [
+    "w-0003747",
+    "w-0003752"
+  ],
+  "max_ok_gap_at_s": 4.743,
+  "unavailable_s": 1.922,
+  "not_ok_inside_gap": [
+    "w-0003749",
+    "w-0003751",
+    "w-0003748",
+    "w-0003750"
+  ]
+}

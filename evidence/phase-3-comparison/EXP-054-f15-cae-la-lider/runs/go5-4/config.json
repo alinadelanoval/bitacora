@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f15-cae-la-lider.txt",
+  "workload": "tools/loadgen/workloads/w5.json",
+  "nodes": 5,
+  "duration": 30,
+  "commit": "5dfda6a",
+  "started": "2026-12-27T16:57:46Z"
+}

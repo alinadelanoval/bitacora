@@ -1,0 +1,15 @@
+{"time":"2026-12-27T18:09:24.802590487+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-27T18:09:24.803445609+01:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:32847","addr":"127.0.0.1:43173","last_index":0,"pid":86119}
+{"time":"2026-12-27T18:09:25.43673726+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n3"}
+{"time":"2026-12-27T18:09:25.437408516+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n3"}
+{"time":"2026-12-27T18:09:25.805859726+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n4","controller":"n3","broker_epoch":6,"incarnation":"ef59547e0e30c30d67662e546d41ed36"}
+{"time":"2026-12-27T18:09:26.805474096+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":6}
+{"time":"2026-12-27T18:09:33.663069181+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n4","term":1,"leader":"n3"}
+{"time":"2026-12-27T18:09:33.663094766+01:00","level":"INFO","msg":"cambio de papel","node":"n4","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T18:09:33.664722895+01:00","level":"INFO","msg":"elección iniciada","node":"n4","term":2}
+{"time":"2026-12-27T18:09:33.665074058+01:00","level":"INFO","msg":"cambio de papel","node":"n4","from":"candidate","to":"leader","term":2}
+{"time":"2026-12-27T18:09:33.665642697+01:00","level":"INFO","msg":"controlador activo","node":"n4","term":2,"applied_index":15}
+{"time":"2026-12-27T18:09:33.803995579+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n4","term":2,"brokers":5,"grace_ms":6000}
+{"time":"2026-12-27T18:09:39.804676747+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n2","broker_epoch":3,"silent_ms":6000}
+{"time":"2026-12-27T18:09:39.805001388+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n3","broker_epoch":5,"silent_ms":6000}
+{"time":"2026-12-27T18:09:39.805331423+01:00","level":"INFO","msg":"ISR reducido","topic":"w5","partition":0,"leader":"n1","leader_epoch":0,"from":["n1","n2","n3"],"isr":["n1"]}
