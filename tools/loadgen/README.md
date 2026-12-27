@@ -73,6 +73,9 @@ Una carga sin ellas se comporta como antes.
   coordinador lo rechazó, `indeterminate` si no respondió). Es lo que el Checker
   necesita para I-06 (se retoma desde lo confirmado) e I-07 (una partición, un
   miembro a la vez).
+- **`churn_ms: M`.** Con al menos dos consumidores, cada M ms sale uno del
+  grupo, por turno, y vuelve M ms después (F18). Sale cerrando el consumidor:
+  confirma lo leído y suelta sus particiones.
 - **High watermark.** Cada pasada del lector `probe` anota también un
   `watermark` con el high watermark que dio la líder y su época de líder, para
   AI-04 (no retrocede con la misma líder).

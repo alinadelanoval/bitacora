@@ -249,7 +249,7 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 			if i == 0 {
 				crashEvery = time.Duration(w.ConsumerCrashEveryS) * time.Second
 			}
-			n, crashes, err := consume(consumeCtx, r, w, fmt.Sprintf("lg-%d", i+1), crashEvery, start, out)
+			n, crashes, err := consumeWithChurn(consumeCtx, r, w, i, crashEvery, start, out)
 			consumerReads.Add(int64(n))
 			consumerCrashes.Add(int64(crashes))
 			if err != nil {
