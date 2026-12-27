@@ -43,6 +43,8 @@ type fakeCluster struct {
 	sequences map[producerKey][]seenBatch
 	pids      map[string]int64 // request_id → identidad
 	noPIDs    bool             // InitProducerId responde UNIMPLEMENTED, como el perfil básico
+	// Grupos (group_test.go): un coordinador guionizado por la prueba.
+	group *fakeGroup
 }
 
 type attempt struct {
@@ -56,6 +58,7 @@ type attempt struct {
 type fakeNode struct {
 	pb.UnimplementedLogServer
 	pb.UnimplementedAdminServer
+	pb.UnimplementedGroupsServer
 	c    *fakeCluster
 	idx  int
 	addr string
@@ -74,6 +77,7 @@ func newFakeCluster(t *testing.T, nodes int, announce bool) *fakeCluster {
 		n := &fakeNode{c: c, idx: i, addr: lis.Addr().String(), srv: grpc.NewServer()}
 		pb.RegisterLogServer(n.srv, n)
 		pb.RegisterAdminServer(n.srv, n)
+		pb.RegisterGroupsServer(n.srv, n)
 		go n.srv.Serve(lis)
 		t.Cleanup(n.srv.Stop)
 		c.nodes = append(c.nodes, n)

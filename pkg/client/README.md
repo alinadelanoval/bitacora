@@ -107,13 +107,59 @@ for rec, err := range c.Records(ctx) {
   `*PartitionError`, unidos con `errors.Join`, junto con los registros que sí
   llegaron.
 
+## Consumidor en grupo
+
+```go
+g, err := client.NewGroupConsumer(client.GroupConsumerConfig{
+	ConsumerConfig: client.ConsumerConfig{Seeds: []string{"127.0.0.1:9101"}},
+	Group: "facturacion", Topics: []string{"pedidos"}, OffsetReset: client.ResetEarliest})
+defer g.Close() // confirma lo leído y sale del grupo
+for {
+	recs, err := g.Poll(ctx) // aplica el reparto, confirma si toca y lee
+	// procesar recs; lo confirmado es lo que devolvió el Poll anterior
+}
+```
+
+`GroupConsumer` participa en un grupo (contrato, «Grupos de consumidores»)
+sobre un `Consumer`:
+
+- **Latidos.** Una goroutine entra en el grupo con época 0 y un `MemberID`
+  fijo, y late con el intervalo que da el coordinador, informando de las
+  particiones que tiene. Guarda la asignación que recibe. Mientras le toca una
+  partición que otro aún no ha dejado, late cada 200 ms para tomarla en cuanto
+  quede libre; un latido que no cambia nada no escribe en los metadatos.
+- **Reparto en `Poll`.** Antes de leer, en la goroutine de quien consume,
+  `Poll` confirma la posición de las particiones que debe dejar y deja de
+  leerlas, empieza las nuevas en su offset confirmado o, si no hay, en el
+  principio o el final del log (`OffsetReset`, con `ListOffsets`), y late en
+  el acto para que el coordinador lo sepa.
+- **Confirmación.** Por defecto, `Poll` confirma cada `AutoCommitInterval`
+  (5 s) las posiciones de lo que devolvió hasta el `Poll` anterior, y `Close`
+  confirma lo último. Con `ManualCommit`, solo `Commit` (las posiciones) o
+  `CommitOffsets` (offsets explícitos), además de lo que se deja en un
+  reparto. Lo que se lee y no se confirma se vuelve a leer si el consumidor
+  cae: al menos una vez.
+- **Cercado.** Si un latido o un commit recibe `ILLEGAL_GENERATION` o
+  `UNKNOWN_MEMBER`, deja todas sus particiones en el acto, sin confirmar, y
+  vuelve a entrar con época 0 y el mismo `MemberID`; el `Poll` siguiente
+  devuelve `ErrFenced`.
+- **Posición que ya no existe.** `OFFSET_OUT_OF_RANGE` no detiene la
+  partición, como en `Consumer`: vuelve a empezar según `OffsetReset`.
+- **Límite.** Si la aplicación no llama a `Poll`, no deja las particiones que
+  se le piden; el coordinador la saca del grupo al pasar el plazo de
+  reequilibrio (15 s), y vuelve a entrar en el latido siguiente.
+
 ## Pruebas
 
 - `producer_test.go`: contra varios nodos falsos en proceso, que permiten
   mover líderes, provocar errores, contar intentos y medir lotes en vuelo.
 - `consumer_test.go`: el consumidor contra los mismos nodos falsos, que
   atienden `Fetch` con espera.
-- `producer_e2e_test.go` y `consumer_e2e_test.go`: contra una implementación
+- `group_test.go`: el consumidor en grupo contra un coordinador falso
+  guionizado, que permite fijar la asignación, las particiones pendientes y
+  los errores de latido y de commit.
+- `producer_e2e_test.go`, `consumer_e2e_test.go` y `group_e2e_test.go`:
+  contra una implementación
   real, con el mismo código para el prototipo y para `bitacorad`; se saltan
   sin `BITACORA_ENDPOINTS`.
 
@@ -122,3 +168,6 @@ for rec, err := range c.Records(ctx) {
   ```
 - `tests/faults/producer_test.go`: contra cinco procesos `bitacorad`, con un
   cambio de líder.
+- `tests/faults/group_consumer_test.go`: el consumidor en grupo contra cinco
+  procesos: reinicio limpio, caída (sin red) con otro que sigue desde lo
+  confirmado, y la entrada de un segundo miembro.
