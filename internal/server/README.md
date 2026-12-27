@@ -67,6 +67,25 @@ los dos contadores.
   `GroupCoordinator`, que la atiende con `internal/coordinator` y traduce sus
   errores (ADR-016).
 
+## Estado del nodo
+
+`status.go`: el servicio interno `Node` (`Node.Status`), que `bitacorad`
+registra en el puerto interno y en la dirección para clientes, para los roles
+`admin` y `node`. Devuelve las réplicas locales de los temas pedidos, con su
+rol, la época de líder con la que lo adoptaron, sus posiciones (inicio, LEO y
+high watermark), la última época de su log, el ISR en la líder y sus lotes
+escritos y duplicados descartados, y los contadores del nodo desde que
+arrancó:
+
+| Contador | Qué cuenta |
+|---|---|
+| `batches_written` | Lotes escritos en todas sus réplicas, de líder o de seguidora |
+| `epoch_rejections` | `Produce` y `Fetch` rechazados por traer otra época de líder |
+| `duplicates_dropped` | Reintentos de productores con identidad que no se escribieron |
+| `overload_rejections` | `Produce` rechazados por sobrecarga |
+| `group_expulsions` | Miembros de grupo expulsados por plazo; solo en el controlador |
+| `pending_writes` | Escrituras en espera en ese momento |
+
 ## Errores
 
 Los errores de dominio van en el campo `error` de la respuesta:

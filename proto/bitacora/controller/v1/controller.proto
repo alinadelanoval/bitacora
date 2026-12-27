@@ -189,3 +189,61 @@ message ElectLeaderResponse {
   // Índice del log hasta el que estaba aplicada la imagen de la respuesta.
   uint64 applied_index = 4;
 }
+
+// Node da el estado de un nodo: sus réplicas locales y sus contadores. Lo
+// atiende cada nodo sobre sí mismo, en su puerto interno y en su dirección
+// para clientes, para que bitacora topics describe y las instantáneas de los
+// experimentos lleguen a todas las réplicas.
+service Node {
+  rpc Status(NodeStatusRequest) returns (NodeStatusResponse);
+}
+
+message NodeStatusRequest {
+  // Temas de los que se quieren las réplicas; vacío, todos.
+  repeated string topics = 1;
+}
+
+message NodeStatusResponse {
+  string node_id = 1;
+  // Réplicas locales, ordenadas por tema y partición.
+  repeated ReplicaStatus replicas = 2;
+  NodeCounters counters = 3;
+}
+
+message ReplicaStatus {
+  string topic = 1;
+  int32 partition = 2;
+  // «leader» o «follower».
+  string role = 3;
+  // Líder y época de líder de la imagen que dio el rol.
+  string leader_id = 4;
+  int32 leader_epoch = 5;
+  // Posiciones del log local.
+  int64 log_start_offset = 6;
+  int64 log_end_offset = 7;
+  int64 high_watermark = 8;
+  // Última época de líder que hay en el log local; -1 sin lotes.
+  int32 latest_epoch = 9;
+  // En la líder, el ISR con el que confirma; vacío en una seguidora.
+  repeated string isr_ids = 10;
+  // Lotes escritos y reintentos descartados en este log desde que se abrió.
+  int64 batches_written = 11;
+  int64 duplicates_dropped = 12;
+}
+
+// Contadores del nodo desde que arrancó.
+message NodeCounters {
+  // Lotes escritos en todas sus réplicas, de líder o de seguidora.
+  int64 batches_written = 1;
+  // Produce y Fetch rechazados por traer otra época de líder.
+  int64 epoch_rejections = 2;
+  // Reintentos de productores con identidad que no se escribieron.
+  int64 duplicates_dropped = 3;
+  // Produce rechazados por sobrecarga (RESOURCE_EXHAUSTED).
+  int64 overload_rejections = 4;
+  // Miembros de grupo expulsados por vencer su sesión o su plazo de
+  // reequilibrio; solo los cuenta el controlador.
+  int64 group_expulsions = 5;
+  // Escrituras en espera ahora.
+  int64 pending_writes = 6;
+}

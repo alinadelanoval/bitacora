@@ -18,9 +18,15 @@ func TestExpire_SilentMember_LeavesAndItsPartitionsMove(t *testing.T) {
 	b.beat("c2", 2)
 	b.expire(context.Background())
 	b.expectMembers("c1", "c2")
+	if n := b.Expelled(); n != 0 {
+		t.Fatalf("%d expulsiones antes de vencer ningún plazo", n)
+	}
 	b.at = b.at.Add(3 * time.Second) // c1 lleva 11 s sin latir; c2, 3 s
 	b.expire(context.Background())
 	b.expectMembers("c2")
+	if n := b.Expelled(); n != 1 {
+		t.Fatalf("%d expulsiones contadas; se esperaba 1", n)
+	}
 	if a := b.beat("c2", 2); len(a.Usable) != 4 {
 		t.Fatalf("c2 recibió %+v; se esperaban las cuatro particiones", a)
 	}
@@ -44,6 +50,9 @@ func TestExpire_MemberKeepsRevokedPartitions_LeavesAfterTheRebalanceTimeout(t *t
 	b.beat("c2", 2)
 	b.expire(context.Background()) // 17,5 s desde que se le pidió
 	b.expectMembers("c2")
+	if n := b.Expelled(); n != 1 {
+		t.Fatalf("%d expulsiones contadas; se esperaba 1", n)
+	}
 }
 
 func TestExpire_NewController_GrantsAFullSessionBeforeExpelling(t *testing.T) {

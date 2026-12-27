@@ -29,10 +29,16 @@ para clientes (`--addr` de `bitacorad`) de cualquier nodo; el nodo lleva
   y repetirla con el mismo `--request-id` no crea un segundo tema.
 - `list` muestra cada tema con su número de particiones y de réplicas.
 - `describe` muestra, por partición, el líder, la época del líder, las
-  réplicas y el ISR.
+  réplicas y el ISR, tal como están en los metadatos. Debajo, una fila por
+  réplica con lo que dice su propio nodo (`Node.Status`, por la dirección que
+  anuncia `GetMetadata`): su rol, la época de líder con la que lo adoptó, la
+  última época de su log, su LEO, su high watermark y, en la líder, el ISR con
+  el que confirma. Si un nodo no responde o aún no ha abierto la réplica, su
+  fila sale con `?` y una línea dice por qué.
 
 `list` y `describe` responden con la imagen del nodo al que se pregunta, que
-puede ir algo atrasada.
+puede ir algo atrasada; la tabla de réplicas, con el estado de cada nodo en el
+momento en que responde.
 
 ```sh
 bitacora group describe facturacion --addr 127.0.0.1:7101

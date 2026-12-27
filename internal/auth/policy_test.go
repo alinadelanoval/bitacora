@@ -60,6 +60,7 @@ var adminInternal = map[string]bool{
 	"/bitacora.controller.v1.Controller/ClusterStatus": true,
 	"/bitacora.controller.v1.Controller/DescribeGroup": true,
 	"/bitacora.controller.v1.Controller/ElectLeader":   true,
+	"/bitacora.controller.v1.Node/Status":              true,
 }
 
 // Ningún rol concede las capacidades de otro: los clientes no llegan a los
@@ -100,6 +101,7 @@ func TestPermissions_ContractTable(t *testing.T) {
 		{"/bitacora.controller.v1.Controller/CreateTopic", []Role{RoleNode}},
 		{"/bitacora.controller.v1.Controller/ClusterStatus", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/DescribeGroup", []Role{RoleAdmin, RoleNode}},
+		{"/bitacora.controller.v1.Node/Status", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/ElectLeader", []Role{RoleAdmin, RoleNode}},
 		{"/bitacora.controller.v1.Controller/RegisterBroker", []Role{RoleNode}},
 		{"/bitacora.controller.v1.GroupCoordinator/ResetGroupOffsets", []Role{RoleNode}},
