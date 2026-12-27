@@ -18,17 +18,17 @@ Cada experimento sigue el procedimiento de [`evidence/README.md`](../../../evide
 | [EXP-015](../../../evidence/phase-2-native/EXP-015-f15-cae-la-lider/record.md) | F15, cae la líder | Se elige otra del ISR sin perder confirmadas | `verified`; 5,9 a 8,4 s sin confirmar |
 | [EXP-050](../../../evidence/phase-2-native/EXP-050-dos-fallos-seguidoras/record.md) | Dos seguidoras a la vez | Con RF 4 y mínimo 2, la partición sigue | `verified`; 6,4 a 7,4 s sin confirmar; después, más ritmo |
 
-En las 25 ejecuciones de EXP-010 a EXP-050, el Checker da `verified` en I-01, I-02, I-03, I-04 e I-08. Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
+En las 25 ejecuciones de la campaña (EXP-010, 011, 012, 015 y 050), el Checker no encuentra ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada que aparezca en el log (I-08). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
 
-## Preparados, a la espera de otra pieza
+## Preparados, sin ejecutar
 
 | EXP | Escenario | Qué falta |
 |---|---|---|
-| [EXP-013](../../../evidence/phase-2-native/EXP-013-f05-controlador-en-minoria/record.md), [EXP-014](../../../evidence/phase-2-native/EXP-014-f06-particion-simetrica/record.md), [EXP-016](../../../evidence/phase-2-native/EXP-016-f15-cinco-caidas/record.md) | F5 con el controlador, F6, cinco caídas | Que una réplica que vuelve se trunque por época y entre de nuevo en el ISR |
+| [EXP-013](../../../evidence/phase-2-native/EXP-013-f05-controlador-en-minoria/record.md), [EXP-014](../../../evidence/phase-2-native/EXP-014-f06-particion-simetrica/record.md), [EXP-016](../../../evidence/phase-2-native/EXP-016-f15-cinco-caidas/record.md) | F5 con el controlador, F6, cinco caídas | Ejecutarlos con el truncamiento por época ([ADR-021](../../decisions/ADR-021-truncamiento-por-epoca.md)) y el ISR dinámico ([ADR-018](../../decisions/ADR-018-isr-dinamico.md)) integrados |
 | [EXP-051](../../../evidence/phase-2-native/EXP-051-dos-fallos-lider-y-seguidora/record.md), [EXP-052](../../../evidence/phase-2-native/EXP-052-dos-fallos-controlador-y-lider/record.md) | Dos fallos con la líder | Lo mismo |
-| EXP-018, EXP-019 | F18, F15 con grupos | El consumidor en grupo |
+| EXP-018, EXP-019 | F18, F15 con grupos | La predicción y una carga con grupos en el LoadGen |
 | EXP-017 | Un mecanismo desactivado | Decidir qué mecanismo se desactiva y cómo |
 
 ## Comparación con el prototipo
 
-EXP-053 a EXP-055 ([`phase-3-comparison/`](../../../evidence/phase-3-comparison/README.md)): línea base, caída de la líder y caída de dos seguidoras, en el prototipo y en la versión Go. Resultados en el [anexo C](c-comparacion-ray.md).
+EXP-053 a EXP-055 ([`phase-3-comparison/`](../../../evidence/phase-3-comparison/README.md)): línea base, caída de la líder y caída de dos seguidoras, en el prototipo y en la versión Go. Los resultados están en el [anexo C](c-comparacion-ray.md).

@@ -18,15 +18,15 @@ enuncian por partición y se identifican como en
 
 | Garantía | Lo que observa el cliente | Supuestos |
 |---|---|---|
-| I-01 Solo añadir | Un registro aceptado no cambia ni desaparece; confirmar o mover una posición de lectura no altera el log | Sin retención automática |
-| I-02 Orden por partición | Todos los lectores ven la misma secuencia, y el offset devuelto por `Produce` es aquel en el que se lee el registro | Dentro de una partición; entre particiones no hay orden |
-| I-03 Durabilidad declarada | Una escritura confirmada con `acks=all` aparece en la lectura final con su offset y su valor | Fallan como mucho dos réplicas de la partición; con `acks=1` puede perderse |
-| I-04 Una sola historia | No hay dos registros confirmados distintos en el mismo offset, ni durante un cambio de líder ni con la red partida | Las elecciones las decide el controlador con épocas |
-| I-05 Integridad | Un registro incompleto o corrupto no se entrega como válido | Corrupción detectable por CRC |
-| I-06 Posición observable | La posición confirmada de un grupo se puede consultar, y un consumidor reiniciado sigue desde ella | — |
-| I-07 Un lector por partición | En un grupo, cada partición tiene como máximo un propietario, y uno que ya no lo es no puede avanzar el progreso | — |
-| I-08 Reintento seguro | Repetir con la misma identidad una operación reintentable no produce un segundo efecto; un plazo vencido es un resultado indeterminado, no un rechazo | Con identidad de productor; sin ella, un reintento puede duplicar |
-| I-09 Autorización sin efecto | Una operación sin permiso se rechaza sin cambiar nada | — |
+| Solo añadir (I-01) | Un registro aceptado no cambia ni desaparece; confirmar o mover una posición de lectura no altera el log | Sin retención automática |
+| Orden por partición (I-02) | Todos los lectores ven la misma secuencia, y el offset devuelto por `Produce` es aquel en el que se lee el registro | Dentro de una partición; entre particiones no hay orden |
+| Durabilidad declarada (I-03) | Una escritura confirmada con `acks=all` aparece en la lectura final con su offset y su valor | Fallan como mucho dos réplicas de la partición; con `acks=1` puede perderse |
+| Una sola historia (I-04) | No hay dos registros confirmados distintos en el mismo offset, ni durante un cambio de líder ni con la red partida | Las elecciones las decide el controlador con épocas |
+| Integridad (I-05) | Un registro incompleto o corrupto no se entrega como válido | Corrupción detectable por CRC |
+| Posición observable (I-06) | La posición confirmada de un grupo se puede consultar, y un consumidor reiniciado sigue desde ella | — |
+| Un lector por partición (I-07) | En un grupo, cada partición tiene como máximo un propietario, y uno que ya no lo es no puede avanzar el progreso | — |
+| Reintento seguro (I-08) | Repetir con la misma identidad una operación reintentable no produce un segundo efecto; un plazo vencido es un resultado indeterminado, no un rechazo | Con identidad de productor; sin ella, un reintento puede duplicar |
+| Autorización sin efecto (I-09) | Una operación sin permiso se rechaza sin cambiar nada | — |
 
 **Disponibilidad (lo que acaba ocurriendo):**
 
