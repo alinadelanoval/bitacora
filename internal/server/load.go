@@ -24,7 +24,7 @@ type writeLimiter struct {
 	max        int64 // 0: sin límite
 	pending    atomic.Int64
 	rejected   atomic.Int64
-	overloaded atomic.Bool // hubo un rechazo desde la última escritura admitida
+	overloaded atomic.Bool // hubo un rechazo y la ocupación aún no ha bajado de resumeAt
 }
 
 // acquire admite una escritura si cabe. Quien la recibe llama a release al
@@ -39,13 +39,18 @@ func (l *writeLimiter) acquire(ctx context.Context) bool {
 		}
 		return false
 	}
-	if l.overloaded.Load() && l.overloaded.CompareAndSwap(true, false) {
+	if l.overloaded.Load() && n <= l.resumeAt() && l.overloaded.CompareAndSwap(true, false) {
 		loggerFrom(ctx).Info("fin de la sobrecarga", "event", "overload_ended", "pending_writes", n, "rejected_total", l.rejected.Load())
 	}
 	return true
 }
 
 func (l *writeLimiter) release() { l.pending.Add(-1) }
+
+// resumeAt es la ocupación con la que se da por terminada una sobrecarga: el
+// 80 % del máximo. Con un solo umbral, un nodo que trabaja en el límite
+// anotaría un comienzo y un fin por cada hueco que se libera.
+func (l *writeLimiter) resumeAt() int64 { return l.max * 4 / 5 }
 
 // errOverloaded es la respuesta a una escritura que no cabe: el estado gRPC
 // RESOURCE_EXHAUSTED, que dice que no se ha escrito nada (contrato,

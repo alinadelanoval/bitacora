@@ -138,28 +138,43 @@ func TestProduce_NoLimit_NeverRejects(t *testing.T) {
 	}
 }
 
-// Una sobrecarga se anota al empezar y al terminar, no en cada rechazo.
+// Una sobrecarga se anota al empezar y al terminar, no en cada rechazo, y no
+// termina mientras la ocupación oscila junto al máximo.
 func TestWriteLimiter_LogsTheStartAndTheEndOfEachOverload(t *testing.T) {
 	var buf bytes.Buffer
 	ctx := context.WithValue(context.Background(), loggerKey{}, slog.New(slog.NewTextHandler(&buf, nil)))
-	l := writeLimiter{max: 1}
-	if !l.acquire(ctx) {
-		t.Fatal("la primera no cabe")
-	}
-	for range 10 {
-		if l.acquire(ctx) {
-			t.Fatal("cupo una segunda con un máximo de 1")
+	l := writeLimiter{max: 10}
+	logged := func(starts, ends int) {
+		t.Helper()
+		out := buf.String()
+		if strings.Count(out, "nodo sobrecargado") != starts || strings.Count(out, "fin de la sobrecarga") != ends {
+			t.Fatalf("registro:\n%s\nse esperaban %d comienzos y %d fines", out, starts, ends)
 		}
 	}
-	l.release()
-	if !l.acquire(ctx) {
-		t.Fatal("no cabe tras soltar")
+	for range 10 {
+		if !l.acquire(ctx) {
+			t.Fatal("no cabe por debajo del máximo")
+		}
 	}
-	l.acquire(ctx) // otra sobrecarga
-	out := buf.String()
-	if strings.Count(out, "nodo sobrecargado") != 2 || strings.Count(out, "fin de la sobrecarga") != 1 {
-		t.Fatalf("registro:\n%s\nse esperaban dos comienzos y un fin", out)
+	for range 100 { // en el límite: un rechazo, un hueco y otra admitida
+		if l.acquire(ctx) {
+			t.Fatal("cupo una undécima con un máximo de 10")
+		}
+		l.release()
+		if !l.acquire(ctx) {
+			t.Fatal("no cabe tras soltar")
+		}
 	}
+	logged(1, 0)
+	for range 3 {
+		l.release()
+	}
+	l.acquire(ctx) // ocho en espera
+	logged(1, 1)
+	for range 3 {
+		l.acquire(ctx) // otra sobrecarga: solo caben dos
+	}
+	logged(2, 1)
 }
 
 // Cada rechazo por sobrecarga queda en Debug, no en Warn: en una sobrecarga
