@@ -48,6 +48,9 @@ func (s *LogService) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.P
 		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
 	}
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
+	if err == nil {
+		err = p.CheckLeaderEpoch(req.GetLeaderEpoch())
+	}
 	if err != nil {
 		return produceError(ctx, err)
 	}
@@ -118,6 +121,9 @@ func (s *LogService) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.Fetch
 		return &pb.FetchResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST}, nil
 	}
 	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
+	if err == nil {
+		err = p.CheckLeaderEpoch(req.GetLeaderEpoch())
+	}
 	if err != nil {
 		return fetchError(err)
 	}
@@ -172,6 +178,8 @@ func errorCode(err error) (pb.ErrorCode, bool) {
 		return pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION, true
 	case errors.Is(err, replica.ErrNotLeader):
 		return pb.ErrorCode_ERROR_CODE_NOT_LEADER, true
+	case errors.Is(err, replica.ErrFencedLeaderEpoch):
+		return pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH, true
 	case errors.Is(err, replica.ErrNotEnoughReplicas):
 		return pb.ErrorCode_ERROR_CODE_NOT_ENOUGH_REPLICAS, true
 	case errors.Is(err, replica.ErrUnconfirmed):

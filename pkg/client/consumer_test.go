@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ func (n *fakeNode) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.FetchRe
 	c := n.c
 	tp := topicPartition{req.GetTopic(), req.GetPartition()}
 	c.mu.Lock()
-	c.fetchCalls = append(c.fetchCalls, attempt{n.idx, tp, time.Now()})
+	c.fetchCalls = append(c.fetchCalls, attempt{n.idx, tp, time.Now(), req.GetLeaderEpoch()})
 	hook := c.fetchHook
 	c.mu.Unlock()
 	if hook != nil {
@@ -36,6 +37,10 @@ func (n *fakeNode) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.FetchRe
 		if c.announce && leaders[tp.partition] != n.idx {
 			c.mu.Unlock()
 			return &pb.FetchResponse{Error: pb.ErrorCode_ERROR_CODE_NOT_LEADER}, nil
+		}
+		if code := c.epochErrorLocked(tp, req.GetLeaderEpoch()); code != pb.ErrorCode_ERROR_CODE_NONE {
+			c.mu.Unlock()
+			return &pb.FetchResponse{Error: code}, nil
 		}
 		log := c.logs[tp]
 		hw := int64(len(log))
@@ -418,5 +423,32 @@ func TestConsumer_WithProducer_SameOrderPerKey(t *testing.T) {
 		if at[[2]int64{int64(s.Partition), s.Offset}] != fmt.Sprintf("%03d", i) {
 			t.Fatalf("mensaje %d: el consumidor leyó %q en p%d/%d", i, at[[2]int64{int64(s.Partition), s.Offset}], s.Partition, s.Offset)
 		}
+	}
+}
+
+// Como en el productor: con la época vieja, la líder responde
+// FENCED_LEADER_EPOCH; el consumidor refresca los metadatos, sigue desde su
+// posición con la época nueva y Poll no devuelve error.
+func TestConsumer_EpochBumped_FencedThenRefreshesAndKeepsReading(t *testing.T) {
+	c := newFakeCluster(t, 2, true)
+	c.topic("t", 0)
+	c.write("t", 0, values("a", 5)...)
+	cons := newTestConsumer(t, c, ConsumerConfig{})
+	cons.Assign(TopicPartition{"t", 0})
+	pollUntil(t, cons, 5)
+	c.bumpEpoch("t", 0)
+	c.write("t", 0, values("b", 5)...)
+	got := pollUntil(t, cons, 5)
+	if got[0].Offset != 5 || string(got[0].Value) != "b000" {
+		t.Fatalf("tras subir la época: %+v", got[0])
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var epochs []int32
+	for _, f := range c.fetchCalls {
+		epochs = append(epochs, f.epoch)
+	}
+	if !slices.Contains(epochs, 1) || epochs[len(epochs)-1] != 2 {
+		t.Fatalf("épocas enviadas %v; se esperaban lecturas con la 1 y después con la 2", epochs)
 	}
 }

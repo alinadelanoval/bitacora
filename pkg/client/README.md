@@ -23,10 +23,12 @@ d := p.Send(ctx, msg) // sin esperar; d.Wait(ctx) da el DeliveryResult
 ```
 
 - **Descubrimiento.** Pregunta `GetMetadata` a las semillas y a los nodos que
-  ya conoce, y guarda en caché la dirección del líder de cada partición
-  (contrato 1.1, ADR-010). Si la implementación no anuncia nodos, como el
-  prototipo, todo va al endpoint que respondió. La caché se invalida ante
-  `NOT_LEADER` o `UNKNOWN_TOPIC_OR_PARTITION` y caduca a los
+  ya conoce, y guarda en caché la dirección y la época del líder de cada
+  partición (contrato 1.1, ADR-010). Cada `Produce` y cada `Fetch` llevan esa
+  época, y la líder rechaza las de otra (contrato 1.2, ADR-017). Si la
+  implementación no anuncia nodos, como el prototipo, todo va al endpoint que
+  respondió, con época 0. La caché se invalida ante `NOT_LEADER`,
+  `FENCED_LEADER_EPOCH` o `UNKNOWN_TOPIC_OR_PARTITION` y caduca a los
   `MetadataMaxAge` (5 min).
 - **Particionado.** Con `Partition`, esa partición. Con clave,
   `murmur2(clave) mod N`, el mismo hash que Kafka. Sin clave, reparto sticky:
@@ -44,7 +46,7 @@ d := p.Send(ctx, msg) // sin esperar; d.Wait(ctx) da el DeliveryResult
 
 | Respuesta | Qué hace |
 |---|---|
-| `NOT_LEADER`, `UNKNOWN_TOPIC_OR_PARTITION`, `NOT_ENOUGH_REPLICAS` | El lote no se escribió: refresca los metadatos y lo reintenta |
+| `NOT_LEADER`, `FENCED_LEADER_EPOCH`, `UNKNOWN_TOPIC_OR_PARTITION`, `NOT_ENOUGH_REPLICAS` | El lote no se escribió: refresca los metadatos y lo reintenta |
 | `REQUEST_TIMED_OUT`, o el canal falla tras enviar el lote | Resultado indeterminado (`ErrIndeterminate`): el lote pudo escribirse. No se reintenta, porque sin identidad de productor un reintento podría duplicarlo |
 | Otro código | Error definitivo, con su `ErrorCode` (`client.Code(err)`) |
 
@@ -86,7 +88,7 @@ for rec, err := range c.Records(ctx) {
   offset. `Records` recorre `Poll` como un `iter.Seq2`.
 - **Seek con una lectura en vuelo.** Su resultado se descarta al llegar: no
   corresponde ya a la posición.
-- **Errores.** Ante `NOT_LEADER`, una partición aún sin abrir o un fallo del
+- **Errores.** Ante `NOT_LEADER`, `FENCED_LEADER_EPOCH`, una partición aún sin abrir o un fallo del
   canal, refresca los metadatos y vuelve a leer tras `RetryBackoff`, sin
   devolver error. `OFFSET_OUT_OF_RANGE` se devuelve como `*PartitionError` y
   detiene esa partición hasta un `Seek`: la posición no se sustituye por otra,
