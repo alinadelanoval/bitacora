@@ -1,7 +1,8 @@
 // Command scenario ejecuta un escenario de fallos sobre un clúster de procesos
 // bitacorad con carga, y guarda en una carpeta todo lo que hace falta para
-// juzgarlo: configuración, fallos con su hora, historial, informe del Checker y
-// registro de cada nodo.
+// juzgarlo: configuración, fallos con su hora, historial, informe del Checker,
+// registro de cada nodo e instantáneas del estado de los nodos antes, durante y
+// después del escenario.
 //
 //	go run ./scripts/experiments/scenario -scenario f5.txt -out evidence/local/f5-1
 //
@@ -180,7 +181,12 @@ func play(ctx context.Context, o options, c *cluster.Cluster, sc *cluster.Scenar
 	if err != nil {
 		return err
 	}
-	if err := runSteps(ctx, o, c, sc, w); err != nil {
+	snaps, err := newSnapshotter(c, o.path("metrics"))
+	if err != nil {
+		return err
+	}
+	snaps.take("before", "")
+	if err := errors.Join(snaps.wait(), runSteps(ctx, o, c, sc, w, snaps)); err != nil {
 		return err
 	}
 	select {
@@ -189,7 +195,9 @@ func play(ctx context.Context, o options, c *cluster.Cluster, sc *cluster.Scenar
 	default:
 	}
 	err = <-done
-	if werr := os.WriteFile(o.path("loadgen.txt"), out.Bytes(), 0o644); werr != nil {
+	// Al terminar la carga, con el clúster ya en calma.
+	snaps.take("after", "")
+	if werr := errors.Join(snaps.wait(), os.WriteFile(o.path("loadgen.txt"), out.Bytes(), 0o644)); werr != nil {
 		return werr
 	}
 	if err != nil {
@@ -198,8 +206,10 @@ func play(ctx context.Context, o options, c *cluster.Cluster, sc *cluster.Scenar
 	return nil
 }
 
-// runSteps ejecuta el escenario y anota cada paso en faults.ndjson.
-func runSteps(ctx context.Context, o options, c *cluster.Cluster, sc *cluster.Scenario, w *cluster.Watcher) error {
+// runSteps ejecuta el escenario, anota cada paso en faults.ndjson y toma una
+// instantánea al terminar cada uno.
+func runSteps(ctx context.Context, o options, c *cluster.Cluster, sc *cluster.Scenario, w *cluster.Watcher,
+	snaps *snapshotter) error {
 	f, err := os.Create(o.path("faults.ndjson"))
 	if err != nil {
 		return err
@@ -207,7 +217,10 @@ func runSteps(ctx context.Context, o options, c *cluster.Cluster, sc *cluster.Sc
 	enc := json.NewEncoder(f)
 	enc.SetEscapeHTML(false) // «n1->n2» se escribe tal cual
 	var werr error
+	n := 0
 	err = sc.Run(ctx, c, w.Resolve, func(ft cluster.Fault) {
+		n++
+		snaps.take(fmt.Sprintf("step-%02d", n), ft.Step)
 		werr = errors.Join(werr, enc.Encode(ft))
 		fmt.Printf("%7.3f s  %s %v\n", float64(ft.Ms)/1000, ft.Step, ft.Nodes)
 	})

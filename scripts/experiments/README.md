@@ -57,6 +57,35 @@ del tema de la carga en ese momento: `leader`, `follower` (la primera del ISR),
 | `history.ndjson`, `summary.json`, `loadgen.txt` | Lo que hizo la carga |
 | `checker.json`, `checker.txt` | El veredicto |
 | `nodes/` | El registro de cada nodo |
+| `metrics/` | Instantáneas del estado de todos los nodos (ver abajo) |
+
+### Instantáneas (`metrics/`)
+
+El estado de cada nodo tal como lo cuenta él mismo, en tres momentos:
+
+| Archivo | Cuándo |
+|---|---|
+| `before.json` | Justo antes del primer paso, con la carga ya confirmando |
+| `step-NN.json` | Al terminar el paso NN (el mismo orden que `faults.ndjson`) |
+| `after.json` | Al terminar la carga, con el clúster ya en calma |
+
+Cada archivo tiene `name`, `ts` (hora de pared), `elapsed_ms` (desde el
+inicio del escenario, con un reloj que no retrocede), `step` (el paso que
+acaba de terminar) y, en `nodes`, una entrada por nodo con:
+
+- `status`: su `Node.Status`, con sus réplicas locales (rol, época, LEO, high
+  watermark, inicio del log, última época del log e ISR en la líder) y sus
+  contadores (lotes escritos, rechazos por época, duplicados descartados,
+  rechazos por sobrecarga, expulsiones de grupo y escrituras en espera);
+- `cluster`: su `ClusterStatus`, con el controlador, el término de Raft y los
+  nodos registrados y cercados que ve;
+- `error`: por qué falta lo anterior, si el nodo no respondió en 500 ms
+  (muerto, pausado o sin red).
+
+Los campos son los del proto, con sus nombres (`log_end_offset`); como en
+todo JSON de protobuf, los enteros de 64 bits van entre comillas. Las de los
+pasos se toman en segundo plano a la vez en todos los nodos: un nodo pausado no
+retrasa el escenario.
 
 ## `leader_loss.py` (EXP-001 a EXP-003)
 
