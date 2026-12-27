@@ -54,6 +54,8 @@ Cinco repeticiones en `runs/1` a `runs/5`, con el commit `7be4638`. Cada una con
 - `nodes/nN.log`: el log estructurado de cada nodo;
 - `metrics/`: el estado de los nodos en cada paso.
 
+Las ejecuciones 4 y 5 figuran como `7be4638-dirty` en `config.json`: se lanzaron mientras se editaban documentos en el mismo árbol de trabajo (`docs/informe/` y `evidence/README.md`). No había cambios en el código.
+
 Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-013`, con su huella en `SHA256SUMS`.
 
 La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas. Los tiempos se cuentan desde el paso del fallo.
