@@ -87,8 +87,23 @@ Cada réplica seguidora copia el log de su líder pidiéndoselo
 - **Conexiones.** `Peers` mantiene una conexión por nodo líder; cada partición
   seguida usa su propio stream sobre ella, para que una partición sin
   escrituras no retenga a las demás.
-- **Límites.** Una seguidora con más datos que su líder no avanza hasta que
-  exista el truncamiento por época.
+
+## Truncamiento por época
+
+Antes de la primera `ReplicaFetch` a una líder, la seguidora borra lo que esa
+líder no tiene (`fetcher.align`,
+[ADR-021](../../docs/decisions/ADR-021-truncamiento-por-epoca.md)). Ejemplo,
+con una réplica que lideró la época 1 y vuelve cuando otra lidera la 2:
+
+| | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| Líder | época 1 | época 1 | época 1 | época 2 | época 2 |
+| Réplica que vuelve | época 1 | época 1 | época 1 | época 1 | |
+
+Pregunta por la época 1, la líder responde que termina en el 3, y trunca ahí:
+borra su registro 3 y copia el de la líder. Si no tiene la época que le
+responden, trunca lo posterior y pregunta por la anterior. Nunca borra por
+debajo de su high watermark.
 
 ## ISR dinámico
 
