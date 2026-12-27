@@ -163,5 +163,10 @@ repetición tenga efecto es la propia operación:
   estado no cambió en ningún nodo, cada intento dejó un evento de auditoría en
   el nodo que lo recibió, ningún log ni respuesta contenía un token, y el
   tráfico autorizado siguió sin errores. Rechazar costó 0,26 ms de mediana.
-- La comprobación 10 de `contracttest/` (pendiente): tokens inválidos y roles
-  insuficientes rechazados sin exponer credenciales.
+- La comprobación 10 de `contracttest/`, con `make contract-native-auth` contra
+  cinco nodos: cada operación pública, llamada sin token, con un token mal
+  formado o desconocido, o con un rol que no le corresponde, recibe
+  `PERMISSION_DENIED` sin escribir, sin entregar datos y sin cambiar temas ni
+  grupos. La suite entera se ejecuta además con el token del rol de cada
+  operación, y al terminar ni los logs de los nodos ni la salida de la suite
+  contienen un token o su hash.
