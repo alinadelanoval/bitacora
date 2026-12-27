@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
 	"github.com/alinadelanoval/bitacora/pkg/client"
@@ -64,7 +63,6 @@ func readPartition(t *testing.T, c *client.Client, topic string, partition int32
 // partición cambia, refresca los metadatos y sigue sin errores (F10).
 func TestProducerProcesses_KeyedMessagesAndLeaderChange_DeliveredToTheLeaders(t *testing.T) {
 	c := newClusterWith(t, true)
-	ctrl := c.controllerNode(nil)
 	for _, n := range c.Nodes {
 		waitFor(t, n.ID+" ve a los cinco disponibles", func() bool { return c.allAvailable(n) })
 	}
@@ -141,11 +139,7 @@ func TestProducerProcesses_KeyedMessagesAndLeaderChange_DeliveredToTheLeaders(t 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx,
-		&controllerv1.ElectLeaderRequest{Topic: "pedidos", Partition: 0, LeaderId: target})
-	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
-		t.Fatalf("ElectLeader: %v %v", er, err)
-	}
+	c.electLeader(ctx, "pedidos", 0, c.byID(target))
 	// ElectLeader responde cuando el controlador aplica el cambio. Hasta que
 	// el líder antiguo lo aplica también, sigue aceptando escrituras de quien
 	// traiga su época, y la caché del productor aún tiene esa (ADR-017). Se

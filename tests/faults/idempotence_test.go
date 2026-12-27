@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 	clustertest "github.com/alinadelanoval/bitacora/tests/cluster"
@@ -75,11 +74,7 @@ func TestIdempotenceProcesses_LostResponseThenLeaderChange_EachRecordOnce(t *tes
 	waitFor(t, "«b» confirmado en la líder", func() bool { return readAll(t, old, "idem")[1] == "b" })
 
 	// La líder pasa a otra réplica antes de que llegue el reintento.
-	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx,
-		&controllerv1.ElectLeaderRequest{Topic: "idem", Partition: 0, LeaderId: target.ID})
-	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE {
-		t.Fatalf("ElectLeader: %v %v", er, err)
-	}
+	c.electLeader(ctx, "idem", 0, target)
 	waitFor(t, "la líder antigua deja de serlo", func() bool {
 		return fetchWithEpoch(t, old, "idem", 0) == bitacorav1.ErrorCode_ERROR_CODE_NOT_LEADER &&
 			fetchWithEpoch(t, target, "idem", 0) == bitacorav1.ErrorCode_ERROR_CODE_NONE

@@ -11,7 +11,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	bitacorav1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
 )
@@ -184,11 +183,9 @@ func TestReplicaProcesses_LeaderChanged_RolesSwapAndEpochGoesUp(t *testing.T) {
 		return produce(t, oldLeader, "pedidos", 0, "antes").GetError() == bitacorav1.ErrorCode_ERROR_CODE_NONE
 	})
 
-	er, err := controllerv1.NewControllerClient(ctrl.Conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
-		Topic: "pedidos", Partition: 0, LeaderId: newLeader.ID,
-	})
-	if err != nil || er.GetError() != bitacorav1.ErrorCode_ERROR_CODE_NONE || er.GetPartition().GetLeaderEpoch() != 2 {
-		t.Fatalf("ElectLeader: %v, %v", er, err)
+	er, ctrl := c.electLeader(ctx, "pedidos", 0, newLeader)
+	if er.GetPartition().GetLeaderEpoch() != 2 {
+		t.Fatalf("ElectLeader: %v; se esperaba la época 2", er)
 	}
 	elected := lineTime(t, ctrl, "líder elegido")
 
