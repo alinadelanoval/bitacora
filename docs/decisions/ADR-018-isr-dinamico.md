@@ -26,7 +26,8 @@ Solo la líder sabe si una seguidora está al día: es quien recibe sus
    y de partición de la imagen sobre la que decidió. El controlador lo aplica
    por Raft como un `IsrChange` solo si quien lo pide es la líder actual y las
    dos épocas son las vigentes; entonces sube la época de partición. El ISR
-   nuevo llega a la líder con la imagen siguiente, nunca antes.
+   nuevo llega a la líder con la imagen siguiente, nunca antes. Hasta
+   entonces, confirma con el mayor de los dos (punto 5).
 2. **Salida.** Una seguidora del ISR sale si lleva más de
    `replica.lag.time.max` sin estar al día (`--replica-lag-time-max`, 10 s por
    defecto). Una que no ha pedido nada en esta época cuenta desde la primera
@@ -43,7 +44,22 @@ Solo la líder sabe si una seguidora está al día: es quien recibe sus
    para no hacerla esperar a la revisión. Una petición rechazada o sin
    respuesta se repite tras 1 s si la imagen no ha cambiado.
 
+5. **Confirmar con el ISR más grande posible.** Entre que el controlador aplica
+   una petición y la imagen llega a la líder, los dos usan ISR distintos. Si la
+   petición saca a una réplica, la líder sigue esperándola. Si la añade, la
+   espera desde antes de enviar la petición: el controlador podría elegirla, y
+   debe tener todo lo confirmado. Deja de esperarla solo cuando la imagen trae
+   el resultado o cuando el controlador responde que no aplicó el cambio
+   (`INVALID_REQUEST`). Tras un plazo vencido no se sabe, así que la sigue
+   esperando y repite la petición cada segundo hasta saberlo. Es el *maximal
+   ISR* de Kafka
+   ([KIP-497](https://cwiki.apache.org/confluence/display/KAFKA/KIP-497%3A+Add+inter-broker+API+to+alter+ISR)).
+
 ## Alternativas consideradas
+
+- **Esperar a la imagen también para contar con una réplica que entra.** Si la
+  líder cae antes de recibirla, el controlador puede elegir a la readmitida sin
+  que tenga lo que la líder confirmó mientras tanto.
 
 - **Que el controlador decida con los heartbeats.** No sabe si un nodo vivo
   está copiando cada partición: los heartbeats son por nodo, no por partición.
@@ -71,8 +87,15 @@ Solo la líder sabe si una seguidora está al día: es quien recibe sus
 - Una seguidora que oscila alrededor del high watermark puede entrar y salir;
   el plazo tras la readmisión limita esa oscilación a una vez por plazo.
 
+- Si una réplica pedida cae antes de que se conozca el resultado, la líder la
+  espera hasta que el controlador responda. Sin controlador disponible, esa
+  partición no confirma.
+
 ## Verificación
 
+- `internal/replica/isr_joining_test.go`: una escritura que llega entre la
+  aplicación del cambio y la imagen no se confirma sin la réplica que entra;
+  el rechazo la descarta y un plazo vencido no.
 - `internal/replica`: la decisión con reloj falso (salida al pasar el plazo,
   la líder nunca sale, vuelta al alcanzar el high watermark y el comienzo de
   la época, plazo completo tras readmitir, nada tras retirarse); el bucle de
