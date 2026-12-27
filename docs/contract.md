@@ -85,7 +85,7 @@ implementación del perfil básico; nunca como superadas.
 |---|---|---|---|---|
 | `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | básico: superada; deduplicación: superada; mínimo de réplicas: pendiente | 1, 6, 7 y `ACKS_NONE` |
 | `Fetch` | Básico | superada | superada | 1, 2, 6 |
-| `ListOffsets` | Básico | superada | pendiente | 3 |
+| `ListOffsets` | Básico | superada | superada | 3 |
 | `Heartbeat` | Básico | superada | superada | 4, 5 |
 | `CommitOffsets`, `FetchCommittedOffsets` | Básico | superada | superada | 4, 5 |
 | `GetMetadata`, `CreateTopic` | Básico; épocas e ISR: completo | básico: superada; completo: no aplica | básico: superada; completo: pendiente | `CreateTopic` y `GetMetadata` |
@@ -111,7 +111,9 @@ pruebas anteriores y las 3 de la comprobación 10. Falla `ListOffsets`, y la de
 `InitProducerId` del perfil completo sigue pendiente. Con la identidad de
 productor, el mismo 22/12/2026: el perfil completo supera 16 pruebas, entre
 ellas la comprobación 7 y la de `InitProducerId`, y solo falla `ListOffsets`;
-el básico, arrancado con `--producer-ids=false`, sigue en 12 de 13.
+el básico, arrancado con `--producer-ids=false`, sigue en 12 de 13. El
+24/12/2026, con `ListOffsets` en la versión nativa, el perfil básico supera
+las 13 pruebas y el completo, las 17 que le corresponden.
 
 ## Operaciones
 
