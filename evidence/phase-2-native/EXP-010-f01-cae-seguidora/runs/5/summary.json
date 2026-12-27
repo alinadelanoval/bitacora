@@ -1,0 +1,46 @@
+{
+  "workload": {
+    "name": "W5-RF4",
+    "description": "Escritura intensiva: un tema de 1 partición con RF=4, un registro por lote, 4 escritores sin reintentos durante 30 s; un lector probe lee cada segundo lo nuevo y vuelve a leer los 500 offsets anteriores.",
+    "topic": "w5rf4",
+    "partitions": 1,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 40,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500
+  },
+  "endpoint": "127.0.0.1:36359,127.0.0.1:36491,127.0.0.1:46707,127.0.0.1:45483,127.0.0.1:33613",
+  "commit": "0e6a2d1",
+  "started": "2026-12-22T10:42:04.876556417Z",
+  "duration_s": 40.001293655,
+  "writes": {
+    "indeterminate": 4,
+    "ok": 130426
+  },
+  "errors": {
+    "ERROR_CODE_REQUEST_TIMED_OUT": 4
+  },
+  "throughput_ok_per_s": 3260.5445495060203,
+  "latency_ok": {
+    "count": 130426,
+    "p50_ms": 0.865,
+    "p95_ms": 1.424,
+    "p99_ms": 1.814,
+    "max_ms": 2373.888
+  },
+  "probe_passes": 39,
+  "probe_errors": 0,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 130430,
+      "records": 130430
+    }
+  ]
+}

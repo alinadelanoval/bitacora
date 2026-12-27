@@ -34,6 +34,12 @@ la carpeta del experimento.
 - **Propiedades:** `verified` | `violated` | `not_evaluable`, con la anomalía si aplica
 - **Diferencias con la predicción:**
 
+## Hallazgos no previstos
+
+Lo que se observó sin haberlo predicho. No confirma ni refuta la afirmación
+bajo prueba: para confirmarlo hace falta otro experimento con su propia
+predicción.
+
 ## Conclusión e incertidumbre
 
 - **Conclusión:** qué se demuestra y qué no.

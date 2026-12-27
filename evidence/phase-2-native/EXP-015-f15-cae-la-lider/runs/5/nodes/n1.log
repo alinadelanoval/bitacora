@@ -1,0 +1,27 @@
+{"time":"2026-12-22T11:53:56.870204599+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-22T11:53:56.870800004+01:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:36069","addr":"127.0.0.1:34969","last_index":0,"pid":58846}
+{"time":"2026-12-22T11:53:57.494865793+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n1","term":0,"leader":""}
+{"time":"2026-12-22T11:53:57.494897033+01:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"follower","to":"candidate","term":0}
+{"time":"2026-12-22T11:53:57.49662898+01:00","level":"INFO","msg":"elección iniciada","node":"n1","term":1}
+{"time":"2026-12-22T11:53:57.497140303+01:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"candidate","to":"leader","term":1}
+{"time":"2026-12-22T11:53:57.498647508+01:00","level":"INFO","msg":"controlador activo","node":"n1","term":1,"applied_index":2}
+{"time":"2026-12-22T11:53:57.871541495+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n1","term":1,"brokers":0,"grace_ms":6000}
+{"time":"2026-12-22T11:53:57.872409127+01:00","level":"INFO","msg":"nodo registrado","node":"n2","broker_epoch":3,"client_addr":"127.0.0.1:37501"}
+{"time":"2026-12-22T11:53:57.872789961+01:00","level":"INFO","msg":"nodo registrado","node":"n3","broker_epoch":4,"client_addr":"127.0.0.1:37387"}
+{"time":"2026-12-22T11:53:57.872791369+01:00","level":"INFO","msg":"nodo registrado","node":"n1","broker_epoch":5,"client_addr":"127.0.0.1:34969"}
+{"time":"2026-12-22T11:53:57.87288215+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n1","controller":"n1","broker_epoch":5,"incarnation":"beeba5074dd1f0c2dec1589e06bd0f2e"}
+{"time":"2026-12-22T11:53:57.873194903+01:00","level":"INFO","msg":"nodo registrado","node":"n4","broker_epoch":6,"client_addr":"127.0.0.1:38937"}
+{"time":"2026-12-22T11:53:57.873554949+01:00","level":"INFO","msg":"nodo registrado","node":"n5","broker_epoch":7,"client_addr":"127.0.0.1:38789"}
+{"time":"2026-12-22T11:53:58.872428315+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":5,"applied_index":7}
+{"time":"2026-12-22T11:53:58.87263638+01:00","level":"INFO","msg":"nodo disponible","node":"n1","broker_epoch":5}
+{"time":"2026-12-22T11:53:58.873072026+01:00","level":"INFO","msg":"nodo disponible","node":"n2","broker_epoch":3,"applied_index":7}
+{"time":"2026-12-22T11:53:58.873070603+01:00","level":"INFO","msg":"nodo disponible","node":"n3","broker_epoch":4,"applied_index":7}
+{"time":"2026-12-22T11:53:58.873275721+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":6,"applied_index":7}
+{"time":"2026-12-22T11:53:58.87329052+01:00","level":"INFO","msg":"nodo disponible","node":"n5","broker_epoch":7,"applied_index":7}
+{"time":"2026-12-22T11:53:58.897378419+01:00","level":"INFO","msg":"tema creado","topic":"w5rf4","request_id":"loadgen-w5rf4","partitions":1,"replication_factor":4,"index":13}
+{"time":"2026-12-22T11:53:58.897613279+01:00","level":"INFO","msg":"réplica abierta","node":"n1","topic":"w5rf4","partition":0,"role":"líder","leader":"n1","leader_epoch":0,"index":13}
+{"time":"2026-12-22T11:53:59.89937907+01:00","level":"WARN","msg":"rpc","request_id":"89b0310ad7942874","node":"n1","method":"/bitacora.v1.Log/ListOffsets","topic":"w5rf4","partition":0,"duration":4607,"status":"Unimplemented","error":"rpc error: code = Unimplemented desc = method ListOffsets not implemented"}
+{"time":"2026-12-22T11:54:00.899090677+01:00","level":"WARN","msg":"rpc","request_id":"d392bdbaeb5f9e24","node":"n1","method":"/bitacora.v1.Log/ListOffsets","topic":"w5rf4","partition":0,"duration":4283,"status":"Unimplemented","error":"rpc error: code = Unimplemented desc = method ListOffsets not implemented"}
+{"time":"2026-12-22T11:54:01.898823835+01:00","level":"WARN","msg":"rpc","request_id":"43651fc67969d44e","node":"n1","method":"/bitacora.v1.Log/ListOffsets","topic":"w5rf4","partition":0,"duration":5740,"status":"Unimplemented","error":"rpc error: code = Unimplemented desc = method ListOffsets not implemented"}
+{"time":"2026-12-22T11:54:02.89876541+01:00","level":"WARN","msg":"rpc","request_id":"c3847f6b14693d68","node":"n1","method":"/bitacora.v1.Log/ListOffsets","topic":"w5rf4","partition":0,"duration":4456,"status":"Unimplemented","error":"rpc error: code = Unimplemented desc = method ListOffsets not implemented"}
+{"time":"2026-12-22T11:54:03.900083498+01:00","level":"WARN","msg":"rpc","request_id":"b5d31207df8bdb0a","node":"n1","method":"/bitacora.v1.Log/ListOffsets","topic":"w5rf4","partition":0,"duration":4062,"status":"Unimplemented","error":"rpc error: code = Unimplemented desc = method ListOffsets not implemented"}

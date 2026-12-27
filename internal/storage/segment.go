@@ -72,9 +72,10 @@ func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 
 // recovered resume lo que encontró openSegment.
 type recovered struct {
-	next      int64 // offset siguiente al último lote válido; la base si no hay lotes
-	batches   int   // lotes válidos
-	truncated int64 // bytes descartados al final del archivo
+	next      int64        // offset siguiente al último lote válido; la base si no hay lotes
+	batches   int          // lotes válidos
+	truncated int64        // bytes descartados al final del archivo
+	epochs    []EpochStart // dónde sube la época dentro del segmento; las negativas las descarta epochCache
 }
 
 // openSegment abre un segmento existente, lo recorre lote a lote desde el
@@ -171,6 +172,9 @@ func (s *Segment) scan(verify bool) (recovered, error) {
 			break
 		}
 		s.index.add(h.BaseOffset, pos)
+		if e := h.PartitionLeaderEpoch; len(rec.epochs) == 0 || e > rec.epochs[len(rec.epochs)-1].Epoch {
+			rec.epochs = append(rec.epochs, EpochStart{Epoch: e, StartOffset: h.BaseOffset})
+		}
 		rec.next = h.NextOffset()
 		rec.batches++
 		pos += lengthPrefix + n

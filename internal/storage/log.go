@@ -70,6 +70,26 @@ type Log interface {
 	// por debajo del high watermark: lo confirmado no se borra.
 	TruncateTo(ctx context.Context, offset int64) error
 
+	// LatestEpoch es la época de líder del último lote del log, o -1 si no
+	// tiene lotes con época.
+	LatestEpoch() int32
+
+	// EndOffsetForEpoch dice dónde termina en este log la época epoch: la
+	// época más alta que no pasa de epoch y el offset donde empieza la
+	// siguiente. Lo pregunta una seguidora a la líder, con su última época,
+	// para saber hasta dónde truncar sin perder lo confirmado:
+	//
+	//   - epoch negativa, o un log sin épocas: (-1, -1); la seguidora no
+	//     puede decidir con esto.
+	//   - epoch ≥ LatestEpoch: (LatestEpoch, LEO). Una líder que aún no ha
+	//     escrito en su época actual responde como si esa época empezara en
+	//     el LEO; quien llama debe rechazar antes una época mayor que la suya.
+	//   - epoch menor que la primera del log: (epoch, el offset donde empieza
+	//     la primera).
+	//   - en otro caso: (la mayor época ≤ epoch, el offset donde empieza la
+	//     siguiente).
+	EndOffsetForEpoch(epoch int32) (leaderEpoch int32, endOffset int64)
+
 	// Close detiene el escritor y cierra los archivos.
 	Close() error
 }
