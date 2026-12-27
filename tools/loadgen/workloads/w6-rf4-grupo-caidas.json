@@ -1,0 +1,17 @@
+{
+  "name": "W6-RF4-GRUPO-CAIDAS",
+  "description": "Como W6-RF4-GRUPO, y el primer consumidor cae cada 10 s sin confirmar ni salir del grupo; en su lugar entra otro.",
+  "topic": "w6caidas",
+  "partitions": 3,
+  "replication_factor": 4,
+  "acks": "all",
+  "concurrency": 4,
+  "duration_s": 30,
+  "max_writes": 0,
+  "timeout_ms": 5000,
+  "probe_interval_ms": 1000,
+  "probe_window": 500,
+  "idempotent": true,
+  "consumers": 3,
+  "consumer_crash_every_s": 10
+}

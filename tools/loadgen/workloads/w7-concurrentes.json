@@ -1,0 +1,14 @@
+{
+  "name": "W7-CONCURRENTES",
+  "description": "Productores concurrentes: un tema de 1 partición con RF=4, 32 escritores sin reintentos durante 30 s sobre la misma partición; un lector probe que relee la cola y anota el high watermark.",
+  "topic": "w7conc",
+  "partitions": 1,
+  "replication_factor": 4,
+  "acks": "all",
+  "concurrency": 32,
+  "duration_s": 30,
+  "max_writes": 0,
+  "timeout_ms": 5000,
+  "probe_interval_ms": 1000,
+  "probe_window": 500
+}
