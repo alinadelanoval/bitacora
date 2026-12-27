@@ -25,6 +25,10 @@ service Controller {
   // ClusterStatus devuelve los metadatos del clúster tal como los ve el nodo
   // que responde. Lo atiende cualquier nodo.
   rpc ClusterStatus(ClusterStatusRequest) returns (ClusterStatusResponse);
+  // DescribeGroup devuelve un grupo de consumidores tal como lo ve el nodo que
+  // responde: sus miembros, lo que tiene cada uno y su progreso confirmado. Lo
+  // atiende cualquier nodo, con su copia de los metadatos.
+  rpc DescribeGroup(DescribeGroupRequest) returns (DescribeGroupResponse);
   // CreateTopic crea un tema. Cualquier nodo que recibe Admin.CreateTopic de
   // un cliente lo reenvía aquí al controlador activo, con la misma petición.
   rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse);
@@ -110,6 +114,38 @@ message Broker {
   string client_addr = 2;
   uint64 broker_epoch = 3;
   bool fenced = 4;
+}
+
+message DescribeGroupRequest {
+  string group_id = 1;
+}
+
+message DescribeGroupResponse {
+  // ERROR_CODE_INVALID_REQUEST si el identificador no es válido. Un grupo en
+  // el que nadie ha entrado no es un error: no tiene miembros ni progreso.
+  bitacora.v1.ErrorCode error = 1;
+  // Nodo que responde e índice del log hasta el que está aplicada su copia.
+  string node_id = 2;
+  uint64 applied_index = 3;
+  // Época del grupo: sube con cada cambio de miembros o de suscripciones.
+  int32 group_epoch = 4;
+  // Miembros, ordenados por identificador.
+  repeated GroupMember members = 5;
+  // Progreso confirmado: el siguiente offset que el grupo debe leer de cada
+  // partición. No están las que no se han confirmado nunca.
+  repeated bitacora.v1.CommittedOffset offsets = 6;
+}
+
+message GroupMember {
+  string member_id = 1;
+  // Época del grupo a la que ha llegado el miembro: se queda atrás mientras
+  // le quedan particiones por dejar.
+  int32 member_epoch = 2;
+  repeated string topics = 3;
+  // Particiones que tiene, incluidas las que está dejando.
+  repeated bitacora.v1.TopicPartition current = 4;
+  // La parte de current que debe dejar.
+  repeated bitacora.v1.TopicPartition revoking = 5;
 }
 
 message CreateTopicRequest {

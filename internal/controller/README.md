@@ -27,6 +27,10 @@ actúa el controlador activo (`metadata.MetadataLog.IsController`).
   lo que acaba de cercar, así que un controlador nuevo termina lo que el
   anterior dejó a medias.
 - `leader.go`: `ElectLeader`, el cambio de líder pedido por un operador.
+- `describe.go`: `DescribeGroup`, un grupo de consumidores tal como lo ve el
+  nodo que responde: miembros, particiones de cada uno y progreso confirmado.
+  Lo atiende cualquier nodo con su imagen, como `ClusterStatus`; lo usa
+  `bitacora group describe`.
 - `topics.go`: `CreateTopic`. Valida el nombre (reglas de
   `docs/contract.md`) y el número de particiones, reparte las réplicas en
   anillo entre los nodos disponibles (`internal/assign`), empezando tras las

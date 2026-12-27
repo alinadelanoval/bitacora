@@ -7,6 +7,7 @@
 //	bitacora topics list --addr 127.0.0.1:9101
 //	bitacora topics describe pedidos --addr 127.0.0.1:9101
 //	bitacora partitions elect pedidos --partition 2 --leader n4 --addr 127.0.0.1:7101
+//	bitacora group describe facturacion --addr 127.0.0.1:7101
 //
 // cluster status pregunta al nodo de --addr, en su puerto interno, por los
 // nodos registrados, el controlador y el término de Raft. Responde con su
@@ -23,6 +24,12 @@
 // partición pase a tener por líder el nodo de --leader, que debe estar en su
 // ISR. El epoch de líder sube en uno y cada nodo cambia el rol de su réplica
 // al aplicarlo. Si --addr no es el controlador, la orden dice cuál es.
+//
+// group describe pregunta al nodo de --addr, en su puerto interno, por los
+// miembros del grupo, las particiones de cada uno y su progreso confirmado,
+// tal como los ve ese nodo. Después pide el high watermark de cada partición a
+// su líder, por la dirección para clientes, y muestra el retraso: el high
+// watermark menos lo confirmado.
 //
 // Si el clúster exige autenticación, cada orden envía el token de --token o,
 // si no se da, el de la variable de entorno BITACORA_TOKEN: un token con el
@@ -57,6 +64,7 @@ const usage = `uso:
   bitacora topics list --addr host:puerto [--token T]
   bitacora topics describe TEMA --addr host:puerto [--token T]
   bitacora partitions elect TEMA --partition N --leader NODO --addr host:puerto [--token T]
+  bitacora group describe GRUPO --addr host:puerto [--token T]
 
 --token, o la variable BITACORA_TOKEN, es el token si el clúster exige autenticación.`
 
@@ -80,6 +88,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) >= 2 && args[0] == "partitions" && args[1] == "elect" {
 		return runElect(args[2:], stdout, stderr)
+	}
+	if len(args) >= 2 && args[0] == "group" && args[1] == "describe" {
+		return runGroupDescribe(args[2:], stdout, stderr)
 	}
 	fmt.Fprintln(stderr, usage)
 	return 2
