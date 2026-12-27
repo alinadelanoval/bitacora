@@ -36,13 +36,21 @@ type fakeCluster struct {
 	delay       time.Duration
 	fetchCalls  []attempt // lecturas recibidas (consumer_test.go)
 	fetchHook   func(node int, tp topicPartition) pb.ErrorCode
+	// Identidad de productor (idempotence_test.go): lose decide, después de
+	// escribir un lote, si su respuesta se pierde (un error del canal o un
+	// código en lugar del offset).
+	lose      func(tp topicPartition, n int) (pb.ErrorCode, error)
+	sequences map[producerKey][]seenBatch
+	pids      map[string]int64 // request_id → identidad
+	noPIDs    bool             // InitProducerId responde UNIMPLEMENTED, como el perfil básico
 }
 
 type attempt struct {
-	node  int
-	tp    topicPartition
-	at    time.Time
-	epoch int32 // leader_epoch de la petición
+	node     int
+	tp       topicPartition
+	at       time.Time
+	epoch    int32           // leader_epoch de la petición
+	producer record.Producer // identidad del lote
 }
 
 type fakeNode struct {
@@ -189,7 +197,8 @@ func (n *fakeNode) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.Pro
 			prior++
 		}
 	}
-	c.attempts = append(c.attempts, attempt{n.idx, tp, time.Now(), req.GetLeaderEpoch()})
+	h, _ := record.ParseHeader(req.GetRecordBatch())
+	c.attempts = append(c.attempts, attempt{n.idx, tp, time.Now(), req.GetLeaderEpoch(), h.Producer})
 	c.inflight[tp]++
 	c.maxInflight = max(c.maxInflight, c.inflight[tp])
 	hook, delay := c.hook, c.delay
@@ -226,8 +235,17 @@ func (n *fakeNode) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.Pro
 	if err != nil {
 		return &pb.ProduceResponse{Error: pb.ErrorCode_ERROR_CODE_CORRUPT_MESSAGE}, nil
 	}
+	if code, base := c.sequenceLocked(tp, h); code != pb.ErrorCode_ERROR_CODE_NONE {
+		return &pb.ProduceResponse{Error: code, BaseOffset: base}, nil
+	}
 	base := int64(len(c.logs[tp]))
 	c.logs[tp] = append(c.logs[tp], recs...)
+	c.rememberLocked(tp, h, base)
+	if c.lose != nil {
+		if code, err := c.lose(tp, prior); err != nil || code != pb.ErrorCode_ERROR_CODE_NONE {
+			return &pb.ProduceResponse{Error: code}, err
+		}
+	}
 	if req.GetAcks() == pb.Acks_ACKS_NONE {
 		base = -1
 	}

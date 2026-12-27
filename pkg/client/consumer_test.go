@@ -18,7 +18,7 @@ func (n *fakeNode) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.FetchRe
 	c := n.c
 	tp := topicPartition{req.GetTopic(), req.GetPartition()}
 	c.mu.Lock()
-	c.fetchCalls = append(c.fetchCalls, attempt{n.idx, tp, time.Now(), req.GetLeaderEpoch()})
+	c.fetchCalls = append(c.fetchCalls, attempt{node: n.idx, tp: tp, at: time.Now(), epoch: req.GetLeaderEpoch()})
 	hook := c.fetchHook
 	c.mu.Unlock()
 	if hook != nil {
