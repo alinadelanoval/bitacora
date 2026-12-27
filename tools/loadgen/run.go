@@ -12,6 +12,8 @@ import (
 	"github.com/alinadelanoval/bitacora/internal/record"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 	"github.com/alinadelanoval/bitacora/tools/history"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -46,9 +48,17 @@ type Summary struct {
 	LatencyOK   Latency        `json:"latency_ok"`
 	ProbePasses int            `json:"probe_passes"`
 	ProbeErrors int            `json:"probe_errors"`
-	// ConsumerReads son los registros que leyeron los miembros del grupo.
-	ConsumerReads int         `json:"consumer_reads,omitempty"`
-	FinalRead     []FinalRead `json:"final_read"`
+	// ConsumerReads son los registros que leyeron los miembros del grupo, y
+	// ConsumerCrashes, las caídas provocadas con consumer_crash_every_s.
+	ConsumerReads   int `json:"consumer_reads,omitempty"`
+	ConsumerCrashes int `json:"consumer_crashes,omitempty"`
+	// ProducerAttempts son las llamadas a Produce del productor idempotente,
+	// reintentos incluidos: con las escrituras ok, mide la amplificación (F17).
+	ProducerAttempts int64 `json:"producer_attempts,omitempty"`
+	// ProducerBatches son los lotes distintos que envió: la amplificación
+	// por reintentos es ProducerAttempts / ProducerBatches.
+	ProducerBatches int64       `json:"producer_batches,omitempty"`
+	FinalRead       []FinalRead `json:"final_read"`
 }
 
 // FinalRead es el resultado de la lectura final de una partición.
@@ -91,6 +101,13 @@ func classify(err error) (result, reason string) {
 		return history.ResultFail, code.String()
 	case errors.Is(err, context.DeadlineExceeded):
 		return history.ResultIndeterminate, "DEADLINE_EXCEEDED"
+	case !errors.Is(err, client.ErrIndeterminate) &&
+		(errors.Is(err, client.ErrOverloaded) || status.Code(err) == codes.ResourceExhausted):
+		// El nodo está sobrecargado y rechazó la escritura sin hacerla
+		// (contrato, «Errores»): no tuvo efecto. Llega como estado gRPC en
+		// los escritores sin productor y envuelto en ErrOverloaded en el
+		// productor idempotente cuando se agota el presupuesto.
+		return history.ResultFail, "RESOURCE_EXHAUSTED"
 	default:
 		return history.ResultIndeterminate, "CHANNEL: " + err.Error()
 	}
@@ -152,6 +169,7 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 			return nil, err
 		}
 		defer p.Close()
+		defer func() { sum.ProducerAttempts, sum.ProducerBatches = p.Attempts(), p.Batches() }()
 		send = func(callCtx context.Context, part int32, id string, t0 time.Time) (int64, string, string) {
 			d := p.Produce(callCtx, client.Message{Topic: w.Topic, Partition: &part, Key: []byte(id), Value: []byte(id),
 				TimestampMs: t0.UnixMilli()})
@@ -222,13 +240,18 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 	defer stopConsumers()
 	var consumers sync.WaitGroup
 	var consumerErr atomic.Pointer[error]
-	var consumerReads atomic.Int64
+	var consumerReads, consumerCrashes atomic.Int64
 	for i := range w.Consumers {
 		consumers.Add(1)
 		go func() {
 			defer consumers.Done()
-			n, err := consume(consumeCtx, r, w, fmt.Sprintf("lg-%d", i+1), start, out)
+			var crashEvery time.Duration
+			if i == 0 {
+				crashEvery = time.Duration(w.ConsumerCrashEveryS) * time.Second
+			}
+			n, crashes, err := consume(consumeCtx, r, w, fmt.Sprintf("lg-%d", i+1), crashEvery, start, out)
 			consumerReads.Add(int64(n))
+			consumerCrashes.Add(int64(crashes))
 			if err != nil {
 				consumerErr.CompareAndSwap(nil, &err)
 			}
@@ -264,6 +287,7 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 		return nil, fmt.Errorf("consumidores: %w", *p)
 	}
 	sum.ConsumerReads = int(consumerReads.Load())
+	sum.ConsumerCrashes = int(consumerCrashes.Load())
 
 	sum.DurationS = elapsed.Seconds()
 	sum.LatencyOK = summarize(okLat)

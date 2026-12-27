@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/pkg/client"
@@ -319,6 +322,9 @@ func TestClassify_ContractAndChannelErrors(t *testing.T) {
 		{&client.Error{Op: "Produce", Code: pb.ErrorCode_ERROR_CODE_NOT_LEADER}, history.ResultFail},
 		{context.DeadlineExceeded, history.ResultIndeterminate},
 		{errors.New("conexión interrumpida"), history.ResultIndeterminate},
+		{status.Error(codes.ResourceExhausted, "límite de escrituras pendientes"), history.ResultFail},
+		{fmt.Errorf("%w: %w", client.ErrRetryBudgetExhausted, fmt.Errorf("%w: %w", client.ErrOverloaded, status.Error(codes.ResourceExhausted, "x"))), history.ResultFail},
+		{status.Error(codes.Unavailable, "conexión rechazada"), history.ResultIndeterminate},
 	}
 	for _, c := range cases {
 		if got, _ := classify(c.err); got != c.result {
@@ -414,5 +420,22 @@ func TestRun_ElapsedIsMonotonicAndCoversLatency(t *testing.T) {
 	}
 	if n != 100 {
 		t.Fatalf("%d escrituras", n)
+	}
+}
+
+// Toda definición de workloads/ se puede cargar y ejecutar.
+func TestWorkloadFiles_AllValid(t *testing.T) {
+	files, err := filepath.Glob("workloads/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("workloads: %v, %v", files, err)
+	}
+	for _, f := range files {
+		w, err := LoadWorkload(f)
+		if err == nil {
+			err = w.Validate()
+		}
+		if err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
 }

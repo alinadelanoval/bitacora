@@ -71,27 +71,54 @@ func (r *recorder) read(rec client.ConsumerRecord) {
 // consume ejecuta un miembro del grupo hasta que ctx termina: lee, anota cada
 // registro y deja que el consumidor confirme cada groupAutoCommit. Al terminar
 // lo cierra, que confirma lo leído y sale del grupo.
-func consume(ctx context.Context, rt *router, w Workload, member string, start time.Time,
-	out *history.Writer) (reads int, err error) {
-	rec := &recorder{out: out, topic: w.Topic, group: w.group(), member: member, start: start}
-	g, err := client.NewGroupConsumer(client.GroupConsumerConfig{
-		ConsumerConfig: client.ConsumerConfig{Seeds: rt.seeds, MaxWait: 200 * time.Millisecond, DialOptions: rt.opts},
-		Group:          w.group(), Topics: []string{w.Topic}, MemberID: member, OffsetReset: client.ResetEarliest,
-		AutoCommitInterval: groupAutoCommit, Observer: rec})
-	if err != nil {
-		return 0, err
-	}
-	for ctx.Err() == nil {
-		recs, _ := g.Poll(ctx) // los errores se resuelven solos: reintentos, cercado y vuelta al grupo
-		for _, r := range recs {
-			rec.read(r)
+//
+// Con crashEvery, el miembro cae cada ese tiempo como si su proceso muriera
+// (GroupConsumer.Abort: ni confirma ni sale) y entra otro con un identificador
+// nuevo, member-r1, member-r2…; lo leído y no confirmado se vuelve a leer.
+func consume(ctx context.Context, rt *router, w Workload, member string, crashEvery time.Duration,
+	start time.Time, out *history.Writer) (reads, crashes int, err error) {
+	id := member
+	for {
+		rec := &recorder{out: out, topic: w.Topic, group: w.group(), member: id, start: start}
+		g, err := client.NewGroupConsumer(client.GroupConsumerConfig{
+			ConsumerConfig: client.ConsumerConfig{Seeds: rt.seeds, MaxWait: 200 * time.Millisecond, DialOptions: rt.opts},
+			Group:          w.group(), Topics: []string{w.Topic}, MemberID: id, OffsetReset: client.ResetEarliest,
+			AutoCommitInterval: groupAutoCommit, Observer: rec})
+		if err != nil {
+			return reads, crashes, err
 		}
-		reads += len(recs)
+		var crash <-chan time.Time
+		if crashEvery > 0 {
+			crash = time.After(crashEvery)
+		}
+		crashed := false
+		for ctx.Err() == nil && !crashed {
+			select {
+			case <-crash:
+				crashed = true
+				continue
+			default:
+			}
+			recs, _ := g.Poll(ctx) // los errores se resuelven solos: reintentos, cercado y vuelta al grupo
+			for _, r := range recs {
+				rec.read(r)
+			}
+			reads += len(recs)
+		}
+		if crashed {
+			g.Abort()
+			crashes++
+			id = fmt.Sprintf("%s-r%d", member, crashes)
+		} else {
+			g.Close()
+		}
+		rec.mu.Lock()
+		err = rec.err
+		rec.mu.Unlock()
+		if err != nil || !crashed {
+			return reads, crashes, err
+		}
 	}
-	g.Close()
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	return reads, rec.err
 }
 
 // group es el grupo de los consumidores de la carga.
