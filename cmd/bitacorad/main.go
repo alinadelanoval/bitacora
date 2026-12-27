@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials/insecure"
 
 	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
@@ -132,6 +133,16 @@ func parseFlags(args []string) (options, error) {
 	return o, nil
 }
 
+// reconnect son los plazos para volver a conectar con otro nodo. Los de gRPC
+// por defecto crecen hasta dos minutos: un nodo que volviera tras una caída
+// larga esperaría todo ese tiempo a que el líder de Raft lo llamara, y hasta
+// entonces seguiría cercado. Con un máximo de un segundo, igual que el latido,
+// vuelve enseguida, y los intentos hacia un nodo caído siguen siendo pocos.
+var reconnect = grpc.ConnectParams{
+	Backoff:           backoff.Config{BaseDelay: 100 * time.Millisecond, Multiplier: 1.6, Jitter: 0.2, MaxDelay: time.Second},
+	MinConnectTimeout: 2 * time.Second,
+}
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -159,7 +170,7 @@ func run(args []string) int {
 	// Autenticación: los interceptores de los dos servidores y la credencial
 	// con la que este nodo llama a los demás.
 	var internalOpts, publicOpts []grpc.ServerOption
-	var nodeCreds []grpc.DialOption
+	nodeDial := []grpc.DialOption{grpc.WithConnectParams(reconnect)}
 	if o.tokens != "" {
 		secret, err := readClusterToken(o.clusterToken)
 		if err != nil {
@@ -174,7 +185,7 @@ func run(args []string) int {
 			grpc.ChainStreamInterceptor(authz.Stream())}
 		publicOpts = []grpc.ServerOption{grpc.ChainUnaryInterceptor(authz.Unary(), server.Logging(base, o.nodeID)),
 			grpc.ChainStreamInterceptor(authz.Stream())}
-		nodeCreds = []grpc.DialOption{auth.WithToken(secret)}
+		nodeDial = append(nodeDial, auth.WithToken(secret))
 	} else {
 		publicOpts = []grpc.ServerOption{grpc.ChainUnaryInterceptor(server.Logging(base, o.nodeID))}
 		logger.Warn("sin --tokens: el nodo no autentica ninguna llamada (perfil básico)")
@@ -198,7 +209,7 @@ func run(args []string) int {
 		return fail("no se pudo abrir el registro de lo aplicado", err)
 	}
 	defer journal.Close()
-	trans, err := raft.NewGRPCTransport(o.peers, nodeCreds...)
+	trans, err := raft.NewGRPCTransport(o.peers, nodeDial...)
 	if err != nil {
 		return fail("no se pudo crear el transporte", err)
 	}
@@ -236,7 +247,7 @@ func run(args []string) int {
 		for id, addr := range o.peers {
 			peers[string(id)] = addr
 		}
-		fwd := controller.NewForwarder(o.nodeID, ctrlSrv, peers, node.Status, nodeCreds...)
+		fwd := controller.NewForwarder(o.nodeID, ctrlSrv, peers, node.Status, nodeDial...)
 		defer fwd.Close()
 		pubLis, err := net.Listen("tcp", o.addr)
 		if err != nil {
@@ -245,7 +256,7 @@ func run(args []string) int {
 		// Las seguidoras copian de la dirección interna de cada líder, con el
 		// token de clúster cuando hay autenticación.
 		peersData := replica.NewPeers(peers, append([]grpc.DialOption{
-			grpc.WithTransportCredentials(insecure.NewCredentials())}, nodeCreds...)...)
+			grpc.WithTransportCredentials(insecure.NewCredentials())}, nodeDial...)...)
 		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
 			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base, Peers: peersData,
@@ -272,7 +283,7 @@ func run(args []string) int {
 		stopPublic = pub.Stop
 		acfg := controller.DefaultAgentConfig(o.nodeID, o.addr, peers, func() uint64 { return fsm.Current().Index() })
 		acfg.Logger = base
-		acfg.DialOptions = nodeCreds
+		acfg.DialOptions = nodeDial
 		if agent, err = controller.NewAgent(acfg); err != nil {
 			return fail("no se pudo crear el agente de registro", err)
 		}
