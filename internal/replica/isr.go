@@ -170,11 +170,12 @@ func (l *Local) checkISR(ctx context.Context, now time.Time, sent map[key]isrSen
 			LeaderEpoch: mp.LeaderEpoch, PartitionEpoch: mp.PartitionEpoch, ISR: isr})
 		cancel()
 		if err != nil {
-			l.logger.Warn("cambio de ISR rechazado", "topic", k.topic, "partition", k.partition,
-				"from", mp.ISR, "to", isr, "partition_epoch", mp.PartitionEpoch, "err", err)
+			l.logger.Warn("cambio de ISR rechazado", "event", "isr_change_rejected", "topic", k.topic,
+				"partition", k.partition, "leader_epoch", mp.LeaderEpoch, "from", mp.ISR, "to", isr,
+				"partition_epoch", mp.PartitionEpoch, "err", err)
 			continue
 		}
-		l.logger.Info("cambio de ISR pedido", "topic", k.topic, "partition", k.partition,
+		l.logger.Info("cambio de ISR pedido", "event", "isr_change_requested", "topic", k.topic, "partition", k.partition,
 			"from", mp.ISR, "to", isr, "leader_epoch", mp.LeaderEpoch, "partition_epoch", mp.PartitionEpoch)
 	}
 }

@@ -69,6 +69,8 @@ cambió: una transición de partición lleva siempre `topic`, `partition` y
 | `leader_elected` | El controlador, por `ElectLeader` | `leader`, `index` |
 | `leader_changed` | El controlador, al cercar a la líder | `from`, `leader`, `isr` |
 | `isr_shrunk` | El controlador, al cercar a una réplica del ISR | `leader`, `from`, `isr` |
+| `isr_change_requested`, `isr_change_rejected` | La líder, al pedir sacar o readmitir una réplica por su retraso | `from`, `to`, `partition_epoch` y, si se rechazó, `err` |
+| `isr_changed` | El controlador, al aplicar ese cambio | `leader`, `from`, `isr`, `partition_epoch`, `index` |
 | `broker_registered`, `broker_unfenced`, `broker_fenced` | El controlador | `broker` (el nodo del que se trata), `broker_epoch` |
 | `registered`, `available`, `fenced` | El propio nodo, al registrarse y cuando el controlador lo cerca o lo deja disponible | `broker_epoch` |
 | `controller_started`, `controller_stopped` | El nodo que pasa a ser, o deja de ser, el controlador activo | `term` |

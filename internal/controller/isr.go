@@ -71,7 +71,8 @@ func (c *Controller) AlterPartition(ctx context.Context, req AlterPartitionReque
 	if err != nil {
 		return cur, err
 	}
-	c.logger.Info("ISR cambiado", "topic", req.Topic, "partition", req.Partition, "from", p.ISR,
-		"isr", cur.ISR, "leader", cur.Leader, "partition_epoch", cur.PartitionEpoch, "index", img.Index())
+	c.logger.Info("ISR cambiado", "event", "isr_changed", "topic", req.Topic, "partition", req.Partition,
+		"leader_epoch", cur.LeaderEpoch, "from", p.ISR, "isr", cur.ISR, "leader", cur.Leader,
+		"partition_epoch", cur.PartitionEpoch, "index", img.Index())
 	return cur, nil
 }
