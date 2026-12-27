@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f00-sin-fallos.txt",
+  "workload": "tools/loadgen/workloads/w5.json",
+  "nodes": 5,
+  "duration": 30,
+  "commit": "5dfda6a",
+  "started": "2026-12-22T12:02:38Z"
+}

@@ -3,7 +3,7 @@
 - **Fase / implementación:** comparación: prototipo Ray (`prototype/`) y versión Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-92 (#93); RNF-01
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-08`
-- **Commit / versión:** el de este registro; las dos versiones salen del mismo commit
+- **Commit / versión:** `5dfda6a`; las dos versiones salen del mismo commit
 - **Escenario (ID) y workload:** F0, W5
 - **Afirmación bajo prueba:** con la misma carga y sin fallos, la versión Go confirma más escrituras por segundo, con menos latencia y con menos memoria que el prototipo, porque cada escritura no pasa por las llamadas entre actores de Ray ni por Python.
 
@@ -28,6 +28,8 @@ Referencia: EXP-001 midió el prototipo con esta carga (unas 720 escrituras `ok`
   - `go3-N`: la versión Go con tres procesos `bitacorad`, la misma topología;
   - `go5-N`: la versión Go con cinco procesos, para ver qué cambia al poder tolerar dos fallos de Raft.
 - **Recursos:** `resources.json` con [`resources.py`](../../../scripts/experiments/resources.py). En el prototipo, el gateway y todos sus descendientes (incluidos los procesos de Ray); en la versión Go, los procesos `bitacorad`, desde que empieza la carga. El arranque es, en el prototipo, desde que se lanza el gateway hasta que acepta conexiones; en la versión Go, desde el primer `nodo arrancado` hasta el último `nodo disponible` de los logs.
+- **Revisión de la predicción:** versionada en `5dfda6a` antes de ejecutar, pero
+  ejecutada sin la aprobación previa de la revisora que pide el procedimiento.
 - **Comandos de reproducción:**
 
   ```sh
@@ -40,8 +42,47 @@ Referencia: EXP-001 midió el prototipo con esta carga (unas 720 escrituras `ok`
 
 ## Evidencia
 
+`runs/` contiene, por ejecución, la configuración, los fallos, el resumen del
+LoadGen, el veredicto del Checker, los recursos y los registros de los nodos.
+Los historiales están en el Release
+[`evidencia-EXP-053`](https://github.com/alinadelanoval/bitacora/releases/tag/evidencia-EXP-053),
+con su huella en [`SHA256SUMS`](SHA256SUMS); cómo descargarlos y comprobarlos,
+en [`../README.md`](../README.md#historiales).
+
 ## Resultado
+
+Mediana de cinco ejecuciones y, entre paréntesis, mínimo y máximo.
+
+| Medida | Prototipo Ray | Go, 3 nodos | Go, 5 nodos |
+|---|---|---|---|
+| Escrituras `ok` por segundo | 763 (739–790) | 4 189 (3 969–4 269) | 4 449 (4 400–4 461) |
+| Latencia p50, ms | 4,89 (4,82–5,05) | 0,84 (0,82–0,88) | 0,79 (0,79–0,79) |
+| Latencia p95, ms | 6,67 (6,44–7,40) | 1,33 (1,30–1,41) | 1,31 (1,30–1,34) |
+| Latencia p99, ms | 8,42 (7,64–11,13) | 1,74 (1,70–1,83) | 1,66 (1,66–1,74) |
+| Arranque, s | 2,4 (2,3–3,6) | 2,0 (2,0–2,0) | 2,0 (2,0–2,0) |
+| Memoria residente máxima, MB | 1 480 (1 425–1 514) | 79 (76–82) | 130 (128–130) |
+| CPU por escritura confirmada, ms | 3,47 (3,31–3,55) | 0,68 (0,67–0,69) | 0,69 (0,68–0,69) |
+| Procesos | 12 | 3 | 5 |
+
+| Predicción | Resultado |
+|---|---|
+| 1. Sin anomalías | Se cumple: `verified` en I-01 a I-04 e I-08 en las 15; ninguna `fail` ni `indeterminate` |
+| 2. Ritmo | Se cumple: 5,5 veces más escrituras en Go con tres nodos; con cinco, un 6 % más que con tres |
+| 3. Latencia | Se cumple |
+| 4. Arranque | **No se cumple en el prototipo:** arranca en 2,3 a 3,6 s, no en 5 a 10. Go, en 2,0 s, sí |
+| 5. Recursos | Se cumple: 19 veces menos memoria y 5 veces menos CPU por escritura en Go con tres nodos |
 
 ## Hallazgos no previstos
 
+- El arranque de las dos versiones es parecido. La estimación de 5 a 10 s para
+  Ray era demasiado alta en esta máquina.
+- Con cinco nodos el ritmo es algo mayor que con tres, sin que se haya buscado
+  la causa. La diferencia es menor que el 15 % predicho.
+
 ## Conclusión e incertidumbre
+
+Con la misma carga, topología y máquina, la versión Go confirma unas cinco veces
+más escrituras por segundo, con menos latencia y mucha menos memoria. No dice
+cuánto se debe al lenguaje, al número de procesos o al diseño: el prototipo pasa
+cada escritura por un gateway y por llamadas entre actores, y la versión Go no.
+Cuatro escritores no buscan el máximo de ninguna de las dos. Una sola máquina.

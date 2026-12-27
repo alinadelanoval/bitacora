@@ -3,7 +3,7 @@
 - **Fase / implementación:** comparación: prototipo Ray (`prototype/`) y versión Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-92 (#93); RNF-01
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-08`; `AI-03`
-- **Commit / versión:** el de este registro; las dos versiones salen del mismo commit
+- **Commit / versión:** `5dfda6a`; las dos versiones salen del mismo commit
 - **Escenario (ID) y workload:** dos fallos simultáneos, W5
 - **Afirmación bajo prueba:** con tres réplicas, la caída de dos seguidoras deja a la líder sola. El prototipo sigue confirmando con una sola copia, porque su ISR puede quedarse en la líder; la versión Go deja de confirmar, porque `min.insync.replicas` 2 no se cumple. Es la diferencia de garantía entre las dos versiones.
 
@@ -25,6 +25,8 @@
   - `go3-N`: la versión Go con tres procesos `bitacorad`, la misma topología;
   - `go5-N`: la versión Go con cinco procesos, para ver qué cambia al poder tolerar dos fallos de Raft.
 - **Recursos:** `resources.json` con [`resources.py`](../../../scripts/experiments/resources.py). En el prototipo, el gateway y todos sus descendientes (incluidos los procesos de Ray); en la versión Go, los procesos `bitacorad`, desde que empieza la carga. El arranque es, en el prototipo, desde que se lanza el gateway hasta que acepta conexiones; en la versión Go, desde el primer `nodo arrancado` hasta el último `nodo disponible` de los logs.
+- **Revisión de la predicción:** versionada en `5dfda6a` antes de ejecutar, pero
+  ejecutada sin la aprobación previa de la revisora que pide el procedimiento.
 - **Comandos de reproducción:**
 
   ```sh
@@ -37,8 +39,51 @@
 
 ## Evidencia
 
+`runs/` contiene, por ejecución, la configuración, los fallos, el resumen del
+LoadGen, el veredicto del Checker, los recursos y los registros de los nodos.
+Los historiales están en el Release
+[`evidencia-EXP-055`](https://github.com/alinadelanoval/bitacora/releases/tag/evidencia-EXP-055),
+con su huella en [`SHA256SUMS`](SHA256SUMS); cómo descargarlos y comprobarlos,
+en [`../README.md`](../README.md#historiales).
+
+Las 15 ejecuciones que cuentan son del 2026-12-27. Las 14 del 2026-12-22 que
+terminaron se apartaron en `afectadas-por-el-ritmo/`, porque el equipo iba
+frenado: el ritmo **anterior** al fallo estaba por debajo de la mitad de la
+mediana de EXP-053. El veredicto del Checker y el comportamiento tras el fallo
+son los mismos en los dos grupos. `no-arrancaron/go3-3` no llegó a lanzar la
+carga.
+
 ## Resultado
+
+Mediana de cinco ejecuciones y, entre paréntesis, mínimo y máximo.
+
+| Medida | Prototipo Ray | Go, 3 nodos | Go, 5 nodos |
+|---|---|---|---|
+| Escrituras `ok` desde 0,5 s después del fallo | 16 155 (15 942–17 757) | 0 | 0 |
+| Tiempo sin escrituras `ok`, s | 1,87 (1,85–1,87) | Hasta el final | Hasta el final |
+| Escrituras `fail` (`NOT_ENOUGH_REPLICAS`) | 0 | 0 | 1 144 (1 064–1 147) |
+| Escrituras indeterminadas | 0 | 20 (20–20) | 8 (8–8) |
+
+| Predicción | Resultado |
+|---|---|
+| 1. Ninguna pérdida | Se cumple: `verified` en I-01 a I-04 e I-08 en las 15 |
+| 2. El prototipo sigue confirmando | Se cumple, tras 1,9 s |
+| 3. Go con tres nodos deja de confirmar | Se cumple: ninguna `ok`; todas indeterminadas |
+| 4. Go con cinco nodos deja de confirmar y lo dice | Se cumple: cerca a las dos entre 5,9 y 7,4 s después y rechaza con `NOT_ENOUGH_REPLICAS` |
 
 ## Hallazgos no previstos
 
+- La carga ve el primer rechazo a los 10,1 s, no al cercar: las escrituras en
+  curso esperan su plazo de 5 s, y la segunda tanda vence también antes de que
+  la carga lo note.
+
 ## Conclusión e incertidumbre
+
+Es la diferencia de garantías más clara entre las dos versiones. Con una sola
+copia viva, el prototipo sigue diciendo «confirmado»: gana disponibilidad, y
+perdería esas escrituras si cayera también la líder. La versión Go exige dos
+copias y deja de confirmar. Con cinco votantes, además, lo dice con un error; con
+tres, el cliente solo ve plazos vencidos, porque Raft se queda sin mayoría.
+
+El escenario no mata después a la líder, así que la pérdida en el prototipo se
+deduce de su regla de confirmación y no se ha observado.

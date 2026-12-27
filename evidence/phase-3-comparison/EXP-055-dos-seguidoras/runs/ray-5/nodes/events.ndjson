@@ -1,0 +1,2 @@
+{"ts": "2026-12-27T17:12:40.319Z", "event": "isr_change", "topic": "w5", "partition": 0, "leader": "n1", "old_isr": ["n1", "n2", "n3"], "isr": ["n1"]}
+{"ts": "2026-12-27T17:12:40.324Z", "event": "isr_change", "topic": "w5", "partition": 0, "leader": "n1", "old_isr": ["n1"], "isr": ["n1", "n2", "n3"]}

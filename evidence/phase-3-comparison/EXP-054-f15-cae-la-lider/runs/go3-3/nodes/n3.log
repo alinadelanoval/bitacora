@@ -1,0 +1,23 @@
+{"time":"2026-12-27T17:55:46.348400456+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-27T17:55:46.348993414+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:45733","addr":"127.0.0.1:46245","last_index":0,"pid":76013}
+{"time":"2026-12-27T17:55:47.030592219+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n1"}
+{"time":"2026-12-27T17:55:47.030946298+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-27T17:55:47.350670747+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n3","controller":"n1","broker_epoch":5,"incarnation":"64cc0b8269af6960734e5263f51ab51c"}
+{"time":"2026-12-27T17:55:48.350421515+01:00","level":"INFO","msg":"nodo disponible","node":"n3","broker_epoch":5}
+{"time":"2026-12-27T17:55:48.371220615+01:00","level":"INFO","msg":"rpc","request_id":"9204d24856a21d87","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":3717,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T17:55:48.371265025+01:00","level":"INFO","msg":"rpc","request_id":"5d43c789aeca7a69","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":1584,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T17:55:48.371290328+01:00","level":"INFO","msg":"rpc","request_id":"8a85fb07d66a4b07","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":1112,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T17:55:48.371306999+01:00","level":"INFO","msg":"rpc","request_id":"95aa44976c4247f5","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":1481,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T17:55:48.381655489+01:00","level":"INFO","msg":"réplica abierta","node":"n3","topic":"w5","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":9}
+{"time":"2026-12-27T17:55:53.469667761+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T17:55:53.988861598+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-27T17:55:53.988880494+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T17:55:53.989995901+01:00","level":"INFO","msg":"elección iniciada","node":"n3","term":2}
+{"time":"2026-12-27T17:55:53.990473132+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"candidate","to":"leader","term":2}
+{"time":"2026-12-27T17:55:53.990998405+01:00","level":"INFO","msg":"controlador activo","node":"n3","term":2,"applied_index":11}
+{"time":"2026-12-27T17:55:54.349988919+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n3","term":2,"brokers":3,"grace_ms":6000}
+{"time":"2026-12-27T17:55:54.470807428+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T17:56:00.849907603+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n1","broker_epoch":4,"silent_ms":6499}
+{"time":"2026-12-27T17:56:00.85037449+01:00","level":"INFO","msg":"líder cambiado","topic":"w5","partition":0,"from":"n1","leader":"n2","leader_epoch":1,"isr":["n2","n3"]}
+{"time":"2026-12-27T17:56:00.850470275+01:00","level":"INFO","msg":"cambio de rol","node":"n3","topic":"w5","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":0,"leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:56:00.851235705+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5","partition":0,"leader":"n2","leader_epoch":1,"err":"la líder respondió ERROR_CODE_NOT_LEADER desde el offset 24586"}
