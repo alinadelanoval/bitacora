@@ -1,0 +1,3 @@
+{"ts": "2026-12-22T12:07:48.151Z", "event": "leader_change", "topic": "w5", "partition": 0, "old_leader": "n1", "leader": "n2", "isr": ["n1", "n2", "n3"], "leos": {"n1": 3082, "n2": 3082, "n3": 3082}}
+{"ts": "2026-12-22T17:41:14.378Z", "event": "isr_change", "topic": "w5", "partition": 0, "leader": "n2", "old_isr": ["n1", "n2", "n3"], "isr": ["n1", "n2"]}
+{"ts": "2026-12-22T17:41:14.390Z", "event": "isr_change", "topic": "w5", "partition": 0, "leader": "n2", "old_isr": ["n1", "n2"], "isr": ["n1", "n2", "n3"]}

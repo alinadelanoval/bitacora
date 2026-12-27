@@ -1,0 +1,6 @@
+carga W5 contra 127.0.0.1:46723,127.0.0.1:45297,127.0.0.1:42767,127.0.0.1:43315,127.0.0.1:37233 (acks=all, 4 escritores, commit 5dfda6a)
+escrituras: ok=127562 fail=0 indeterminate=456 en 30.0 s; 4252.0 ok/s
+latencia ok (ms): p50=0.64 p95=1.06 p99=1.32 max=955.34
+errores: {"CHANNEL":456}
+probe: 23 pasadas, 6 errores
+lectura final p0: 127563 registros en [0, 127563)

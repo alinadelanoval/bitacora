@@ -1,0 +1,6 @@
+carga W5 contra 127.0.0.1:45177,127.0.0.1:32823,127.0.0.1:43937,127.0.0.1:42603,127.0.0.1:40321 (acks=all, 4 escritores, commit 5dfda6a)
+escrituras: ok=5043 fail=1073 indeterminate=8 en 30.0 s; 168.1 ok/s
+latencia ok (ms): p50=3.57 p95=6.04 p99=7.52 max=19.45
+errores: {"ERROR_CODE_NOT_ENOUGH_REPLICAS":1073,"ERROR_CODE_REQUEST_TIMED_OUT":8}
+probe: 29 pasadas, 0 errores
+lectura final p0: 5043 registros en [0, 5043)

@@ -1,0 +1,7 @@
+{"time":"2026-12-22T13:05:06.928378314+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n2"}
+{"time":"2026-12-22T13:05:06.929272642+01:00","level":"INFO","msg":"nodo arrancado","node":"n2","raft_addr":"127.0.0.1:46855","addr":"127.0.0.1:41249","last_index":0,"pid":106946}
+{"time":"2026-12-22T13:05:07.500330132+01:00","level":"INFO","msg":"voto concedido","node":"n2","term":1,"candidate":"n1"}
+{"time":"2026-12-22T13:05:07.500975749+01:00","level":"INFO","msg":"líder reconocido","node":"n2","term":1,"leader":"n1"}
+{"time":"2026-12-22T13:05:07.930995108+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n2","controller":"n1","broker_epoch":3,"incarnation":"d5628ccf7db0f5e6bba24216b2791d07"}
+{"time":"2026-12-22T13:05:08.931833736+01:00","level":"INFO","msg":"nodo disponible","node":"n2","broker_epoch":3}
+{"time":"2026-12-22T13:05:08.953423635+01:00","level":"INFO","msg":"réplica abierta","node":"n2","topic":"w5","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}

@@ -81,6 +81,13 @@ func TestEpochProcesses_ProduceAndFetch_FollowTheLeaderEpochRule(t *testing.T) {
 		t.Errorf("Fetch a la líder con una época posterior: %v", got)
 	}
 
+	// Lo escrito hasta aquí con ACKS_LEADER puede no estar copiado todavía. Un
+	// lote con ACKS_ALL solo se confirma cuando las tres réplicas tienen todo.
+	waitFor(t, "las réplicas copian la época 1", func() bool {
+		_, ok := tryProduceAll(ctx, t, old, "epocas", "copiado")
+		return ok
+	})
+
 	// La líder pasa a otra réplica del ISR, con la época 2.
 	var target *node
 	for _, id := range meta.GetIsrIds() {

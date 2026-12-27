@@ -1,21 +1,83 @@
 # 5. Dos fallos y recuperación
 
+Con cinco nodos y cuatro réplicas por partición, dos nodos cualesquiera pueden
+caer a la vez y la partición vuelve a confirmar escrituras sin haber perdido
+ninguna confirmada.
+
 ## Por qué se cubre cualquier par de componentes
 
-<!-- Con cinco votantes de Raft y factor de replicación 4, cualquier par de
-caídas deja mayoría en los metadatos y dos réplicas en el ISR. Tabla de los
-pares agrupados por comportamiento, con lo que observa el cliente y el
-experimento que lo respalda. -->
+Cada nodo es un voto de Raft y, en cuatro de los cinco, una réplica de la
+partición. Al caer dos se cumple siempre lo mismo:
+
+| Hace falta | Con dos nodos caídos quedan | Mínimo necesario |
+|---|---|---|
+| Decidir una líder nueva | 3 votantes de 5 | 3, la mayoría |
+| Conservar lo confirmado | Al menos 2 de las 4 réplicas, y toda réplica del ISR lo tiene | 1 |
+| Volver a confirmar escrituras | Al menos 2 réplicas en el ISR | 2, por `min.insync.replicas` |
+
+La tabla supone el ISR completo cuando ocurren los fallos. Si ya faltaba una
+réplica, puede quedar una sola: lo confirmado se conserva, pero las escrituras
+se rechazan con `NOT_ENOUGH_REPLICAS` hasta que vuelva otra.
+
+Los pares se agrupan por el papel de los nodos que caen. El controlador es uno
+de los cinco, así que puede coincidir con cualquiera de los otros papeles.
 
 | Par que falla | Por qué se comporta así | Qué observa el cliente | Experimento |
 |---|---|---|---|
+| Dos seguidoras | La líder sigue, pero no confirma mientras las espera. El controlador las cerca y el ISR queda en dos | Sin confirmaciones de 6,4 a 7,4 s; después, el servicio sigue con la misma líder | Dos seguidoras a la vez (EXP-050): sin pérdidas en cinco ejecuciones |
+| La líder y una seguidora | El controlador cerca a las dos y nombra líder a la primera réplica disponible del ISR | Resultados indeterminados de lo que estaba en curso; después, `NOT_LEADER` hasta actualizar los metadatos | Líder y seguidora a la vez (EXP-051): preparado, sin ejecutar |
+| El controlador y la líder | Antes hay que elegir otro controlador, que concede a cada nodo un plazo de sesión completo y después cerca a la líder | Como el anterior, con una espera algo mayor | Controlador y líder a la vez (EXP-052): preparado, sin ejecutar |
+| El controlador y una seguidora | Igual, pero la líder de la partición no cambia | Sin confirmaciones hasta que el controlador nuevo cerca a la seguidora | Sin experimento propio: combina los casos de EXP-050 y EXP-052 |
+| Una réplica y el nodo sin réplica | Para la partición es un solo fallo; Raft conserva tres votantes | Lo mismo que con una caída | Caída de una seguidora (EXP-010) y de la líder (EXP-015), sin pérdidas |
+
+Los tiempos salen de dos plazos: 6 s sin latidos para cercar a un nodo y, si cae
+el controlador, una elección de Raft.
 
 ## Un par representativo, paso a paso
 
-<!-- La operación de la parte 4 durante la caída simultánea de la líder de la
-partición y del controlador, y durante la recuperación. -->
+La escritura de la [parte 4](4-extremo-a-extremo.md) en `pedidos-0`, con líder
+`n1` en la época 1 e ISR `n1`, `n2`, `n3`, `n4`. El controlador es `n5`. `n1` y
+`n5` caen a la vez cuando el lote 120–121 está en `n1` y `n2`, pero no en `n3`
+ni en `n4`. Hasta el 119 está confirmado y en las cuatro réplicas.
+
+| Momento | Qué ocurre | Metadatos de `pedidos-0` | Productor |
+|---|---|---|---|
+| La caída | `n1` y `n5` dejan de responder | Líder `n1`, época 1 | El lote queda indeterminado: nadie lo confirmó ni lo rechazó |
+| Menos de 2 s | `n2`, `n3` y `n4` son mayoría y eligen controlador, por ejemplo `n3` | Sin cambios | Las escrituras a `n1` fallan |
+| 6 s después | `n3` no recibe latidos de `n1` ni de `n5`, y los cerca | Líder `n2`, época 2, ISR `n2`, `n3`, `n4` | Al pedir metadatos, ve la líder `n2` |
+| A continuación | `n3` y `n4` copian de `n2` lo que les falta, 120 y 121 | Sin cambios | Las escrituras nuevas se confirman |
+
+El lote indeterminado estaba en `n2`, así que aparece en el log. Si `n2` no lo
+hubiera copiado, no aparecería. Las dos cosas son correctas, porque el productor
+no recibió una confirmación.
+
+**La recuperación.** `n5` vuelve como votante y recibe las entradas de metadatos
+que le faltan. `n1` vuelve como seguidora, aunque antes fuera la líder:
+
+1. Pregunta a `n2` dónde termina su última época, la 1.
+2. Trunca su log a partir de ese offset, si tenía registros que la líder no
+   tiene ([ADR-021](../decisions/ADR-021-truncamiento-por-epoca.md)).
+3. Copia desde ahí y, cuando alcanza el high watermark, la líder pide que vuelva
+   al ISR ([ADR-018](../decisions/ADR-018-isr-dinamico.md)).
 
 ## Cómo se comprueba
 
-<!-- Escenarios de scripts/experiments/scenarios/dos-fallos-*.txt, carga y
-veredicto del Checker. -->
+Cada escenario arranca cinco procesos, aplica la carga W5 con cuatro réplicas
+durante 30 s y provoca las dos caídas a los 5 s. El LoadGen anota la respuesta a
+cada escritura y, al final, lee el log entero; el Checker compara las dos cosas.
+
+```sh
+go run ./scripts/experiments/scenario \
+  -scenario scripts/experiments/scenarios/dos-fallos-controlador-y-lider.txt \
+  -workload tools/loadgen/workloads/w5-rf4.json -out <carpeta>
+```
+
+| Escenario | Archivo en `scripts/experiments/scenarios/` |
+|---|---|
+| Dos seguidoras | `dos-fallos-seguidoras.txt` |
+| La líder y una seguidora | `dos-fallos-lider-y-seguidora.txt` |
+| El controlador y la líder | `dos-fallos-controlador-y-lider.txt` |
+
+Una ejecución demuestra la tolerancia si se cumplen las dos cosas: el Checker no
+encuentra ninguna escritura confirmada que falte o esté dos veces, y las
+escrituras vuelven a confirmarse antes del final de la carga.

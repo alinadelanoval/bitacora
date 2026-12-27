@@ -1,0 +1,5 @@
+carga W5 contra 127.0.0.1:43253 (acks=all, 4 escritores, commit 5dfda6a)
+escrituras: ok=19334 fail=0 indeterminate=0 en 30.0 s; 644.4 ok/s
+latencia ok (ms): p50=5.20 p95=8.94 p99=10.14 max=1869.30
+probe: 29 pasadas, 0 errores
+lectura final p0: 19334 registros en [0, 19334)

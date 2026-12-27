@@ -1,0 +1,6 @@
+carga W5 contra 127.0.0.1:43669,127.0.0.1:39843,127.0.0.1:43675,127.0.0.1:43173,127.0.0.1:46357 (acks=all, 4 escritores, commit 5dfda6a)
+escrituras: ok=23547 fail=1064 indeterminate=8 en 30.0 s; 784.9 ok/s
+latencia ok (ms): p50=0.75 p95=1.36 p99=1.89 max=989.95
+errores: {"ERROR_CODE_NOT_ENOUGH_REPLICAS":1064,"ERROR_CODE_REQUEST_TIMED_OUT":8}
+probe: 29 pasadas, 0 errores
+lectura final p0: 23547 registros en [0, 23547)

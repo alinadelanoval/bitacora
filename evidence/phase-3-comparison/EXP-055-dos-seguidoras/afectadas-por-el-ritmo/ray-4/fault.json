@@ -1,0 +1,28 @@
+{
+  "injected": true,
+  "scenario": "dos fallos: two-followers",
+  "killed_at": "2026-12-22T17:49:55.352Z",
+  "old_leader": "n1",
+  "killed": [
+    "n2",
+    "n3"
+  ],
+  "pids": {
+    "n2": 121908,
+    "n3": 121907
+  },
+  "isr_before": [
+    "n1",
+    "n2",
+    "n3"
+  ],
+  "ok_writes_before_kill": 540,
+  "max_ok_gap_s": 1.405,
+  "max_ok_gap_between": [
+    "w-0000540",
+    "w-0000541"
+  ],
+  "max_ok_gap_at_s": 3.265,
+  "unavailable_s": 1.405,
+  "not_ok_inside_gap": []
+}

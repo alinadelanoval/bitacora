@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/dos-fallos-seguidoras.txt",
+  "workload": "tools/loadgen/workloads/w5.json",
+  "nodes": 3,
+  "duration": 30,
+  "commit": "5dfda6a",
+  "started": "2026-12-22T17:52:25Z"
+}

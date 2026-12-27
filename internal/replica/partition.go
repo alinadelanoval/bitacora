@@ -68,8 +68,12 @@ type Partition struct {
 	// marcha y el log puede pasar a otro dueño.
 	writing sync.RWMutex
 
-	mu        sync.Mutex // protege lo que sigue
-	isr       []string
+	mu  sync.Mutex // protege lo que sigue
+	isr []string
+	// joining son las réplicas que esta líder ha pedido añadir al ISR y cuya
+	// petición no se sabe todavía si se aplicó. Cuentan para confirmar como
+	// las del ISR: el controlador ya puede elegirlas.
+	joining   []string
 	retired   bool
 	followers map[string]followerState // por identificador de nodo
 	now       func() time.Time         // reloj; nil es time.Now
@@ -227,6 +231,9 @@ func (p *Partition) setISR(isr []string) error {
 			p.followers[id] = st
 		}
 	}
+	if !sameMembers(isr, p.isr) {
+		p.joining = nil // la imagen ya recoge el resultado de la petición
+	}
 	p.isr = slices.Clone(isr)
 	p.mu.Unlock()
 	return p.advance()
@@ -240,7 +247,10 @@ func (p *Partition) clock() time.Time {
 	return time.Now()
 }
 
-// advance lleva el high watermark al menor LEO del ISR. Una réplica del ISR
+// advance lleva el high watermark al menor LEO del ISR y de las réplicas que
+// esta líder ha pedido añadir: entre que el controlador aplica la petición y la
+// imagen llega aquí, una de ellas puede ser elegida, y debe tener todo lo
+// confirmado. Una réplica del ISR
 // que todavía no ha pedido nada en esta época puede no tener lo último, así
 // que mientras falte alguna no avanza. Tampoco avanza con el ISR por debajo
 // del mínimo: lo confirmado tiene siempre ese número de copias, o todas las de
@@ -253,7 +263,7 @@ func (p *Partition) advance() error {
 		return nil
 	}
 	hw := p.log.LogEndOffset()
-	for _, id := range p.isr {
+	for _, id := range slices.Concat(p.isr, p.joining) {
 		if id == p.cfg.Node {
 			continue
 		}

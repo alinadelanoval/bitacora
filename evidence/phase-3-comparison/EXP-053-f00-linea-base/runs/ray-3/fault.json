@@ -1,0 +1,9 @@
+{
+  "injected": false,
+  "max_ok_gap_s": 0.019,
+  "max_ok_gap_between": [
+    "w-0011681",
+    "w-0011682"
+  ],
+  "max_ok_gap_at_s": 14.899
+}
