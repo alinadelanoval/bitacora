@@ -39,8 +39,11 @@ qué ocurre si el controlador cae a mitad del cambio.
    tener todo lo confirmado. Un cambio decidido antes de su salida la
    devolvería, o la nombraría líder. Al ISR solo se vuelve con `IsrChange`, y un
    nodo cercado no puede entrar.
-5. **El nodo que vuelve no recupera el liderazgo.** Entra como seguidora, fuera
-   del ISR.
+5. **El nodo que vuelve no desplaza a la líder actual.** Entra como seguidora,
+   fuera del ISR. Si la partición sigue sin líder, porque no quedaba disponible
+   ninguna réplica de su ISR, la lidera la primera del ISR que vuelva, aunque
+   sea la antigua líder: solo las del ISR tienen con seguridad todo lo
+   confirmado.
 
 ## Alternativas consideradas
 
