@@ -208,6 +208,7 @@ type Producer struct {
 	closed    atomic.Bool
 	closeOnce sync.Once
 	attempts  atomic.Int64 // llamadas a Produce enviadas, reintentos incluidos
+	batches   atomic.Int64 // lotes distintos que empezaron a enviarse
 }
 
 // NewProducer crea un productor. No abre conexiones hasta el primer mensaje.
@@ -231,9 +232,12 @@ func NewProducer(cfg ProducerConfig) (*Producer, error) {
 }
 
 // Attempts es el número de llamadas a Produce enviadas, reintentos incluidos.
-// Con las entregas completadas permite medir la amplificación por reintentos
-// (F17).
+// Attempts / Batches es la amplificación por reintentos (F17).
 func (p *Producer) Attempts() int64 { return p.attempts.Load() }
+
+// Batches es el número de lotes distintos que el productor empezó a enviar,
+// sin contar sus reintentos.
+func (p *Producer) Batches() int64 { return p.batches.Load() }
 
 // Produce publica msg y espera su resultado.
 func (p *Producer) Produce(ctx context.Context, msg Message) DeliveryResult {
@@ -488,6 +492,7 @@ func finishBatch(b *batch, base int64, err error) {
 // deliver envía un lote a su líder hasta que se escribe, falla sin remedio,
 // se agota el presupuesto de reintentos o vence DeliveryTimeout.
 func (p *Producer) deliver(b *batch) {
+	p.batches.Add(1)
 	report := func(base int64, err error) {
 		select {
 		case p.results <- batchResult{b: b, base: base, err: err}:
