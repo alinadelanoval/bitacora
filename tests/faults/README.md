@@ -32,6 +32,10 @@ Escenarios de fallo controlado automatizados (`F1`, `F2`, `F5`, `F7`, `F8`,
   `I-07`). La última escribe su historial y lo juzga el Checker.
 - `exp005_test.go`: el arnés de `EXP-005`; solo se ejecuta con
   `BITACORA_EXP005_OUT`.
+- `exp039_test.go`: el arnés de `EXP-039` (`F21`, réplica de una escritura
+  autenticada capturada, con identidad de productor y sin ella); solo se
+  ejecuta con `BITACORA_EXP039_OUT`, y `BITACORA_EXP039_ROUNDS` fija las rondas
+  (20 por defecto).
 
 `BITACORA_FAULTS_DATA` sitúa los directorios de los nodos en otra carpeta; el
 temporal de la prueba puede estar en memoria, donde `fsync` no escribe en
