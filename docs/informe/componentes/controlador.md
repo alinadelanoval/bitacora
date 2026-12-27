@@ -45,7 +45,7 @@ nodo no responde, prueban el siguiente y siguen las redirecciones
 | Registrar un nodo | Al recibir `Register` | La encarnación del proceso: un proceso nuevo con la sesión anterior viva se rechaza. La época del nodo es el índice de su registro |
 | Descercar | En un latido, cuando el nodo ya ha aplicado los metadatos hasta su propio registro | La imagen y el índice que informa el nodo |
 | Cercar | Cada 500 ms, para cada nodo disponible con más de 6 s sin latido | Sus sesiones en memoria |
-| Elegir líder | Tras cada revisión de sesiones, para cada partición cuya líder esté cercada | La imagen: la primera réplica no cercada del ISR, con la época siguiente; si no queda ninguna, la partición se queda sin líder ([ADR-014](../../decisions/ADR-014-eleccion-de-lider-al-cercar.md)) |
+| Elegir líder | Tras cada revisión de sesiones, para cada partición cuya líder esté cercada o que no tenga líder | La imagen: la primera réplica no cercada del ISR, con la época siguiente; si no queda ninguna, la partición se queda sin líder hasta que vuelva una, aunque sea la antigua líder ([ADR-014](../../decisions/ADR-014-eleccion-de-lider-al-cercar.md)) |
 | Sacar del ISR | Igual, para cada seguidora cercada | La imagen |
 | Crear un tema | Al recibir `CreateTopic` | Los nodos disponibles; las réplicas se reparten en anillo y el factor de replicación no puede superar los nodos disponibles ([ADR-008](../../decisions/ADR-008-creacion-de-temas.md)) |
 | Asignar un identificador de productor | Al recibir `InitProducerId` | El contador replicado; repetir el mismo `request_id` devuelve el mismo identificador |
