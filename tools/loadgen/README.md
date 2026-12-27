@@ -49,3 +49,32 @@ go run ./tools/checker -history history.ndjson -json checker.json
 
 Sale con `0` si la lectura final se completa, `1` si no (el Checker no podrá
 evaluar I-02, I-03 ni I-08) y `2` si la configuración o el arranque fallan.
+
+## Productor idempotente, consumidores en grupo y high watermark
+
+Tres opciones de la carga, para los experimentos de reintentos y de consumo.
+Una carga sin ellas se comporta como antes.
+
+- **`idempotent: true`.** Los escritores publican con el productor idempotente
+  de `pkg/client` (`ProducerConfig.Idempotent`): un lote de resultado
+  desconocido se reintenta con la misma secuencia hasta tres veces
+  `timeout_ms`, y la líder descarta la copia (`DUPLICATE_SEQUENCE`). Cada `id`
+  sigue siendo una escritura en el historial, con el resultado final: `ok` con
+  su offset, `indeterminate` si ningún intento llegó a saberlo y `fail` si
+  ninguno la escribió. Así, un `id` en dos offsets es un duplicado que el
+  productor idempotente no evitó (I-08 con reintentos, F8 y F9).
+- **`consumers: N`.** N miembros (`lg-1`, `lg-2`…) de un grupo (`consumer_group`,
+  por defecto `loadgen-<topic>`) leen el tema mientras escriben los escritores,
+  y un segundo más. Usan `GroupConsumer` con confirmación automática cada
+  500 ms y anotan, con su `GroupObserver`, cada `acquire` (con la posición de
+  inicio), `release`, `read` y `commit` (con el resultado: `ok`, `fail` si el
+  coordinador lo rechazó, `indeterminate` si no respondió). Es lo que el Checker
+  necesita para I-06 (se retoma desde lo confirmado) e I-07 (una partición, un
+  miembro a la vez).
+- **High watermark.** Cada pasada del lector `probe` anota también un
+  `watermark` con el high watermark que dio la líder y su época de líder, para
+  AI-04 (no retrocede con la misma líder).
+
+**`W6-RF4-GRUPO`** ([`workloads/w6-rf4-grupo.json`](workloads/w6-rf4-grupo.json))
+usa las tres: 3 particiones con RF=4, cuatro escritores idempotentes y tres
+consumidores en grupo.

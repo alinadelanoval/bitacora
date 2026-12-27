@@ -16,7 +16,10 @@ import (
 
 const (
 	probeReader = "probe"
-	fetchBytes  = 1 << 20
+	// consumerDrain es lo que siguen leyendo los consumidores al terminar los
+	// escritores.
+	consumerDrain = time.Second
+	fetchBytes    = 1 << 20
 	// errorPause tras un error, para no repetir en bucle contra una líder caída.
 	errorPause = 50 * time.Millisecond
 	// discoverTimeout es lo que se espera a los nodos al buscar a una líder.
@@ -43,7 +46,9 @@ type Summary struct {
 	LatencyOK   Latency        `json:"latency_ok"`
 	ProbePasses int            `json:"probe_passes"`
 	ProbeErrors int            `json:"probe_errors"`
-	FinalRead   []FinalRead    `json:"final_read"`
+	// ConsumerReads son los registros que leyeron los miembros del grupo.
+	ConsumerReads int         `json:"consumer_reads,omitempty"`
+	FinalRead     []FinalRead `json:"final_read"`
 }
 
 // FinalRead es el resultado de la lectura final de una partición.
@@ -129,6 +134,37 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 	}
 	start := time.Now()
 
+	// send escribe un registro y devuelve su offset y su resultado. Sin
+	// idempotencia, una sola petición; con ella, el productor de pkg/client,
+	// que reintenta lo que no sabe si se escribió con la misma secuencia.
+	send := func(callCtx context.Context, part int32, id string, t0 time.Time) (int64, string, string) {
+		off, err := r.produce(callCtx, part, acks, w.TimeoutMs,
+			[]record.Record{{TimestampMs: t0.UnixMilli(), Key: []byte(id), Value: []byte(id)}})
+		result, reason := classify(err)
+		return off, result, reason
+	}
+	if w.Idempotent {
+		p, err := client.NewProducer(client.ProducerConfig{Seeds: r.seeds, Acks: acks, Idempotent: true,
+			Linger: time.Millisecond, RequestTimeout: time.Duration(w.TimeoutMs) * time.Millisecond,
+			DeliveryTimeout: 3 * time.Duration(w.TimeoutMs) * time.Millisecond, RetryBudget: 1,
+			DialOptions: r.opts})
+		if err != nil {
+			return nil, err
+		}
+		defer p.Close()
+		send = func(callCtx context.Context, part int32, id string, t0 time.Time) (int64, string, string) {
+			d := p.Produce(callCtx, client.Message{Topic: w.Topic, Partition: &part, Key: []byte(id), Value: []byte(id),
+				TimestampMs: t0.UnixMilli()})
+			switch {
+			case d.Err == nil:
+				return d.Offset, history.ResultOK, ""
+			case errors.Is(d.Err, client.ErrIndeterminate):
+				return -1, history.ResultIndeterminate, d.Err.Error()
+			}
+			return -1, history.ResultFail, d.Err.Error()
+		}
+	}
+
 	writer := func() {
 		for loadCtx.Err() == nil {
 			n := next.Add(1)
@@ -139,13 +175,15 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 			part := int32((n - 1) % int64(w.Partitions))
 			// El plazo del canal deja margen sobre timeout_ms: así el
 			// servidor responde REQUEST_TIMED_OUT antes de que el cliente corte.
-			callCtx, cancel := context.WithTimeout(ctx, time.Duration(w.TimeoutMs)*time.Millisecond+2*time.Second)
+			callTimeout := time.Duration(w.TimeoutMs)*time.Millisecond + 2*time.Second
+			if w.Idempotent {
+				callTimeout = 4*time.Duration(w.TimeoutMs)*time.Millisecond + 2*time.Second // cabe DeliveryTimeout
+			}
+			callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 			t0 := time.Now()
-			off, err := r.produce(callCtx, part, acks, w.TimeoutMs,
-				[]record.Record{{TimestampMs: t0.UnixMilli(), Key: []byte(id), Value: []byte(id)}})
+			off, result, reason := send(callCtx, part, id, t0)
 			lat := time.Since(t0)
 			cancel()
-			result, reason := classify(err)
 			if result != history.ResultOK || acks == pb.Acks_ACKS_NONE {
 				off = -1
 			}
@@ -178,6 +216,24 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 		wg.Add(1)
 		go func() { defer wg.Done(); writer() }()
 	}
+	// Los consumidores del grupo leen mientras escriben los escritores y un
+	// momento más, para leer lo último.
+	consumeCtx, stopConsumers := context.WithCancel(ctx)
+	defer stopConsumers()
+	var consumers sync.WaitGroup
+	var consumerErr atomic.Pointer[error]
+	var consumerReads atomic.Int64
+	for i := range w.Consumers {
+		consumers.Add(1)
+		go func() {
+			defer consumers.Done()
+			n, err := consume(consumeCtx, r, w, fmt.Sprintf("lg-%d", i+1), start, out)
+			consumerReads.Add(int64(n))
+			if err != nil {
+				consumerErr.CompareAndSwap(nil, &err)
+			}
+		}()
+	}
 	// El probe termina con los escritores, también cuando la carga acaba por
 	// max_writes antes del plazo.
 	probeCtx, stopProbe := context.WithCancel(loadCtx)
@@ -186,16 +242,28 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 	go func() {
 		defer close(probeDone)
 		if w.ProbeIntervalMs > 0 {
-			sum.ProbePasses, sum.ProbeErrors = probe(probeCtx, r, w, out)
+			sum.ProbePasses, sum.ProbeErrors = probe(probeCtx, r, w, start, out)
 		}
 	}()
 	wg.Wait()
 	elapsed := time.Since(start)
 	stopProbe()
 	<-probeDone
+	if w.Consumers > 0 {
+		select {
+		case <-ctx.Done():
+		case <-time.After(consumerDrain):
+		}
+	}
+	stopConsumers()
+	consumers.Wait()
 	if p := writeErr.Load(); p != nil {
 		return nil, fmt.Errorf("historial: %w", *p)
 	}
+	if p := consumerErr.Load(); p != nil {
+		return nil, fmt.Errorf("consumidores: %w", *p)
+	}
+	sum.ConsumerReads = int(consumerReads.Load())
 
 	sum.DurationS = elapsed.Seconds()
 	sum.LatencyOK = summarize(okLat)

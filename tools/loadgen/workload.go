@@ -24,6 +24,14 @@ type Workload struct {
 	TimeoutMs         int32  `json:"timeout_ms"`
 	ProbeIntervalMs   int    `json:"probe_interval_ms"` // 0: sin lector probe
 	ProbeWindow       int64  `json:"probe_window"`      // offsets ya leídos que cada pasada vuelve a leer
+	// Idempotent: los escritores publican con el productor idempotente de
+	// pkg/client, que reintenta un lote de resultado desconocido con la misma
+	// secuencia. Sin él, nadie reintenta.
+	Idempotent bool `json:"idempotent,omitempty"`
+	// Consumers son los miembros de un grupo que leen el tema durante la carga
+	// y anotan lo que asignan, leen y confirman; 0, ninguno.
+	Consumers     int    `json:"consumers,omitempty"`
+	ConsumerGroup string `json:"consumer_group,omitempty"` // por defecto, loadgen-<topic>
 }
 
 // LoadWorkload lee una definición y rechaza campos desconocidos.
@@ -56,6 +64,8 @@ func (w Workload) Validate() error {
 		return fmt.Errorf("timeout_ms debe ser positivo")
 	case w.ProbeIntervalMs < 0 || (w.ProbeIntervalMs > 0 && w.ProbeWindow < 1):
 		return fmt.Errorf("probe_interval_ms necesita probe_window positivo")
+	case w.Consumers < 0:
+		return fmt.Errorf("consumers no puede ser negativo")
 	}
 	if _, err := acksProto(w.Acks); err != nil {
 		return err

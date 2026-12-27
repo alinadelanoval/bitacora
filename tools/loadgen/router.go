@@ -37,13 +37,14 @@ type router struct {
 	mu      sync.Mutex
 	clients map[string]*client.Client // por dirección
 	leaders map[int32]string          // dirección de la líder de cada partición de topic
+	epochs  map[int32]int32           // época de esa líder, según los metadatos
 	topic   string
 }
 
 // newRouter devuelve un router que descubre el clúster desde seeds.
 func newRouter(seeds []string, topic string, opts ...grpc.DialOption) *router {
 	return &router{seeds: seeds, topic: topic, opts: opts,
-		clients: map[string]*client.Client{}, leaders: map[int32]string{}}
+		clients: map[string]*client.Client{}, leaders: map[int32]string{}, epochs: map[int32]int32{}}
 }
 
 // parseVia lee «anunciada=real,…» y devuelve la opción que conecta con la
@@ -175,6 +176,7 @@ func (r *router) discover(ctx context.Context, part int32) (string, error) {
 	}
 	r.mu.Lock()
 	r.leaders[part] = best.addr
+	r.epochs[part] = best.epoch
 	r.mu.Unlock()
 	return best.addr, nil
 }
@@ -227,4 +229,15 @@ func (r *router) bounds(ctx context.Context, part int32) (start, hw int64, err e
 		start = hw // partición vacía
 	}
 	return start, hw, r.done(part, err)
+}
+
+// leaderEpoch devuelve la época de la líder conocida de part, y false si no se
+// conoce ninguna.
+func (r *router) leaderEpoch(part int32) (int32, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.leaders[part]; !ok {
+		return 0, false
+	}
+	return r.epochs[part], true
 }

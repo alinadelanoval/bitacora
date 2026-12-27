@@ -499,3 +499,64 @@ func TestGroupConsumer_PendingPartitions_BeatsOftenUntilAssigned(t *testing.T) {
 		t.Fatalf("%d latidos en 500 ms sin pendientes y con un intervalo de 5 s", more)
 	}
 }
+
+// events es un GroupObserver que anota lo que recibe, en orden.
+type events struct {
+	mu  sync.Mutex
+	log []string
+}
+
+func (e *events) add(s string) { e.mu.Lock(); e.log = append(e.log, s); e.mu.Unlock() }
+func (e *events) Acquired(tp TopicPartition, _ int32, off int64) {
+	e.add(fmt.Sprintf("acquire %d@%d", tp.Partition, off))
+}
+func (e *events) Released(tp TopicPartition, _ int32) { e.add(fmt.Sprintf("release %d", tp.Partition)) }
+func (e *events) Committed(offs map[TopicPartition]int64, _ int32, err error, _ time.Duration) {
+	for tp, off := range offs {
+		e.add(fmt.Sprintf("commit %d=%d ok=%v", tp.Partition, off, err == nil))
+	}
+}
+func (e *events) snapshot() []string { e.mu.Lock(); defer e.mu.Unlock(); return slices.Clone(e.log) }
+
+// El observador ve, en orden: la toma de cada partición con su posición, la
+// confirmación de la que se deja antes de soltarla, y la suelta de todo al
+// cerrar. Un Poll no devuelve registros de una partición ya soltada.
+func TestGroupConsumer_Observer_AcquireCommitBeforeReleaseAndCloseReleases(t *testing.T) {
+	fc, fg := groupBench(t, 0, 1)
+	fg.committed[TopicPartition{"t", 1}] = 4
+	obs := &events{}
+	g := newTestGroupConsumer(t, fc, GroupConsumerConfig{ManualCommit: true, Observer: obs})
+	pollGroupUntil(t, g, countOf(16))
+	fg.assign(0)
+	n := len(fg.beatsSent())
+	waitUntil(t, "un latido con la asignación nueva", func() bool { return len(fg.beatsSent()) > n+1 })
+	fc.write("t", 1, "1-10")
+	for range 3 {
+		for _, r := range func() []ConsumerRecord { recs, _ := g.Poll(testCtx(t)); return recs }() {
+			if r.Partition == 1 {
+				t.Fatalf("Poll devolvió %d-%d tras soltar la partición 1", r.Partition, r.Offset)
+			}
+		}
+	}
+	g.Close()
+	got := obs.snapshot()
+	want := []string{"acquire 0@0", "acquire 1@4", "commit 1=10 ok=true", "release 1", "release 0"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("eventos %v; se esperaban %v", got, want)
+	}
+}
+
+// Al ser cercado, el observador recibe la suelta de todo lo que tenía.
+func TestGroupConsumer_Observer_FenceReleasesEverything(t *testing.T) {
+	fc, fg := groupBench(t, 0, 1)
+	obs := &events{}
+	g := newTestGroupConsumer(t, fc, GroupConsumerConfig{ManualCommit: true, Observer: obs})
+	pollGroupUntil(t, g, countOf(20))
+	fg.assign()
+	fg.failNextBeat(pb.ErrorCode_ERROR_CODE_ILLEGAL_GENERATION)
+	waitUntil(t, "el cercado", func() bool { return len(obs.snapshot()) >= 4 })
+	got := obs.snapshot()
+	if fmt.Sprint(got[2:]) != "[release 0 release 1]" {
+		t.Fatalf("eventos %v; tras las dos tomas se esperaba soltar 0 y 1", got)
+	}
+}
