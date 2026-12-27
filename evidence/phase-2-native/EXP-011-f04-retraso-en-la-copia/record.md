@@ -32,6 +32,10 @@ antes del fallo llegara el último latido.
 - **Workload:** W5-RF4 (`tools/loadgen/workloads/w5-rf4.json`), con
   `-duration 40` para que la carga dure más que el escenario.
 - **Disparador y momento del fallo:** `delay follower->old 200ms` a los 5 s, durante 10 s, y `heal`.
+- **Revisión de la predicción:** versionada en `5e5f1be` antes de ejecutar
+  (la versión ejecutada, `0e6a2d1`, la contiene). La revisora la aprobó el
+  2026-12-23 (#122), después de las ejecuciones; el procedimiento pide
+  aprobarla antes.
 - **Comando de reproducción y limpieza:**
 
   ```sh
