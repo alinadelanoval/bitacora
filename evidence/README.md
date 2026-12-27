@@ -108,9 +108,10 @@ Cada experimento entra por un pull request que revisa la otra integrante:
   `EXP-NNN`. Un resultado que muestra un fallo también es evidencia.
 - Los scripts reutilizables viven en [`scripts/`](../scripts/README.md); aquí se
   conserva lo que produjo cada ejecución.
-- Los historiales de más de 1 MB se guardan comprimidos
-  (`history.ndjson.gz`). Los datos locales van en `evidence/local/`, que Git
-  ignora.
+- Los historiales de más de 1 MB no se guardan en Git: van comprimidos
+  (`history.ndjson.gz`) en un Release por experimento, `evidencia-EXP-NNN`, y
+  `SHA256SUMS`, junto al registro, guarda la huella de cada uno. Los datos
+  locales van en `evidence/local/`, que Git ignora.
 - Las propiedades se citan por su ID (`I-xx`, `AI-xx`) de
   [`docs/requirements.md`](../docs/requirements.md#invariantes-del-problema) y
   [`docs/architecture.md`](../docs/architecture.md#propiedades-de-arquitectura).
