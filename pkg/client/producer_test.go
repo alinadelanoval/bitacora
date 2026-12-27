@@ -818,6 +818,25 @@ func TestProducer_Overloaded_RetriedWithoutRefreshingMetadataAndWrittenOnce(t *t
 	}
 }
 
+// Un lote que no cabe en un mensaje falla en el acto: no se envía ni se
+// reintenta, y no se confunde con una sobrecarga.
+func TestProducer_BatchTooLarge_FailsWithoutSendingIt(t *testing.T) {
+	c := newFakeCluster(t, 1, true)
+	c.topic("t", 0)
+	p := newTestProducer(t, c, ProducerConfig{})
+	r := p.Produce(testCtx(t), Message{Topic: "t", Value: make([]byte, 5<<20)})
+	if !errors.Is(r.Err, ErrBatchTooLarge) || errors.Is(r.Err, ErrOverloaded) || errors.Is(r.Err, ErrIndeterminate) {
+		t.Fatalf("err %v; se esperaba solo ErrBatchTooLarge", r.Err)
+	}
+	if n := p.Attempts(); n != 0 {
+		t.Fatalf("%d intentos; no debía enviarse", n)
+	}
+	// Uno que cabe justo sí llega.
+	if r := p.Produce(testCtx(t), Message{Topic: "t", Value: make([]byte, maxBatchSize-200)}); r.Err != nil {
+		t.Fatalf("lote de casi %d bytes: %v", maxBatchSize, r.Err)
+	}
+}
+
 // Con la sobrecarga sostenida, los reintentos se acaban con el presupuesto:
 // el error dice que no se escribió, no que pudo escribirse.
 func TestProducer_OverloadedForever_BudgetExhaustedAndNotIndeterminate(t *testing.T) {
