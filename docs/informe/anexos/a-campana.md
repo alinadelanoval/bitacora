@@ -29,8 +29,9 @@ En las 50 ejecuciones de la campaña (EXP-010 a 016 y 050 a 052), el Checker no 
 
 | EXP | Escenario | Qué falta |
 |---|---|---|
-| EXP-018, EXP-019 | F18, F15 con grupos | Aprobar la predicción y ejecutarlos con la carga con grupos |
-| EXP-017 | Confirmar sin esperar al ISR | Aprobar la predicción y ejecutarlo |
+| [EXP-017](../../../evidence/phase-2-native/EXP-017-sin-esperar-al-isr/record.md) | F15 sin esperar al ISR: el Checker debe detectar la pérdida | Aprobar la predicción y ejecutarlo |
+| [EXP-018](../../../evidence/phase-2-native/EXP-018-f18-entran-y-salen-consumidores/record.md) | F18, entran y salen consumidores | Aprobar la predicción y ejecutarlo |
+| [EXP-019](../../../evidence/phase-2-native/EXP-019-f15-controlador-con-grupos/record.md) | F15, cae el controlador con grupos activos | Aprobar la predicción y ejecutarlo |
 | [EXP-030](../../../evidence/phase-2-native/EXP-030-f00-linea-base-con-grupo/record.md) | F0 con productor idempotente y grupo | Ejecutarlo |
 | [EXP-031](../../../evidence/phase-2-native/EXP-031-f02-cae-y-vuelve-la-lider/record.md) | F2, cae la líder y vuelve | Ejecutarlo |
 | [EXP-032](../../../evidence/phase-2-native/EXP-032-f03-seguidora-pausada/record.md) | F3, una seguidora se para y vuelve | Ejecutarlo |

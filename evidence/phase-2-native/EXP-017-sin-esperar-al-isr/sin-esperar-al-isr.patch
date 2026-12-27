@@ -1,0 +1,13 @@
+diff --git i/internal/replica/partition.go w/internal/replica/partition.go
+index 56cd250..e324b52 100644
+--- i/internal/replica/partition.go
++++ w/internal/replica/partition.go
+@@ -271,7 +271,7 @@ func (p *Partition) advance() error {
+ 		if !ok {
+ 			return nil
+ 		}
+-		hw = min(hw, st.leo)
++		_ = st // mecanismo desactivado: confirma sin esperar a las copias
+ 	}
+ 	if err := p.log.SetHighWatermark(hw); err != nil {
+ 		return fmt.Errorf("fijar el high watermark en %d: %w", hw, err)
