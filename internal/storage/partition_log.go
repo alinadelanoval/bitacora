@@ -82,6 +82,7 @@ type PartitionLog struct {
 	start    atomic.Int64
 	leo      atomic.Int64
 	hw       atomic.Int64
+	epochs   *epochCache
 	queue    chan writeReq
 	done     chan struct{} // se cierra cuando el escritor termina
 	saved    chan struct{} // se cierra cuando checkpointer termina
@@ -142,6 +143,7 @@ func Open(opts Options) (*PartitionLog, error) {
 
 // recover abre los segmentos de la carpeta, o crea el primero si no hay.
 func (l *PartitionLog) recover() ([]*Segment, error) {
+	l.epochs = newEpochCache(nil)
 	entries, err := os.ReadDir(l.opts.Dir)
 	if err != nil {
 		return nil, err
@@ -180,6 +182,9 @@ func (l *PartitionLog) recover() ([]*Segment, error) {
 			return fail(err)
 		}
 		segs = append(segs, seg)
+		for _, e := range rec.epochs {
+			l.epochs.assign(e.Epoch, e.StartOffset)
+		}
 		l.leo.Store(rec.next)
 		if active {
 			// La edad de un segmento recuperado se cuenta desde que se reabre.
@@ -269,6 +274,22 @@ func (l *PartitionLog) header(seg *Segment, pos int64) (record.Header, error) {
 func (l *PartitionLog) LogStartOffset() int64 { return l.start.Load() }
 func (l *PartitionLog) LogEndOffset() int64   { return l.leo.Load() }
 func (l *PartitionLog) HighWatermark() int64  { return l.hw.Load() }
+func (l *PartitionLog) LatestEpoch() int32    { return l.epochs.latest() }
+
+// EndOffsetForEpoch combina la caché con el LEO sin parar al escritor. El
+// escritor anota una época nueva antes de mover el LEO y lo baja antes de
+// quitar épocas al truncar, así que un LEO leído entre dos lecturas de la
+// caché que dan la misma lista es coherente con ella: ni atribuye a la última
+// época lotes de una que aún no ve, ni queda por detrás de donde empieza.
+func (l *PartitionLog) EndOffsetForEpoch(epoch int32) (int32, int64) {
+	for {
+		entries := l.epochs.entries.Load()
+		leo := l.leo.Load()
+		if l.epochs.entries.Load() == entries {
+			return endOffsetFor(*entries, epoch, leo)
+		}
+	}
+}
 
 // --- Escrituras: todas pasan por el escritor único ---------------------------------
 
@@ -407,6 +428,7 @@ func (l *PartitionLog) appendLeader(b []byte, epoch int32) writeRes {
 	if err := l.write(b); err != nil {
 		return writeRes{err: err}
 	}
+	l.epochs.assign(epoch, base) // antes que el LEO: ver EndOffsetForEpoch
 	l.leo.Store(h.NextOffset())
 	return writeRes{base: base}
 }
@@ -425,6 +447,7 @@ func (l *PartitionLog) appendFollower(batches [][]byte) error {
 		if err := l.write(b); err != nil {
 			return err
 		}
+		l.epochs.assign(h.PartitionLeaderEpoch, h.BaseOffset)
 		l.leo.Store(h.NextOffset())
 	}
 	return nil
@@ -524,9 +547,11 @@ func (l *PartitionLog) truncate(offset int64) error {
 			return err
 		}
 		l.leo.Store(h.BaseOffset)
+		l.epochs.truncateFrom(h.BaseOffset)
 		return nil
 	}
 	l.leo.Store(nextOffsetOf(seg))
+	l.epochs.truncateFrom(l.leo.Load())
 	return nil
 }
 
