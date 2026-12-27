@@ -1,0 +1,7 @@
+# F8 y F9: la líder recibe y ejecuta las escrituras de la carga, pero sus
+# respuestas se pierden durante 5 s; después se repara la red.
+wait 5s
+drop load->leader
+wait 5s
+heal
+wait 10s

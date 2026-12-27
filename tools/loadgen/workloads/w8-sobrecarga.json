@@ -1,0 +1,14 @@
+{
+  "name": "W8-SOBRECARGA",
+  "description": "Sobrecarga sostenida: un tema de 3 particiones con RF=4, 128 escritores sin reintentos durante 30 s, con plazo de 2 s; pensado para un máximo de escrituras en espera menor que la concurrencia.",
+  "topic": "w8carga",
+  "partitions": 3,
+  "replication_factor": 4,
+  "acks": "all",
+  "concurrency": 128,
+  "duration_s": 30,
+  "max_writes": 0,
+  "timeout_ms": 2000,
+  "probe_interval_ms": 1000,
+  "probe_window": 500
+}

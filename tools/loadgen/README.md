@@ -23,7 +23,9 @@ go run ./tools/checker -history history.ndjson -json checker.json
 - **Escritores sin reintentos.** Cada escritura lleva un `id` nuevo, que es
   también la clave y el valor del registro, y se envía una sola vez. El
   resultado sigue el contrato: `REQUEST_TIMED_OUT` o un fallo del canal son
-  `indeterminate`; cualquier otro `ErrorCode` es `fail`. Tras un error, el
+  `indeterminate`; cualquier otro `ErrorCode` es `fail`, y también el rechazo
+  por sobrecarga (estado gRPC `RESOURCE_EXHAUSTED`), que el nodo da antes de
+  escribir nada. Tras un error, el
   escritor espera 50 ms y sigue con otro `id`. Así una repetición en el log es
   un efecto del sistema, no del cliente (I-08).
 - **Clúster nativo.** `-endpoint` admite varios nodos separados por comas. Cada
@@ -78,3 +80,29 @@ Una carga sin ellas se comporta como antes.
 **`W6-RF4-GRUPO`** ([`workloads/w6-rf4-grupo.json`](workloads/w6-rf4-grupo.json))
 usa las tres: 3 particiones con RF=4, cuatro escritores idempotentes y tres
 consumidores en grupo.
+
+## Cargas de la campaña
+
+Tres cargas más para los fallos que no cubren W5 y W6:
+
+- **`W7-CONCURRENTES`** ([`workloads/w7-concurrentes.json`](workloads/w7-concurrentes.json)):
+  32 escritores sin reintentos sobre un tema de una sola partición con RF=4,
+  para ver el orden y la unicidad de los offsets con muchos productores a la
+  vez sobre la misma líder.
+- **`W8-SOBRECARGA`** ([`workloads/w8-sobrecarga.json`](workloads/w8-sobrecarga.json)):
+  128 escritores sin reintentos sobre 3 particiones con plazo de 2 s. Con un
+  límite de escrituras pendientes por nodo menor que la concurrencia
+  (`--node-args "--max-pending-writes 50"`), parte de las escrituras se rechaza
+  como `fail` `RESOURCE_EXHAUSTED`, y el Checker comprueba que ninguna de ellas
+  aparece en el log.
+- **`W6-RF4-GRUPO-CAIDAS`** ([`workloads/w6-rf4-grupo-caidas.json`](workloads/w6-rf4-grupo-caidas.json)):
+  W6-RF4-GRUPO con `consumer_crash_every_s: 10`. Cada 10 s el primer
+  consumidor cae como si su proceso muriera (`GroupConsumer.Abort`): no
+  confirma lo leído ni sale del grupo, y entra otro con un identificador nuevo
+  (`lg-1-r1`, `lg-1-r2`…). Sus particiones se reasignan cuando el coordinador
+  da por vencida la sesión, y quien las recibe retoma desde lo último
+  confirmado (I-06). El resumen cuenta las caídas en `consumer_crashes`.
+
+Con escritores idempotentes, el resumen incluye `producer_attempts` (llamadas a
+`Produce`, reintentos incluidos) y `producer_batches` (lotes distintos). Su
+cociente es la amplificación por reintentos (F17).

@@ -254,6 +254,27 @@ func (g *GroupConsumer) Close() error {
 	return err
 }
 
+// Abort detiene el consumidor como si su proceso muriera: deja de latir y
+// cierra las conexiones sin confirmar ni salir del grupo. El coordinador lo
+// saca al vencer su sesión y reparte sus particiones, que otro miembro retoma
+// desde lo último confirmado. Sirve para pruebas y experimentos; después de
+// Abort, Close no hace nada.
+func (g *GroupConsumer) Abort() {
+	g.closeOnce.Do(func() {
+		close(g.stop)
+		<-g.done
+		g.mu.Lock()
+		if g.cfg.Observer != nil {
+			for _, tp := range sortedPartitions(g.owned) {
+				g.cfg.Observer.Released(tp, g.epoch)
+			}
+		}
+		g.owned = map[TopicPartition]bool{}
+		g.mu.Unlock()
+		g.c.Close()
+	})
+}
+
 // heartbeats late hasta Close: al empezar, con época 0 para entrar; después,
 // cada intervalo o en cuanto Poll cambia las particiones que tiene.
 func (g *GroupConsumer) heartbeats() {

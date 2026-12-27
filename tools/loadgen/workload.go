@@ -32,6 +32,10 @@ type Workload struct {
 	// y anotan lo que asignan, leen y confirman; 0, ninguno.
 	Consumers     int    `json:"consumers,omitempty"`
 	ConsumerGroup string `json:"consumer_group,omitempty"` // por defecto, loadgen-<topic>
+	// ConsumerCrashEveryS hace caer al primer consumidor cada tantos segundos,
+	// como si su proceso muriera: no confirma ni sale del grupo, y en su lugar
+	// entra otro con un identificador nuevo; 0, nunca.
+	ConsumerCrashEveryS int `json:"consumer_crash_every_s,omitempty"`
 }
 
 // LoadWorkload lee una definición y rechaza campos desconocidos.
@@ -66,6 +70,8 @@ func (w Workload) Validate() error {
 		return fmt.Errorf("probe_interval_ms necesita probe_window positivo")
 	case w.Consumers < 0:
 		return fmt.Errorf("consumers no puede ser negativo")
+	case w.ConsumerCrashEveryS < 0 || (w.ConsumerCrashEveryS > 0 && w.Consumers < 1):
+		return fmt.Errorf("consumer_crash_every_s necesita al menos un consumidor")
 	}
 	if _, err := acksProto(w.Acks); err != nil {
 		return err

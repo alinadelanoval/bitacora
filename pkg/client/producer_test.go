@@ -804,6 +804,9 @@ func TestProducer_Overloaded_RetriedWithoutRefreshingMetadataAndWrittenOnce(t *t
 	if n := p.Attempts(); n != 4 {
 		t.Fatalf("%d intentos; se esperaban 4 (tres rechazos y el bueno)", n)
 	}
+	if n := p.Batches(); n != 1 {
+		t.Fatalf("%d lotes; los reintentos no son lotes nuevos", n)
+	}
 	c.mu.Lock()
 	meta := c.metaCalls
 	c.mu.Unlock()

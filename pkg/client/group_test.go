@@ -560,3 +560,30 @@ func TestGroupConsumer_Observer_FenceReleasesEverything(t *testing.T) {
 		t.Fatalf("eventos %v; tras las dos tomas se esperaba soltar 0 y 1", got)
 	}
 }
+
+// Abort no confirma ni sale del grupo: el coordinador no recibe un latido de
+// salida y el progreso no avanza; el observador recibe la suelta de todo.
+func TestGroupConsumer_Abort_NeitherCommitsNorLeaves(t *testing.T) {
+	fc, fg := groupBench(t, 0)
+	obs := &events{}
+	g := newTestGroupConsumer(t, fc, GroupConsumerConfig{AutoCommitInterval: time.Hour, Observer: obs})
+	pollGroupUntil(t, g, countOf(10))
+	g.Abort()
+	for _, b := range fg.beatsSent() {
+		if b.GetMemberEpoch() == -1 {
+			t.Fatal("Abort envió un latido de salida")
+		}
+	}
+	if _, ok := fg.committedOffset(0); ok || len(fg.commitsSent()) != 0 {
+		t.Fatal("Abort confirmó")
+	}
+	if got := obs.snapshot(); fmt.Sprint(got) != "[acquire 0@0 release 0]" {
+		t.Fatalf("eventos %v", got)
+	}
+	n := len(fg.beatsSent())
+	time.Sleep(100 * time.Millisecond)
+	if len(fg.beatsSent()) != n {
+		t.Fatal("sigue latiendo tras Abort")
+	}
+	g.Close() // no hace nada
+}
