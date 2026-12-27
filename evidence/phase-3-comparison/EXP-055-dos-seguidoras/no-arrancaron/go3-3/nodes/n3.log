@@ -1,0 +1,2 @@
+{"time":"2026-12-22T18:52:30.086702378+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-22T18:52:30.088665117+01:00","level":"ERROR","msg":"no se pudo escuchar en --raft-addr","node":"n3","err":"listen tcp 127.0.0.1:34477: bind: address already in use"}

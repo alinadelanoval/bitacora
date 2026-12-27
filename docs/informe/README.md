@@ -21,9 +21,11 @@ simultáneos. Los anexos recogen la evidencia experimental.
 
 - Cada parte es un archivo, y cada componente tiene su ficha en
   `componentes/`, con los mismos apartados (`componentes/README.md`).
-- Las garantías se citan por su identificador (`I-xx` de
-  [`../requirements.md`](../requirements.md), `AI-xx` de
-  [`../architecture.md`](../architecture.md)) y los experimentos por su número
-  (`EXP-NNN`, en [`../../evidence/`](../../evidence/README.md)).
+- Las garantías y los experimentos se citan por lo que dicen, con su código
+  entre paréntesis: «una sola historia (I-04)», «caída de la líder (EXP-015)».
+  Los códigos `I-xx` son de [`../requirements.md`](../requirements.md), los
+  `AI-xx` de [`../architecture.md`](../architecture.md) y los `EXP-NNN` de
+  [`../../evidence/`](../../evidence/README.md). En una tabla o en una repetición
+  cercana basta el código.
 - Las figuras van en `figuras/`, en SVG, con su fuente junto a ellas.
 - Los términos siguen los del contrato ([`../contract.md`](../contract.md)).

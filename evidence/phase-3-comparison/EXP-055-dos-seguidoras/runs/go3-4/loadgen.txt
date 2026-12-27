@@ -1,0 +1,6 @@
+carga W5 contra 127.0.0.1:42433,127.0.0.1:43483,127.0.0.1:38585 (acks=all, 4 escritores, commit 5dfda6a)
+escrituras: ok=24064 fail=0 indeterminate=20 en 31.3 s; 769.5 ok/s
+latencia ok (ms): p50=0.76 p95=1.30 p99=1.71 max=959.92
+errores: {"ERROR_CODE_REQUEST_TIMED_OUT":20}
+probe: 29 pasadas, 0 errores
+lectura final p0: 24064 registros en [0, 24064)

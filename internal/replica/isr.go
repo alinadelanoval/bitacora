@@ -2,6 +2,7 @@ package replica
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 )
@@ -23,9 +24,14 @@ type AlterISRRequest struct {
 	ISR            []string
 }
 
+// ErrISRRejected indica que el controlador rechazó un cambio de ISR sin
+// aplicarlo, por ejemplo porque añade un nodo cercado.
+var ErrISRRejected = errors.New("replica: el controlador no aplicó el cambio de ISR")
+
 // ISRAlterer lleva al controlador las peticiones de cambio de ISR. El ISR
 // nuevo no se aplica al responder: llega, como cualquier cambio, con la
-// imagen de metadatos siguiente.
+// imagen de metadatos siguiente. AlterISR devuelve ErrISRRejected solo si es
+// seguro que el cambio no se aplicó; con cualquier otro error pudo aplicarse.
 type ISRAlterer interface {
 	AlterISR(ctx context.Context, req AlterISRRequest) error
 }
@@ -40,12 +46,47 @@ type ISRAlterer interface {
 //     offset que alcanza el high watermark y el comienzo de la época: con
 //     eso tiene todo lo confirmado y nada de una historia anterior que esta
 //     líder no tenga;
-//   - la líder no sale nunca.
+//   - la líder no sale nunca, y tampoco una réplica cuya entrada ya pidió,
+//     hasta conocer el resultado.
 //
 // Devuelve false si coincide con el ISR actual o si la réplica se retiró.
 func (p *Partition) desiredISR(now time.Time, lag time.Duration) ([]string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.desiredLocked(now, lag)
+}
+
+// requestISR decide como desiredISR y, además, empieza a contar para confirmar
+// con las réplicas que añade. Las dos cosas ocurren a la vez: si el high
+// watermark avanzara entre la decisión y la petición, una réplica podría entrar
+// en el ISR sin tener lo último confirmado.
+func (p *Partition) requestISR(now time.Time, lag time.Duration) ([]string, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	isr, change := p.desiredLocked(now, lag)
+	if !change {
+		return nil, false
+	}
+	p.joining = nil
+	for _, id := range isr {
+		if !slices.Contains(p.isr, id) {
+			p.joining = append(p.joining, id)
+		}
+	}
+	return isr, true
+}
+
+// rejectISR deja de contar con las réplicas pedidas: el controlador aseguró
+// que el cambio no se aplicó.
+func (p *Partition) rejectISR() error {
+	p.mu.Lock()
+	p.joining = nil
+	p.mu.Unlock()
+	return p.advance()
+}
+
+// desiredLocked es desiredISR con p.mu tomado.
+func (p *Partition) desiredLocked(now time.Time, lag time.Duration) ([]string, bool) {
 	if p.retired {
 		return nil, false
 	}
@@ -58,7 +99,7 @@ func (p *Partition) desiredISR(now time.Time, lag time.Duration) ([]string, bool
 		st, fetched := p.followers[id]
 		in := slices.Contains(p.isr, id)
 		switch {
-		case id == p.cfg.Node:
+		case id == p.cfg.Node || slices.Contains(p.joining, id):
 			in = true
 		case in:
 			in = now.Sub(later(later(st.lastCaughtUp, st.admitted), p.checkedSince)) <= lag
@@ -122,19 +163,26 @@ type isrSent struct {
 
 // watchISR revisa el ISR de las particiones que lidera este nodo cada
 // LagTimeMax/2, como Kafka, y en cuanto una réplica fuera del ISR se pone al
-// día, hasta que ctx se cancela.
+// día, hasta que ctx se cancela. Mientras quede una petición sin resolver,
+// revisa también cada isrRetry.
 func (l *Local) watchISR(ctx context.Context) {
 	tick := time.NewTicker(l.cfg.LagTimeMax / 2)
 	defer tick.Stop()
 	sent := map[key]isrSent{}
+	var retry <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		case <-l.caughtUp:
+		case <-retry:
 		}
 		l.checkISR(ctx, time.Now(), sent)
+		retry = nil
+		if len(sent) > 0 {
+			retry = time.After(isrRetry)
+		}
 	}
 }
 
@@ -146,6 +194,7 @@ func (l *Local) checkISR(ctx context.Context, now time.Time, sent map[key]isrSen
 	img := l.ml.Current()
 	for k, st := range *l.replicas.Load() {
 		if st.part == nil {
+			delete(sent, k)
 			continue
 		}
 		t, ok := img.Topic(k.topic)
@@ -164,11 +213,20 @@ func (l *Local) checkISR(ctx context.Context, now time.Time, sent map[key]isrSen
 		if s, ok := sent[k]; ok && s.partitionEpoch == mp.PartitionEpoch && sameMembers(s.isr, isr) && now.Sub(s.at) < isrRetry {
 			continue
 		}
+		if isr, change = st.part.requestISR(now, l.cfg.LagTimeMax); !change {
+			delete(sent, k)
+			continue
+		}
 		sent[k] = isrSent{partitionEpoch: mp.PartitionEpoch, isr: isr, at: now}
 		rctx, cancel := context.WithTimeout(ctx, isrRequestTimeout)
 		err := l.cfg.ISR.AlterISR(rctx, AlterISRRequest{Topic: k.topic, Partition: k.partition, Leader: l.cfg.Node,
 			LeaderEpoch: mp.LeaderEpoch, PartitionEpoch: mp.PartitionEpoch, ISR: isr})
 		cancel()
+		if errors.Is(err, ErrISRRejected) {
+			if err := st.part.rejectISR(); err != nil {
+				l.logger.Error("no se pudo avanzar el high watermark", "topic", k.topic, "partition", k.partition, "err", err)
+			}
+		}
 		if err != nil {
 			l.logger.Warn("cambio de ISR rechazado", "event", "isr_change_rejected", "topic", k.topic,
 				"partition", k.partition, "leader_epoch", mp.LeaderEpoch, "from", mp.ISR, "to", isr,

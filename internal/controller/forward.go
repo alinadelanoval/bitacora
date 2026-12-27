@@ -126,10 +126,14 @@ func (f *Forwarder) AlterISR(ctx context.Context, req replica.AlterISRRequest) e
 	if err != nil {
 		return err
 	}
-	if code := resp.GetError(); code != bitacorav1.ErrorCode_ERROR_CODE_NONE {
+	switch code := resp.GetError(); code {
+	case bitacorav1.ErrorCode_ERROR_CODE_NONE:
+		return nil
+	case bitacorav1.ErrorCode_ERROR_CODE_INVALID_REQUEST:
+		return fmt.Errorf("%w: %v", replica.ErrISRRejected, code)
+	default:
 		return fmt.Errorf("controller: AlterPartition: %v", code)
 	}
-	return nil
 }
 
 var _ replica.ISRAlterer = (*Forwarder)(nil)
