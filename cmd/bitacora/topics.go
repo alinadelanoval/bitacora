@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -24,6 +25,10 @@ import (
 // caídas cualesquiera, de modo que la partición sigue admitiendo escrituras
 // que exigen dos réplicas sincronizadas.
 const defaultReplicationFactor = 4
+
+// nodeStatusTimeout es lo que se espera la respuesta de cada nodo en topics
+// describe.
+const nodeStatusTimeout = 2 * time.Second
 
 // runTopics ejecuta topics create, list o describe con los flags de args.
 func runTopics(cmd string, args []string, stdout, stderr io.Writer) int {
@@ -140,7 +145,8 @@ type replicaRow struct {
 }
 
 // replicaRows pide a cada nodo que tiene una réplica de los temas su estado
-// (Node.Status), por la dirección que anuncia GetMetadata.
+// (Node.Status), por la dirección que anuncia GetMetadata. Pregunta a todos a
+// la vez, y cada uno tiene su plazo: uno que no contesta no oculta a los demás.
 func replicaRows(ctx context.Context, md *pb.GetMetadataResponse, token string) []replicaRow {
 	addrs := map[string]string{}
 	for _, n := range md.GetNodes() {
@@ -155,30 +161,39 @@ func replicaRows(ctx context.Context, md *pb.GetMetadataResponse, token string) 
 		partition int32
 		node      string
 	}
-	found := map[key]*controllerv1.ReplicaStatus{}
-	failed := map[string]string{} // nodo → error
-	asked := map[string]bool{}
+	type answer struct {
+		replicas []*controllerv1.ReplicaStatus
+		err      error
+	}
+	answers := map[string]*answer{} // nodo → lo que contesta
+	var wg sync.WaitGroup
 	for _, t := range md.GetTopics() {
 		for _, p := range t.GetPartitions() {
 			for _, id := range p.GetReplicaIds() {
-				if asked[id] {
+				if answers[id] != nil {
 					continue
 				}
-				asked[id] = true
+				a := &answer{}
+				answers[id] = a
 				addr, ok := addrs[id]
 				if !ok {
-					failed[id] = "sin dirección: el nodo no está disponible"
+					a.err = errors.New("sin dirección: el nodo no está disponible")
 					continue
 				}
-				resp, err := nodeStatus(ctx, addr, token, topics)
-				if err != nil {
-					failed[id] = err.Error()
-					continue
-				}
-				for _, r := range resp.GetReplicas() {
-					found[key{r.GetTopic(), r.GetPartition(), id}] = r
-				}
+				wg.Go(func() {
+					nctx, cancel := context.WithTimeout(ctx, nodeStatusTimeout)
+					defer cancel()
+					resp, err := nodeStatus(nctx, addr, token, topics)
+					a.replicas, a.err = resp.GetReplicas(), err
+				})
 			}
+		}
+	}
+	wg.Wait()
+	found := map[key]*controllerv1.ReplicaStatus{}
+	for id, a := range answers {
+		for _, r := range a.replicas {
+			found[key{r.GetTopic(), r.GetPartition(), id}] = r
 		}
 	}
 	var rows []replicaRow
@@ -188,8 +203,8 @@ func replicaRows(ctx context.Context, md *pb.GetMetadataResponse, token string) 
 				row := replicaRow{topic: t.GetTopic(), partition: p.GetPartition(), node: id}
 				if st, ok := found[key{row.topic, row.partition, id}]; ok {
 					row.status = st
-				} else if why, ok := failed[id]; ok {
-					row.missing = why
+				} else if err := answers[id].err; err != nil {
+					row.missing = err.Error()
 				} else {
 					row.missing = "el nodo aún no ha abierto la réplica"
 				}
