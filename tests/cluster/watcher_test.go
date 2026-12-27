@@ -24,6 +24,7 @@ func TestControllerOf_TwoClaimIt_HighestTermWins(t *testing.T) {
 func TestRoleIn_PartitionState_ChoosesTheNode(t *testing.T) {
 	c := &Cluster{Nodes: []*Node{{ID: "n1"}, {ID: "n2"}, {ID: "n3"}, {ID: "n4"}}}
 	p := &pb.PartitionMetadata{LeaderId: "n2", ReplicaIds: []string{"n1", "n2", "n3"}, IsrIds: []string{"n2", "n3"}}
+	four := &pb.PartitionMetadata{LeaderId: "n2", ReplicaIds: []string{"n1", "n2", "n3", "n4"}, IsrIds: []string{"n2", "n3", "n4"}}
 	alone := &pb.PartitionMetadata{LeaderId: "n2", ReplicaIds: p.ReplicaIds, IsrIds: []string{"n2"}}
 	for _, tc := range []struct {
 		role string
@@ -34,6 +35,8 @@ func TestRoleIn_PartitionState_ChoosesTheNode(t *testing.T) {
 		{RoleFollower, p, "n3"}, // n1 no está en el ISR
 		{RoleFollowers, p, "n1,n3"},
 		{RoleSpare, p, "n4"},
+		{RoleFollower2, four, "n4"},
+		{RoleFollower2, p, ""}, // el ISR solo tiene una seguidora
 		{RoleFollower, alone, ""},
 		{RoleLeader, &pb.PartitionMetadata{}, ""},
 		{RoleSpare, nil, ""}, // el tema aún no existe

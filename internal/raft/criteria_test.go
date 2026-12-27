@@ -159,7 +159,7 @@ func TestCluster_OldLeaderWithUncommittedSuffix_ReplacedByNewLeaderLog(t *testin
 			}
 		})
 	}
-	next := c.waitLeader(2*time.Second, c.others(old.ID)...)
+	next := c.waitLeader(leaderWait, c.others(old.ID)...)
 	last := c.proposeAll(next.ID, cmds("nueva", 5)...)
 
 	c.net.Heal()
@@ -189,7 +189,7 @@ func TestCluster_PartitionHealed_MajorityCommitsKept(t *testing.T) {
 	if st := c.node(old.ID).Status(); st.Role == Leader {
 		t.Errorf("el líder de la minoría sigue siéndolo: %+v", st)
 	}
-	next := c.waitLeader(2*time.Second, majority...)
+	next := c.waitLeader(leaderWait, majority...)
 	last := c.proposeAll(next.ID, cmds("mayoria", 5)...)
 
 	c.net.Heal()
@@ -266,7 +266,7 @@ func TestCluster_LeaderStoppedUnderLoad_NoCommittedCommandLost(t *testing.T) {
 	time.Sleep(200 * time.Millisecond) // carga con el primer líder
 	c.node(first.ID).Stop()
 	survivors := c.others(first.ID)
-	next := c.waitLeader(2*time.Second, survivors...)
+	next := c.waitLeader(leaderWait, survivors...)
 	time.Sleep(200 * time.Millisecond) // carga con el nuevo líder
 	stopLoad()
 

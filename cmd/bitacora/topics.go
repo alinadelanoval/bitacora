@@ -11,6 +11,10 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	controllerv1 "github.com/alinadelanoval/bitacora/gen/go/bitacora/controller/v1"
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 )
@@ -89,6 +93,8 @@ func runTopics(cmd string, args []string, stdout, stderr io.Writer) int {
 			printTopicList(stdout, resp.GetTopics())
 		} else {
 			printTopics(stdout, resp.GetTopics())
+			fmt.Fprintln(stdout)
+			printReplicas(stdout, replicaRows(ctx, resp, *token))
 		}
 	}
 	return 0
@@ -121,4 +127,113 @@ func printTopics(w io.Writer, topics []*pb.TopicMetadata) {
 		}
 	}
 	tw.Flush()
+}
+
+// replicaRow es una fila de la tabla de réplicas de topics describe: el
+// estado que da el nodo de cada réplica, o por qué no se sabe.
+type replicaRow struct {
+	topic     string
+	partition int32
+	node      string
+	status    *controllerv1.ReplicaStatus // nil si no se pudo saber
+	missing   string                      // por qué falta status
+}
+
+// replicaRows pide a cada nodo que tiene una réplica de los temas su estado
+// (Node.Status), por la dirección que anuncia GetMetadata.
+func replicaRows(ctx context.Context, md *pb.GetMetadataResponse, token string) []replicaRow {
+	addrs := map[string]string{}
+	for _, n := range md.GetNodes() {
+		addrs[n.GetNodeId()] = n.GetAddress()
+	}
+	var topics []string
+	for _, t := range md.GetTopics() {
+		topics = append(topics, t.GetTopic())
+	}
+	type key struct {
+		topic     string
+		partition int32
+		node      string
+	}
+	found := map[key]*controllerv1.ReplicaStatus{}
+	failed := map[string]string{} // nodo → error
+	asked := map[string]bool{}
+	for _, t := range md.GetTopics() {
+		for _, p := range t.GetPartitions() {
+			for _, id := range p.GetReplicaIds() {
+				if asked[id] {
+					continue
+				}
+				asked[id] = true
+				addr, ok := addrs[id]
+				if !ok {
+					failed[id] = "sin dirección: el nodo no está disponible"
+					continue
+				}
+				resp, err := nodeStatus(ctx, addr, token, topics)
+				if err != nil {
+					failed[id] = err.Error()
+					continue
+				}
+				for _, r := range resp.GetReplicas() {
+					found[key{r.GetTopic(), r.GetPartition(), id}] = r
+				}
+			}
+		}
+	}
+	var rows []replicaRow
+	for _, t := range md.GetTopics() {
+		for _, p := range t.GetPartitions() {
+			for _, id := range p.GetReplicaIds() {
+				row := replicaRow{topic: t.GetTopic(), partition: p.GetPartition(), node: id}
+				if st, ok := found[key{row.topic, row.partition, id}]; ok {
+					row.status = st
+				} else if why, ok := failed[id]; ok {
+					row.missing = why
+				} else {
+					row.missing = "el nodo aún no ha abierto la réplica"
+				}
+				rows = append(rows, row)
+			}
+		}
+	}
+	return rows
+}
+
+// nodeStatus llama a Node.Status en addr.
+func nodeStatus(ctx context.Context, addr, token string, topics []string) (*controllerv1.NodeStatusResponse, error) {
+	conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+		client.WithToken(token))
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	return controllerv1.NewNodeClient(conn).Status(ctx, &controllerv1.NodeStatusRequest{Topics: topics})
+}
+
+// printReplicas escribe una fila por réplica con su rol, la época de líder con
+// la que lo adoptó, la última época de su log, su LEO y su high watermark, y,
+// en la líder, el ISR con el que confirma.
+func printReplicas(w io.Writer, rows []replicaRow) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "TEMA\tPARTICIÓN\tNODO\tROL\tÉPOCA\tÉPOCA DEL LOG\tLEO\tHW\tISR")
+	var notes []string
+	for _, r := range rows {
+		s := r.status
+		if s == nil {
+			fmt.Fprintf(tw, "%s\t%d\t%s\t?\t?\t?\t?\t?\t?\n", r.topic, r.partition, r.node)
+			notes = append(notes, fmt.Sprintf("%s-%d en %s: %s", r.topic, r.partition, r.node, r.missing))
+			continue
+		}
+		role, isr := "seguidora", "-"
+		if s.GetRole() == "leader" {
+			role, isr = "líder", strings.Join(s.GetIsrIds(), ",")
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%d\t%d\t%d\t%d\t%s\n", r.topic, r.partition, r.node, role,
+			s.GetLeaderEpoch(), s.GetLatestEpoch(), s.GetLogEndOffset(), s.GetHighWatermark(), isr)
+	}
+	tw.Flush()
+	for _, n := range notes {
+		fmt.Fprintf(w, "sin estado de %s\n", n)
+	}
 }

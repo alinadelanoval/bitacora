@@ -85,7 +85,7 @@ func TestPropose_LeaderLosesLeadership_ReturnsResultUnknown(t *testing.T) {
 		_, err := c.node(leader.ID).Propose(context.Background(), []byte("perdida"))
 		errCh <- err
 	}()
-	c.waitLeader(2*time.Second, c.others(leader.ID)...)
+	c.waitLeader(leaderWait, c.others(leader.ID)...)
 	c.net.Heal() // el líder antiguo ve el término nuevo y deja de serlo
 
 	select {

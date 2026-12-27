@@ -1,0 +1,12 @@
+{"time":"2026-12-22T12:00:13.302542378+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-22T12:00:13.303193508+01:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:38401","addr":"127.0.0.1:44593","last_index":0,"pid":64762}
+{"time":"2026-12-22T12:00:13.953583396+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n1"}
+{"time":"2026-12-22T12:00:13.954395653+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n1"}
+{"time":"2026-12-22T12:00:14.305794724+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n4","controller":"n1","broker_epoch":7,"incarnation":"a9456c4a566996a18b0c112881e57463"}
+{"time":"2026-12-22T12:00:15.305776749+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":7}
+{"time":"2026-12-22T12:00:15.321369593+01:00","level":"INFO","msg":"rpc","request_id":"f2226b3fb0fa993f","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":12243,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T12:00:15.321720076+01:00","level":"INFO","msg":"rpc","request_id":"db53481daedb3f3a","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":14232,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T12:00:15.321686025+01:00","level":"INFO","msg":"rpc","request_id":"2cc4073bfe4e30c7","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":10083,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T12:00:15.321798809+01:00","level":"INFO","msg":"rpc","request_id":"4e3acfc493c38a6e","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":15979,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-22T12:00:15.354842192+01:00","level":"INFO","msg":"réplica abierta","node":"n4","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}
+{"time":"2026-12-22T12:00:58.241880163+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

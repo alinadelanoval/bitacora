@@ -262,6 +262,7 @@ func (c *Consumer) startFetches(ctx context.Context, errs *[]error) time.Time {
 		tp     TopicPartition
 		offset int64
 		gen    uint64
+		epoch  int32 // del líder, según los metadatos
 	}
 	c.mu.Lock()
 	now := time.Now()
@@ -277,18 +278,19 @@ func (c *Consumer) startFetches(ctx context.Context, errs *[]error) time.Time {
 			}
 		default:
 			st.inflight = true
-			ready = append(ready, job{tp, st.position, st.gen})
+			ready = append(ready, job{tp: tp, offset: st.position, gen: st.gen})
 		}
 	}
 	c.mu.Unlock()
 
 	byLeader := map[string][]job{}
 	for _, j := range ready {
-		addr, err := c.meta.leader(ctx, j.tp.Topic, j.tp.Partition)
+		addr, epoch, err := c.meta.leader(ctx, j.tp.Topic, j.tp.Partition)
 		if err != nil {
 			c.failed(j.tp, j.gen, err, errs)
 			continue
 		}
+		j.epoch = epoch
 		byLeader[addr] = append(byLeader[addr], j)
 	}
 	for addr, jobs := range byLeader {
@@ -305,7 +307,7 @@ func (c *Consumer) startFetches(ctx context.Context, errs *[]error) time.Time {
 				c.fetches.Add(1)
 				fctx, cancel := context.WithTimeout(c.ctx, c.cfg.MaxWait+10*time.Second)
 				defer cancel()
-				recs, _, err := fetchRecords(fctx, lc, j.tp.Topic, j.tp.Partition, j.offset, c.cfg.MaxBytes,
+				recs, _, err := fetchRecords(fctx, lc, j.tp.Topic, j.tp.Partition, j.epoch, j.offset, c.cfg.MaxBytes,
 					int32(c.cfg.MaxWait.Milliseconds()))
 				r := fetchResult{tp: j.tp, offset: j.offset, gen: j.gen, err: err}
 				for _, rec := range recs {
@@ -358,8 +360,10 @@ func (c *Consumer) handle(r fetchResult, out *[]ConsumerRecord, errs *[]error) {
 		case pb.ErrorCode_ERROR_CODE_OFFSET_OUT_OF_RANGE:
 			st.stopped = r.err
 			*errs = append(*errs, &PartitionError{r.tp, r.err})
-		case pb.ErrorCode_ERROR_CODE_NOT_LEADER, pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION:
-			// Cambio de líder, o partición aún sin abrir (ADR-011).
+		case pb.ErrorCode_ERROR_CODE_NOT_LEADER, pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH,
+			pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION:
+			// Cambio de líder (este cliente o esa líder van atrasados), o
+			// partición aún sin abrir (ADR-011).
 			c.meta.invalidate(r.tp.Topic)
 			st.notBefore = time.Now().Add(c.cfg.RetryBackoff)
 		case pb.ErrorCode_ERROR_CODE_NONE:

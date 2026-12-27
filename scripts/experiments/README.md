@@ -39,7 +39,8 @@ Uno por línea; lo que sigue a `#` es un comentario.
 | `kill X`, `restart X` | `SIGKILL`, y volver a arrancar sobre la misma carpeta |
 | `stop X`, `cont X`, `pause X 5s` | `SIGSTOP`, `SIGCONT` y los dos con una espera en medio |
 | `partition X,Y \| Z,rest` | Corta la red entre los dos grupos |
-| `cut X->Y`, `delay X->Y 200ms`, `drop X->Y` | Corta, retrasa o pierde las respuestas de lo que X pide a Y |
+| `cut X->Y`, `drop X->Y` | Corta o pierde las respuestas de lo que X pide a Y |
+| `delay X->Y 200ms` | Retrasa lo que X pide a Y en los dos sentidos: cada petición y cada respuesta llegan 200 ms tarde, así que una ida y vuelta tarda 400 ms más |
 | `heal` | Deshace todos los cambios en la red |
 
 Un nodo se nombra por su identificador (`n1`) o por su papel en la partición 0
@@ -56,6 +57,35 @@ del tema de la carga en ese momento: `leader`, `follower` (la primera del ISR),
 | `history.ndjson`, `summary.json`, `loadgen.txt` | Lo que hizo la carga |
 | `checker.json`, `checker.txt` | El veredicto |
 | `nodes/` | El registro de cada nodo |
+| `metrics/` | Instantáneas del estado de todos los nodos (ver abajo) |
+
+### Instantáneas (`metrics/`)
+
+El estado de cada nodo tal como lo cuenta él mismo, en tres momentos:
+
+| Archivo | Cuándo |
+|---|---|
+| `before.json` | Justo antes del primer paso, con la carga ya confirmando |
+| `step-NN.json` | Al terminar el paso NN (el mismo orden que `faults.ndjson`) |
+| `after.json` | Al terminar la carga, con el clúster ya en calma |
+
+Cada archivo tiene `name`, `ts` (hora de pared), `elapsed_ms` (desde el
+inicio del escenario, con un reloj que no retrocede), `step` (el paso que
+acaba de terminar) y, en `nodes`, una entrada por nodo con:
+
+- `status`: su `Node.Status`, con sus réplicas locales (rol, época, LEO, high
+  watermark, inicio del log, última época del log e ISR en la líder) y sus
+  contadores (lotes escritos, rechazos por época, duplicados descartados,
+  rechazos por sobrecarga, expulsiones de grupo y escrituras en espera);
+- `cluster`: su `ClusterStatus`, con el controlador, el término de Raft y los
+  nodos registrados y cercados que ve;
+- `error`: por qué falta lo anterior, si el nodo no respondió en 500 ms
+  (muerto, pausado o sin red).
+
+Los campos son los del proto, con sus nombres (`log_end_offset`); como en
+todo JSON de protobuf, los enteros de 64 bits van entre comillas. Las de los
+pasos se toman en segundo plano a la vez en todos los nodos: un nodo pausado no
+retrasa el escenario.
 
 ## `leader_loss.py` (EXP-001 a EXP-003)
 
@@ -68,6 +98,20 @@ python scripts/experiments/leader_loss.py --out evidence/local/EXP-001/all-1 --a
 python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/all-1 --acks all --kill-after 10
 # EXP-003: igual, con max_task_retries=3 en las réplicas
 python scripts/experiments/leader_loss.py --out evidence/local/EXP-003/run-1 --kill-after 10 --task-retries 3
+```
+
+`--kill` elige qué réplicas caen a la vez: `leader` (por defecto),
+`leader-follower` o `two-followers`, para los dos fallos simultáneos de la
+comparación. Las víctimas se eligen del ISR en el momento del fallo y se anotan
+en `fault.json`.
+
+`resources.json` guarda el arranque del gateway (desde que se lanza hasta que
+acepta conexiones) y, cada segundo, la memoria residente sumada y el tiempo de
+CPU de todos sus procesos descendientes, que incluyen los de Ray. Lo mide
+[`resources.py`](resources.py), que sirve también para la versión nativa:
+
+```sh
+python scripts/experiments/resources.py bitacorad 60 evidence/local/f00-1/resources.json
 ```
 
 La caída se dispara cuando la carga lleva `--kill-after` segundos **y** ya hay

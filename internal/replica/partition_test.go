@@ -126,3 +126,20 @@ func TestAppend_ConcurrentProducers_DistinctOffsetsAndHighWatermarkAtEnd(t *test
 		}
 	}
 }
+
+func TestEndOffsetForEpoch_LaterEpochOrRetired_NotLeader(t *testing.T) {
+	p := openLeader(t, 2)
+	if _, err := p.Append(context.Background(), batch(t, "a")); err != nil {
+		t.Fatal(err)
+	}
+	if e, end, err := p.EndOffsetForEpoch(2); err != nil || e != 2 || end != 1 {
+		t.Fatalf("su propia época: (%d, %d, %v); se esperaba (2, 1)", e, end, err)
+	}
+	if _, _, err := p.EndOffsetForEpoch(3); !errors.Is(err, ErrNotLeader) {
+		t.Fatalf("época posterior: %v; se esperaba ErrNotLeader", err)
+	}
+	p.retire()
+	if _, _, err := p.EndOffsetForEpoch(2); !errors.Is(err, ErrNotLeader) {
+		t.Fatalf("tras retirarse: %v; se esperaba ErrNotLeader", err)
+	}
+}

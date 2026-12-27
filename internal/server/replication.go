@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 
@@ -73,12 +74,33 @@ func (s *ReplicationService) fetch(stream grpc.ServerStream, req *pb.ReplicaFetc
 	}, nil
 }
 
+// OffsetForLeaderEpoch dice a una seguidora dónde termina en esta líder la
+// época que pide (su última): la seguidora trunca ahí, y no en su high
+// watermark, para no borrar registros confirmados que la líder también
+// tiene. Una época negativa no identifica ninguna y es INVALID_REQUEST; si
+// esta líder no sabe responder, la respuesta lleva -1 y -1.
+func (s *ReplicationService) OffsetForLeaderEpoch(_ context.Context, req *pb.OffsetForLeaderEpochRequest) (*pb.OffsetForLeaderEpochResponse, error) {
+	if req.GetLeaderEpoch() < 0 {
+		return &pb.OffsetForLeaderEpochResponse{Error: pb.ErrorCode_ERROR_CODE_INVALID_REQUEST, LeaderEpoch: -1, EndOffset: -1}, nil
+	}
+	p, err := s.replicas.Get(req.GetTopic(), req.GetPartition())
+	var epoch int32
+	var end int64
+	if err == nil {
+		epoch, end, err = p.EndOffsetForEpoch(req.GetLeaderEpoch())
+	}
+	if err != nil {
+		if code, ok := errorCode(err); ok {
+			return &pb.OffsetForLeaderEpochResponse{Error: code, LeaderEpoch: -1, EndOffset: -1}, nil
+		}
+		return nil, statusOf(err)
+	}
+	return &pb.OffsetForLeaderEpochResponse{LeaderEpoch: epoch, EndOffset: end}, nil
+}
+
 // replicaFetchError traduce un rechazo a su ErrorCode; lo demás se devuelve
 // como error.
 func replicaFetchError(err error) (*pb.ReplicaFetchResponse, error) {
-	if errors.Is(err, replica.ErrFencedLeaderEpoch) {
-		return &pb.ReplicaFetchResponse{Error: pb.ErrorCode_ERROR_CODE_FENCED_LEADER_EPOCH}, nil
-	}
 	if code, ok := errorCode(err); ok {
 		return &pb.ReplicaFetchResponse{Error: code}, nil
 	}

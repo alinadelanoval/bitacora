@@ -38,6 +38,12 @@ type Log interface {
 	// de su primer registro. Valida el lote con record.Validate y, si no la
 	// supera, no escribe nada: record.ErrCorrupt (versión, longitud o CRC) o
 	// record.ErrInvalid (una regla de forma del contrato).
+	//
+	// Un lote con identidad de productor se compara antes con los últimos
+	// ProducerWindow lotes de ese productor en el log, en la misma operación
+	// que lo escribe: si repite uno, no se escribe y devuelve el offset base
+	// del original con ErrDuplicateSequence; si su secuencia no es la
+	// siguiente, ErrOutOfOrderSequence sin escribir. Ver producerTable.
 	AppendAsLeader(ctx context.Context, batch []byte, leaderEpoch int32) (baseOffset int64, err error)
 
 	// AppendAsFollower añade lotes ya numerados por la líder, sin tocarlos.
@@ -70,8 +76,40 @@ type Log interface {
 	// por debajo del high watermark: lo confirmado no se borra.
 	TruncateTo(ctx context.Context, offset int64) error
 
+	// LatestEpoch es la época de líder del último lote del log, o -1 si no
+	// tiene lotes con época.
+	LatestEpoch() int32
+
+	// EndOffsetForEpoch dice dónde termina en este log la época epoch: la
+	// época más alta que no pasa de epoch y el offset donde empieza la
+	// siguiente. Lo pregunta una seguidora a la líder, con su última época,
+	// para saber hasta dónde truncar sin perder lo confirmado:
+	//
+	//   - epoch negativa, o un log sin épocas: (-1, -1); la seguidora no
+	//     puede decidir con esto.
+	//   - epoch ≥ LatestEpoch: (LatestEpoch, LEO). Una líder que aún no ha
+	//     escrito en su época actual responde como si esa época empezara en
+	//     el LEO; quien llama debe rechazar antes una época mayor que la suya.
+	//   - epoch menor que la primera del log: (epoch, el offset donde empieza
+	//     la primera).
+	//   - en otro caso: (la mayor época ≤ epoch, el offset donde empieza la
+	//     siguiente).
+	EndOffsetForEpoch(epoch int32) (leaderEpoch int32, endOffset int64)
+
+	// Stats son los contadores del log desde que se abrió.
+	Stats() Stats
+
 	// Close detiene el escritor y cierra los archivos.
 	Close() error
+}
+
+// Stats son los contadores de un log desde que se abrió.
+type Stats struct {
+	// BatchesWritten son los lotes escritos, de líder o de seguidora.
+	BatchesWritten int64
+	// DuplicatesDropped son los reintentos de un productor con identidad que
+	// AppendAsLeader no escribió por repetir un lote del log.
+	DuplicatesDropped int64
 }
 
 // Isolation decide hasta dónde lee Read.

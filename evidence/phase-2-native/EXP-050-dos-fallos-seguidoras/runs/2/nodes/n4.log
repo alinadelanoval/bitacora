@@ -1,0 +1,17 @@
+{"time":"2026-12-22T11:55:23.44587527+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-22T11:55:23.446652183+01:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:34647","addr":"127.0.0.1:38355","last_index":0,"pid":60102}
+{"time":"2026-12-22T11:55:24.139515125+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n3"}
+{"time":"2026-12-22T11:55:24.140356574+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n3"}
+{"time":"2026-12-22T11:55:24.449304493+01:00","level":"INFO","msg":"nodo registrado en el controlador","node":"n4","controller":"n3","broker_epoch":6,"incarnation":"20ae34ec3e392904bb5e3f60dc86633e"}
+{"time":"2026-12-22T11:55:25.448764653+01:00","level":"INFO","msg":"nodo disponible","node":"n4","broker_epoch":6}
+{"time":"2026-12-22T11:55:25.491759638+01:00","level":"INFO","msg":"réplica abierta","node":"n4","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":0,"index":13}
+{"time":"2026-12-22T11:55:32.243287558+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n4","term":1,"leader":"n3"}
+{"time":"2026-12-22T11:55:32.243342186+01:00","level":"INFO","msg":"cambio de papel","node":"n4","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-22T11:55:32.24485443+01:00","level":"INFO","msg":"elección iniciada","node":"n4","term":2}
+{"time":"2026-12-22T11:55:32.245224924+01:00","level":"INFO","msg":"cambio de papel","node":"n4","from":"candidate","to":"leader","term":2}
+{"time":"2026-12-22T11:55:32.245796781+01:00","level":"INFO","msg":"controlador activo","node":"n4","term":2,"applied_index":15}
+{"time":"2026-12-22T11:55:32.447334911+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n4","term":2,"brokers":5,"grace_ms":6000}
+{"time":"2026-12-22T11:55:38.948392233+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n2","broker_epoch":4,"silent_ms":6500}
+{"time":"2026-12-22T11:55:38.948809804+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n3","broker_epoch":3,"silent_ms":6500}
+{"time":"2026-12-22T11:55:38.949146478+01:00","level":"INFO","msg":"ISR reducido","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"from":["n1","n2","n3","n4"],"isr":["n1","n4"]}
+{"time":"2026-12-22T11:56:09.200597234+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":0,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
