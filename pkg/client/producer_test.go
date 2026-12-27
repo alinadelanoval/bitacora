@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
@@ -45,6 +47,9 @@ type fakeCluster struct {
 	noPIDs    bool             // InitProducerId responde UNIMPLEMENTED, como el perfil básico
 	// Grupos (group_test.go): un coordinador guionizado por la prueba.
 	group *fakeGroup
+	// overloaded es cuántos de los próximos Produce se rechazan con
+	// RESOURCE_EXHAUSTED sin escribir (-1: todos).
+	overloaded int
 }
 
 type attempt struct {
@@ -206,7 +211,14 @@ func (n *fakeNode) Produce(ctx context.Context, req *pb.ProduceRequest) (*pb.Pro
 	c.inflight[tp]++
 	c.maxInflight = max(c.maxInflight, c.inflight[tp])
 	hook, delay := c.hook, c.delay
+	overloaded := c.overloaded != 0
+	if c.overloaded > 0 {
+		c.overloaded--
+	}
 	c.mu.Unlock()
+	if overloaded {
+		return nil, status.Error(codes.ResourceExhausted, "nodo sobrecargado")
+	}
 	defer func() {
 		c.mu.Lock()
 		c.inflight[tp]--
@@ -775,5 +787,46 @@ func TestProducer_NoEpochsAnnounced_SendsZero(t *testing.T) {
 	}
 	if got := c.epochsSent(topicPartition{"pedidos", 0}); !slices.Equal(got, []int32{0}) {
 		t.Fatalf("épocas enviadas %v", got)
+	}
+}
+
+// Un rechazo por sobrecarga es «no escrito»: el productor reintenta con
+// retroceso sin volver a pedir los metadatos, y el lote queda una vez.
+func TestProducer_Overloaded_RetriedWithoutRefreshingMetadataAndWrittenOnce(t *testing.T) {
+	c := newFakeCluster(t, 1, true)
+	c.topic("t", 0)
+	c.overloaded = 3
+	p := newTestProducer(t, c, ProducerConfig{})
+	r := p.Produce(testCtx(t), Message{Topic: "t", Value: []byte("a")})
+	if r.Err != nil || r.Offset != 0 {
+		t.Fatalf("resultado %+v", r)
+	}
+	if n := p.Attempts(); n != 4 {
+		t.Fatalf("%d intentos; se esperaban 4 (tres rechazos y el bueno)", n)
+	}
+	c.mu.Lock()
+	meta := c.metaCalls
+	c.mu.Unlock()
+	if meta != 1 {
+		t.Fatalf("%d GetMetadata; un rechazo por sobrecarga no debe refrescarlos", meta)
+	}
+	if got := c.records("t", 0); len(got) != 1 {
+		t.Fatalf("%d registros", len(got))
+	}
+}
+
+// Con la sobrecarga sostenida, los reintentos se acaban con el presupuesto:
+// el error dice que no se escribió, no que pudo escribirse.
+func TestProducer_OverloadedForever_BudgetExhaustedAndNotIndeterminate(t *testing.T) {
+	c := newFakeCluster(t, 1, true)
+	c.topic("t", 0)
+	c.overloaded = -1
+	p := newTestProducer(t, c, ProducerConfig{RetryBudget: 0.01})
+	r := p.Produce(testCtx(t), Message{Topic: "t", Value: []byte("a")})
+	if !errors.Is(r.Err, ErrRetryBudgetExhausted) || !errors.Is(r.Err, ErrOverloaded) || errors.Is(r.Err, ErrIndeterminate) {
+		t.Fatalf("err %v; se esperaba el presupuesto agotado por sobrecarga, sin ErrIndeterminate", r.Err)
+	}
+	if n := p.Attempts(); n != retryBudgetMax+1 {
+		t.Fatalf("%d intentos; el presupuesto inicial permite %d reintentos", n, retryBudgetMax)
 	}
 }
