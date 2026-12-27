@@ -104,7 +104,8 @@ func TestTransitionsProcesses_EachTransitionLoggedWithNodeTopicPartitionAndEpoch
 	})
 
 	partitionEvents := map[string]bool{"replica_opened": true, "role_changed": true, "isr_adopted": true,
-		"leader_elected": true, "leader_changed": true, "isr_shrunk": true}
+		"leader_elected": true, "leader_changed": true, "isr_shrunk": true,
+		"isr_change_requested": true, "isr_change_rejected": true, "isr_changed": true}
 	for _, e := range events(t, c) {
 		ev := e["event"].(string)
 		if e["node"] != e["log_of"] {

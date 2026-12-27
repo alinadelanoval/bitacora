@@ -87,6 +87,27 @@ Cada réplica seguidora copia el log de su líder pidiéndoselo
 - **Conexiones.** `Peers` mantiene una conexión por nodo líder; cada partición
   seguida usa su propio stream sobre ella, para que una partición sin
   escrituras no retenga a las demás.
-- **Límites.** `lastCaughtUp` aún no se usa, así que una réplica caída o
-  congelada sigue en el ISR y detiene las confirmaciones; una seguidora con más datos que su líder no
-  avanza hasta que exista el truncamiento por época.
+- **Límites.** Una seguidora con más datos que su líder no avanza hasta que
+  exista el truncamiento por época.
+
+## ISR dinámico
+
+Cada líder decide, con lo que sabe de sus seguidoras, el ISR que debería
+tener (`isr.go`, ADR-018), con `replica.lag.time.max`
+(`--replica-lag-time-max`, 10 s por defecto):
+
+- **Salida.** Una seguidora del ISR sale si lleva más de ese plazo sin estar al
+  día (`lastCaughtUp`). Una que no ha pedido nada en esta época cuenta desde la
+  primera revisión, y una readmitida, desde que volvió. La líder no sale nunca.
+- **Vuelta.** Una réplica fuera del ISR vuelve cuando ha pedido en esta época
+  desde un offset que alcanza el high watermark y el comienzo de la época:
+  tiene todo lo confirmado y nada de una historia que esta líder no tenga.
+- **Cuándo.** `Local` revisa sus líderes cada medio plazo, como Kafka, y en
+  cuanto una réplica fuera del ISR se pone al día, sin esperar a la revisión.
+  Solo decide sobre una partición cuya réplica ya ha adoptado la imagen
+  actual; la petición lleva las épocas de líder y de partición de esa imagen.
+- **Camino.** La petición va al controlador activo (`AlterPartition`), que la
+  aplica por Raft como un `IsrChange` si las épocas son las actuales. El ISR
+  nuevo llega a la líder, como cualquier cambio, con la imagen siguiente. Una
+  petición rechazada o sin respuesta se repite tras 1 s si la imagen no ha
+  cambiado.

@@ -40,6 +40,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -69,9 +70,10 @@ type options struct {
 	// token de clúster. Van juntos: o los dos o ninguno.
 	tokens       string
 	clusterToken string
-	minISR       int  // --min-insync-replicas
-	maxPending   int  // --max-pending-writes
-	producerIDs  bool // --producer-ids
+	minISR       int           // --min-insync-replicas
+	lagTimeMax   time.Duration // --replica-lag-time-max
+	maxPending   int           // --max-pending-writes
+	producerIDs  bool          // --producer-ids
 }
 
 func parseFlags(args []string) (options, error) {
@@ -89,6 +91,7 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.tokens, "tokens", "", "archivo JSON con los tokens de los clientes, como hash SHA-256")
 	fs.StringVar(&o.clusterToken, "cluster-token-file", "", "archivo con el token de clúster, legible solo por su dueño")
 	fs.IntVar(&o.minISR, "min-insync-replicas", 2, "réplicas sincronizadas que hacen falta para aceptar escrituras con ACKS_ALL")
+	fs.DurationVar(&o.lagTimeMax, "replica-lag-time-max", replica.DefaultLagTimeMax, "cuánto puede pasar una seguidora sin estar al día antes de salir del ISR")
 	fs.IntVar(&o.maxPending, "max-pending-writes", server.DefaultMaxPendingWrites,
 		"escrituras en espera por nodo por encima de las cuales Produce responde RESOURCE_EXHAUSTED sin escribir; 0, sin límite")
 	fs.BoolVar(&o.producerIDs, "producer-ids", true, "atender InitProducerId (perfil completo); con false responde UNIMPLEMENTED, como el perfil básico")
@@ -98,6 +101,8 @@ func parseFlags(args []string) (options, error) {
 	switch {
 	case o.minISR < 1:
 		return o, errors.New("--min-insync-replicas debe ser al menos 1")
+	case o.lagTimeMax <= 0:
+		return o, errors.New("--replica-lag-time-max debe ser positivo")
 	case o.maxPending < 0:
 		return o, errors.New("--max-pending-writes no puede ser negativo")
 	case o.nodeID == "":
@@ -244,7 +249,7 @@ func run(args []string) int {
 		defer peersData.Close()
 		replicas = replica.NewLocal(replica.LocalConfig{
 			Node: o.nodeID, Dir: filepath.Join(o.dataDir, "partitions"), Logger: base, Peers: peersData,
-			MinInsyncReplicas: o.minISR,
+			MinInsyncReplicas: o.minISR, ISR: fwd, LagTimeMax: o.lagTimeMax,
 		}, ml)
 		pub := grpc.NewServer(publicOpts...)
 		groupsSrv := server.NewGroups(fwd)
