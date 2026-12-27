@@ -43,7 +43,10 @@ func readRange(ctx context.Context, rt *router, part int32, reader string, from,
 // se leen antes y después de él, que es lo que permite evaluar I-01. Los
 // errores (por ejemplo NOT_LEADER durante un cambio de líder) se cuentan y la
 // pasada se repite en el siguiente intervalo desde el mismo punto.
-func probe(ctx context.Context, rt *router, w Workload, out *history.Writer) (passes, errs int) {
+//
+// Cada pasada anota también el high watermark que dio la líder, con su época,
+// para AI-04.
+func probe(ctx context.Context, rt *router, w Workload, start time.Time, out *history.Writer) (passes, errs int) {
 	tick := time.NewTicker(time.Duration(w.ProbeIntervalMs) * time.Millisecond)
 	defer tick.Stop()
 	prev := make([]int64, w.Partitions) // HW leído en la última pasada correcta
@@ -55,6 +58,11 @@ func probe(ctx context.Context, rt *router, w Workload, out *history.Writer) (pa
 		}
 		for p := range w.Partitions {
 			_, hw, err := rt.bounds(ctx, p)
+			if epoch, ok := rt.leaderEpoch(p); err == nil && ok {
+				err = out.Write(history.Entry{Op: history.OpWatermark, TS: now(), Topic: w.Topic, Partition: p,
+					LeaderEpoch: history.Int32(epoch), HighWatermark: history.Int64(hw),
+					ElapsedUs: time.Since(start).Microseconds()})
+			}
 			if err == nil {
 				var es []history.Entry
 				if es, err = readRange(ctx, rt, p, probeReader, max(0, prev[p]-w.ProbeWindow), hw); err == nil {

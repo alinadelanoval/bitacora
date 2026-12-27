@@ -49,6 +49,21 @@ type GroupConsumerConfig struct {
 	// RequestTimeout acota cada llamada al coordinador y cada ListOffsets; por
 	// defecto, 5 s.
 	RequestTimeout time.Duration
+	// Observer, si no es nil, recibe cuándo el consumidor empieza y deja de
+	// usar cada partición y cada confirmación, en el orden en que ocurren. Lo
+	// usan las herramientas que registran un historial para el Checker.
+	Observer GroupObserver
+}
+
+// GroupObserver recibe los cambios de un GroupConsumer. Sus métodos se llaman
+// sin esperar: deben volver pronto y no llamar al consumidor.
+type GroupObserver interface {
+	// Acquired: el consumidor empieza a leer tp, desde offset.
+	Acquired(tp TopicPartition, memberEpoch int32, offset int64)
+	// Released: deja de leer tp, al dejarla en un reparto o al ser cercado.
+	Released(tp TopicPartition, memberEpoch int32)
+	// Committed: una confirmación terminó; err dice si se aceptó.
+	Committed(offsets map[TopicPartition]int64, memberEpoch int32, err error, latency time.Duration)
 }
 
 func (c *GroupConsumerConfig) defaults() {
@@ -172,7 +187,22 @@ func (g *GroupConsumer) Poll(ctx context.Context) ([]ConsumerRecord, error) {
 	}
 	g.pollMu.Unlock()
 	recs, err := g.c.Poll(ctx)
-	return recs, errors.Join(append(errs, g.resetOutOfRange(ctx, err))...)
+	return g.ownedOnly(recs), errors.Join(append(errs, g.resetOutOfRange(ctx, err))...)
+}
+
+// ownedOnly descarta los registros de particiones que el consumidor ya no
+// tiene: una lectura en vuelo puede llegar después de que un cercado las
+// suelte, y entregarla sería leer una partición de otro miembro.
+func (g *GroupConsumer) ownedOnly(recs []ConsumerRecord) []ConsumerRecord {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := recs[:0]
+	for _, r := range recs {
+		if g.owned[TopicPartition{r.Topic, r.Partition}] {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // Commit confirma la posición actual de cada partición que lee: lo que Poll
@@ -208,6 +238,12 @@ func (g *GroupConsumer) Close() error {
 		<-g.done
 		g.mu.Lock()
 		epoch := g.epoch
+		if g.cfg.Observer != nil {
+			for _, tp := range sortedPartitions(g.owned) {
+				g.cfg.Observer.Released(tp, epoch)
+			}
+		}
+		g.owned = map[TopicPartition]bool{}
 		g.mu.Unlock()
 		if epoch > 0 {
 			_, lerr := g.heartbeat(ctx, -1, heartbeatRequest{})
@@ -311,6 +347,11 @@ func (g *GroupConsumer) handleBeat(resp *pb.HeartbeatResponse, err error) time.D
 // fenceLocked deja todas las particiones sin confirmar y prepara la entrada
 // con época 0. Se llama con g.mu tomado.
 func (g *GroupConsumer) fenceLocked() {
+	if g.cfg.Observer != nil {
+		for _, tp := range sortedPartitions(g.owned) {
+			g.cfg.Observer.Released(tp, g.epoch)
+		}
+	}
 	g.c.Assign()
 	g.owned, g.target = map[TopicPartition]bool{}, map[TopicPartition]bool{}
 	g.epoch, g.fenced = 0, true
@@ -366,10 +407,18 @@ func (g *GroupConsumer) reconcile(ctx context.Context) error {
 	for tp := range starts {
 		next[tp] = true
 	}
+	if obs := g.cfg.Observer; obs != nil {
+		for _, tp := range revoked {
+			obs.Released(tp, g.epoch)
+		}
+	}
 	g.owned = next
 	g.c.Assign(sortedPartitions(next)...)
-	for tp, off := range starts {
-		g.c.Seek(tp, off)
+	for _, tp := range sortedPartitions(starts) {
+		g.c.Seek(tp, starts[tp])
+		if g.cfg.Observer != nil {
+			g.cfg.Observer.Acquired(tp, g.epoch, starts[tp])
+		}
 	}
 	select {
 	case g.wake <- struct{}{}: // el coordinador debe saber cuanto antes lo que tiene
@@ -518,12 +567,16 @@ func (g *GroupConsumer) commit(ctx context.Context, offsets map[TopicPartition]i
 	rctx, cancel := context.WithTimeout(ctx, g.cfg.RequestTimeout)
 	defer cancel()
 	var resp *pb.CommitOffsetsResponse
+	start := time.Now()
 	err := g.callAny(rctx, func(conn pb.GroupsClient) (err error) {
 		resp, err = conn.CommitOffsets(rctx, req)
 		return err
 	})
 	if err == nil {
 		err = check("CommitOffsets", resp.GetError())
+	}
+	if g.cfg.Observer != nil {
+		g.cfg.Observer.Committed(offsets, epoch, err, time.Since(start))
 	}
 	switch code := Code(err); {
 	case err == nil:
