@@ -1,0 +1,16 @@
+{"time":"2026-12-27T20:05:24.899627283+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-27T20:05:24.901836839+01:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:30564","addr":"127.0.0.1:30569","last_index":0,"pid":215620}
+{"time":"2026-12-27T20:05:25.437328069+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n1"}
+{"time":"2026-12-27T20:05:25.438572693+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n1"}
+{"time":"2026-12-27T20:05:25.904735195+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n4","controller":"n1","broker_epoch":6,"incarnation":"baefa6cbb6a29bae0e468d1c368fb9e8"}
+{"time":"2026-12-27T20:05:26.904064568+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n4","broker_epoch":6}
+{"time":"2026-12-27T20:05:26.924790279+01:00","level":"INFO","msg":"rpc","request_id":"3e1db8faf35a4741","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":2564,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:05:26.924850495+01:00","level":"INFO","msg":"rpc","request_id":"f914b95c45cce215","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":2926,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:05:26.924876329+01:00","level":"INFO","msg":"rpc","request_id":"beeb10221a4598c5","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":2016,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:05:26.924910433+01:00","level":"INFO","msg":"rpc","request_id":"e2af856c9cf22b35","node":"n4","method":"/bitacora.v1.Admin/GetMetadata","duration":2325,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:05:26.939084062+01:00","level":"INFO","msg":"réplica abierta","node":"n4","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:05:32.027651602+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T20:05:32.547127496+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":2,"candidate":"n5"}
+{"time":"2026-12-27T20:05:32.547394916+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":2,"leader":"n5"}
+{"time":"2026-12-27T20:05:33.028928682+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T20:05:39.448801873+01:00","level":"INFO","msg":"cambio de rol","node":"n4","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n3","from_epoch":1,"leader_epoch":2,"index":18}

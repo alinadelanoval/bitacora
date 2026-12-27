@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f15-cinco-caidas.txt",
+  "workload": "tools/loadgen/workloads/w5-rf4.json",
+  "nodes": 5,
+  "duration": 90,
+  "commit": "7be4638-dirty",
+  "started": "2026-12-27T19:12:18Z"
+}

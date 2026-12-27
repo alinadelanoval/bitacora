@@ -1,0 +1,22 @@
+{"time":"2026-12-27T19:54:12.676428727+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-27T19:54:12.680358065+01:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:31848","addr":"127.0.0.1:31853","last_index":0,"pid":208408}
+{"time":"2026-12-27T19:54:13.290919251+01:00","level":"INFO","msg":"voto concedido","node":"n1","term":1,"candidate":"n3"}
+{"time":"2026-12-27T19:54:13.291441492+01:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n3"}
+{"time":"2026-12-27T19:54:13.682090253+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n1","controller":"n3","broker_epoch":4,"incarnation":"0409b7be2f75083ece1190e1ee61d349"}
+{"time":"2026-12-27T19:54:14.681781375+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n1","broker_epoch":4}
+{"time":"2026-12-27T19:54:14.742631482+01:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w5rf4","partition":0,"role":"líder","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T19:54:21.509187872+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n1","term":1,"leader":"n3"}
+{"time":"2026-12-27T19:54:21.509255627+01:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T19:54:25.807217032+01:00","level":"INFO","msg":"rpc","request_id":"a12c6e08d11ee3f0","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000173798,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:25.807259787+01:00","level":"INFO","msg":"rpc","request_id":"971cf13aa1de5394","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000630166,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:25.807269566+01:00","level":"INFO","msg":"rpc","request_id":"4783ed9734c88ea4","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000207869,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:25.808839479+01:00","level":"INFO","msg":"rpc","request_id":"708074d3ffacd1f6","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000365230,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:30.863743809+01:00","level":"INFO","msg":"rpc","request_id":"c9db1570d1e2b722","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000307769,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:30.863755755+01:00","level":"INFO","msg":"rpc","request_id":"318ce45af89b33c5","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000320911,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:30.863741114+01:00","level":"INFO","msg":"rpc","request_id":"6601e236e1adfd0b","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000289543,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:30.864475947+01:00","level":"INFO","msg":"rpc","request_id":"9e82a1747983322d","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":5000459277,"error_code":"ERROR_CODE_REQUEST_TIMED_OUT"}
+{"time":"2026-12-27T19:54:32.809024182+01:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"candidate","to":"follower","term":1}
+{"time":"2026-12-27T19:54:32.809059755+01:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n3"}
+{"time":"2026-12-27T19:54:32.813887851+01:00","level":"INFO","msg":"cambio de rol","node":"n1","event":"role_changed","topic":"w5rf4","partition":0,"from":"líder","role":"follower","leader":"n3","from_epoch":1,"leader_epoch":2,"index":16}
+{"time":"2026-12-27T19:54:32.816164764+01:00","level":"INFO","msg":"log truncado","node":"n1","event":"log_truncated","topic":"w5rf4","partition":0,"leader":"n3","leader_epoch":2,"from":19834,"to":19827,"high_watermark":19827}
+{"time":"2026-12-27T19:54:32.832088766+01:00","level":"WARN","msg":"cambio de ISR rechazado","node":"n1","event":"isr_change_rejected","topic":"w5rf4","partition":0,"leader_epoch":1,"from":["n1","n2","n3","n4"],"to":["n1","n2"],"partition_epoch":0,"err":"controller: AlterPartition: ERROR_CODE_FENCED_LEADER_EPOCH"}

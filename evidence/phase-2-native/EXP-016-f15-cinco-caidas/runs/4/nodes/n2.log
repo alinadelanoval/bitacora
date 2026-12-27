@@ -1,0 +1,41 @@
+{"time":"2026-12-27T20:07:09.575646484+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n2"}
+{"time":"2026-12-27T20:07:09.577009985+01:00","level":"INFO","msg":"nodo arrancado","node":"n2","raft_addr":"127.0.0.1:25891","addr":"127.0.0.1:25896","last_index":0,"pid":217100}
+{"time":"2026-12-27T20:07:10.091606181+01:00","level":"INFO","msg":"voto concedido","node":"n2","term":1,"candidate":"n5"}
+{"time":"2026-12-27T20:07:10.092745442+01:00","level":"INFO","msg":"líder reconocido","node":"n2","term":1,"leader":"n5"}
+{"time":"2026-12-27T20:07:10.57967173+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n2","controller":"n5","broker_epoch":3,"incarnation":"578f3009cf0ddc3fdcd78abd7915ab74"}
+{"time":"2026-12-27T20:07:11.578863845+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n2","broker_epoch":3}
+{"time":"2026-12-27T20:07:11.64301683+01:00","level":"INFO","msg":"réplica abierta","node":"n2","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:07:16.701716379+01:00","level":"WARN","msg":"copia interrumpida","node":"n2","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T20:07:17.703135185+01:00","level":"WARN","msg":"copia interrumpida","node":"n2","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T20:07:22.582233035+01:00","level":"INFO","msg":"rpc","request_id":"75ff89054ca05594","node":"n2","method":"/bitacora.v1.Log/Produce","topic":"w5rf4","partition":0,"duration":15860,"error_code":"ERROR_CODE_NOT_LEADER"}
+{"time":"2026-12-27T20:07:22.592547726+01:00","level":"INFO","msg":"cambio de rol","node":"n2","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"líder","leader":"n2","from_epoch":1,"leader_epoch":2,"index":15}
+{"time":"2026-12-27T20:07:37.716069394+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n2"}
+{"time":"2026-12-27T20:07:37.717055272+01:00","level":"INFO","msg":"nodo arrancado","node":"n2","raft_addr":"127.0.0.1:25891","addr":"127.0.0.1:25896","last_index":16,"pid":217501}
+{"time":"2026-12-27T20:07:37.720154493+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n2","controller":"n5","broker_epoch":21,"incarnation":"4c137ac5c43d3ec7ee528b837f8964bc"}
+{"time":"2026-12-27T20:07:38.471236363+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n2","term":1,"leader":""}
+{"time":"2026-12-27T20:07:38.471262433+01:00","level":"INFO","msg":"cambio de papel","node":"n2","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T20:07:38.743254169+01:00","level":"INFO","msg":"cambio de papel","node":"n2","from":"candidate","to":"follower","term":1}
+{"time":"2026-12-27T20:07:38.743281582+01:00","level":"INFO","msg":"líder reconocido","node":"n2","term":1,"leader":"n5"}
+{"time":"2026-12-27T20:07:38.75636295+01:00","level":"INFO","msg":"réplica abierta","node":"n2","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n3","leader_epoch":3,"index":19}
+{"time":"2026-12-27T20:07:38.758605515+01:00","level":"INFO","msg":"log truncado","node":"n2","event":"log_truncated","topic":"w5rf4","partition":0,"leader":"n3","leader_epoch":3,"from":41809,"to":41808,"high_watermark":31124}
+{"time":"2026-12-27T20:07:39.721489471+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n2","broker_epoch":21}
+{"time":"2026-12-27T20:07:42.715712152+01:00","level":"WARN","msg":"copia interrumpida","node":"n2","topic":"w5rf4","partition":0,"leader":"n3","leader_epoch":3,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T20:07:43.716160065+01:00","level":"WARN","msg":"copia interrumpida","node":"n2","topic":"w5rf4","partition":0,"leader":"n3","leader_epoch":3,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T20:07:48.592867392+01:00","level":"INFO","msg":"cambio de rol","node":"n2","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n1","from_epoch":3,"leader_epoch":4,"index":56}
+{"time":"2026-12-27T20:07:55.720841978+01:00","level":"WARN","msg":"copia interrumpida","node":"n2","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":4,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T20:07:56.722231063+01:00","level":"WARN","msg":"copia interrumpida","node":"n2","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":4,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T20:08:02.09319934+01:00","level":"INFO","msg":"cambio de rol","node":"n2","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"líder","leader":"n2","from_epoch":4,"leader_epoch":5,"index":76}
+{"time":"2026-12-27T20:08:04.640384115+01:00","level":"WARN","msg":"cambio de ISR rechazado","node":"n2","event":"isr_change_rejected","topic":"w5rf4","partition":0,"leader_epoch":5,"from":["n2","n3","n4"],"to":["n1","n2","n3","n4"],"partition_epoch":7,"err":"replica: el controlador no aplicó el cambio de ISR: ERROR_CODE_INVALID_REQUEST"}
+{"time":"2026-12-27T20:08:04.652616835+01:00","level":"WARN","msg":"cambio de ISR rechazado","node":"n2","event":"isr_change_rejected","topic":"w5rf4","partition":0,"leader_epoch":5,"from":["n2","n3","n4"],"to":["n1","n2","n3","n4"],"partition_epoch":7,"err":"replica: el controlador no aplicó el cambio de ISR: ERROR_CODE_INVALID_REQUEST"}
+{"time":"2026-12-27T20:08:04.732629402+01:00","level":"INFO","msg":"cambio de ISR pedido","node":"n2","event":"isr_change_requested","topic":"w5rf4","partition":0,"from":["n2","n3","n4"],"to":["n1","n2","n3","n4"],"leader_epoch":5,"partition_epoch":7}
+{"time":"2026-12-27T20:08:04.743203178+01:00","level":"INFO","msg":"ISR adoptado","node":"n2","event":"isr_adopted","topic":"w5rf4","partition":0,"leader_epoch":5,"from":["n2","n3","n4"],"isr":["n1","n2","n3","n4"],"index":81}
+{"time":"2026-12-27T20:08:16.732634873+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n2"}
+{"time":"2026-12-27T20:08:16.733839751+01:00","level":"INFO","msg":"nodo arrancado","node":"n2","raft_addr":"127.0.0.1:25891","addr":"127.0.0.1:25896","last_index":81,"pid":217645}
+{"time":"2026-12-27T20:08:16.737441697+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n2","controller":"n5","broker_epoch":84,"incarnation":"60f73f12cc2a9325e99bf2311762a1c0"}
+{"time":"2026-12-27T20:08:17.584315346+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n2","term":1,"leader":""}
+{"time":"2026-12-27T20:08:17.584341893+01:00","level":"INFO","msg":"cambio de papel","node":"n2","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T20:08:18.2436305+01:00","level":"INFO","msg":"cambio de papel","node":"n2","from":"candidate","to":"follower","term":1}
+{"time":"2026-12-27T20:08:18.243711591+01:00","level":"INFO","msg":"líder reconocido","node":"n2","term":1,"leader":"n5"}
+{"time":"2026-12-27T20:08:18.278012494+01:00","level":"INFO","msg":"réplica abierta","node":"n2","event":"replica_opened","topic":"w5rf4","partition":0,"role":"líder","leader":"n2","leader_epoch":2,"index":15}
+{"time":"2026-12-27T20:08:18.278093393+01:00","level":"INFO","msg":"cambio de rol","node":"n2","event":"role_changed","topic":"w5rf4","partition":0,"from":"líder","role":"follower","leader":"n1","from_epoch":2,"leader_epoch":6,"index":84}
+{"time":"2026-12-27T20:08:18.735516069+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n2","broker_epoch":84}

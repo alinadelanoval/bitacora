@@ -1,0 +1,6 @@
+carga W5-RF4 contra 127.0.0.1:30479,127.0.0.1:30480,127.0.0.1:30481,127.0.0.1:30482,127.0.0.1:30483 (acks=all, 4 escritores, commit 7be4638)
+escrituras: ok=140902 fail=0 indeterminate=4 en 45.0 s; 3131.1 ok/s
+latencia ok (ms): p50=0.91 p95=1.65 p99=2.17 max=2329.11
+errores: {"ERROR_CODE_REQUEST_TIMED_OUT":4}
+probe: 44 pasadas, 1 errores
+lectura final p0: 140906 registros en [0, 140906)

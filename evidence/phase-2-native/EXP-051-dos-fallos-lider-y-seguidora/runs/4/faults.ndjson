@@ -1,0 +1,9 @@
+{"ts":"2026-12-27T19:05:27.021192051Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T19:05:32.024588292Z","elapsed_ms":5003,"step":"name old leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T19:05:32.026139835Z","elapsed_ms":5004,"step":"name f1 follower","nodes":{"follower":"n2"}}
+{"ts":"2026-12-27T19:05:32.026186189Z","elapsed_ms":5004,"step":"kill old","nodes":{"old":"n1"}}
+{"ts":"2026-12-27T19:05:32.027887908Z","elapsed_ms":5006,"step":"kill f1","nodes":{"f1":"n2"}}
+{"ts":"2026-12-27T19:05:32.029726607Z","elapsed_ms":5008,"step":"wait 12s"}
+{"ts":"2026-12-27T19:05:44.029809477Z","elapsed_ms":17008,"step":"restart old","nodes":{"old":"n1"}}
+{"ts":"2026-12-27T19:05:44.030334387Z","elapsed_ms":17009,"step":"restart f1","nodes":{"f1":"n2"}}
+{"ts":"2026-12-27T19:05:44.030707403Z","elapsed_ms":17009,"step":"wait 5s"}

@@ -1,0 +1,11 @@
+# Dos fallos simultáneos: caen el controlador y la líder de la partición.
+# No se puede ejecutar si el controlador es la líder: se repite.
+wait 5s
+name c controller
+name old leader
+kill c
+kill old
+wait 15s
+restart c
+restart old
+wait 5s

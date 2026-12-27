@@ -45,17 +45,46 @@ antes del fallo llegara el último latido.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar: runs/N/ con faults.ndjson, history.ndjson,
-checker.txt y nodes/. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `7be4638`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-013`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas. Los tiempos se cuentan desde el paso del fallo.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Ninguna pérdida ni dos historias | I-01 a I-04 e I-08 `verified` en las cinco | Sí |
+| 2. Cambia el controlador una vez, en menos de 2 s; el término sube en uno | 0,59, 0,51, 0,48, 0,54 y 0,68 s; término 1 → 2 | Sí |
+| 3. El nodo aislado no provoca otra elección al volver | El término sigue en 2 en las cinco | Sí |
+| 4. El efecto depende del papel del nodo aislado | Ver la tabla siguiente | Sí |
+| 5. Al volver, se registra de nuevo y se descerca | Queda disponible y entra en el ISR 0,1 s después de reparar, **sin registrarse de nuevo** | En parte |
+
+| Ejecución | Papel del controlador aislado | Ventana sin `ok` (s) | Indeterminadas (en el log) | Ritmo antes → después (ok/s) |
+|---|---|---|---|---|
+| 1 | Líder de la partición (n1) | 10,11 | 8 (1) | 4321 → 3930 |
+| 2 | Líder de la partición (n1) | 10,10 | 8 (1) | 3624 → 3679 |
+| 3 | Seguidora (n3) | 7,38 | 4 (4) | 3827 → 3630 |
+| 4 | No es réplica (n5) | Ninguna | 0 | 3625 → 3678 |
+| 5 | Seguidora (n4) | 7,38 | 4 (4) | 3802 → 3498 |
+
+**Diferencia con la predicción.** La quinta suponía que el nodo tendría que registrarse otra vez. No hace falta: estuvo aislado, pero su proceso no se reinició, así que conserva su `broker_epoch`, y el controlador nuevo lo da por disponible con su primer latido.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **Las indeterminadas de una seguidora aislada sí se confirman.** En las ejecuciones 3 y 5, las cuatro escrituras que vencieron estaban en el log: la líder las había escrito y se confirmaron cuando la seguidora salió del ISR, después de que venciera su plazo. Es el significado de `indeterminate`.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** perder al controlador en una partición de red no afecta a los datos si no es réplica. Si lo es, el coste es el de perder una seguidora o a la líder. El controlador antiguo se retira por sí solo y no estorba al volver.
+- **Límites:** una sola máquina; una partición; el corte es total y silencioso: lo enviado se retiene y nadie recibe un error.
+- **Incertidumbre restante:** el papel del nodo aislado depende de qué nodo gana la primera elección, así que hay solo una o dos ejecuciones de cada caso.
+- **Acciones:** ninguna sobre el código.

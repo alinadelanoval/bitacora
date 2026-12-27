@@ -46,17 +46,46 @@ antes del fallo llegara el último latido.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar: runs/N/ con faults.ndjson, history.ndjson,
-checker.txt y nodes/. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `7be4638`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-014`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas. Los tiempos se cuentan desde el paso del fallo.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Ninguna pérdida ni dos historias | I-01 a I-04 e I-08 `verified` en las cinco | Sí |
+| 2. El grupo de dos no confirma nada | Al volver, n1 y n2 descartan entre 5 y 8 registros sin confirmar; ninguna escritura `ok` durante el corte hasta que hay líder nueva | Sí |
+| 3. El grupo de tres elige líder: entre 5 y 6,5 s, o entre 6 y 8 s si cambia el controlador | 5,88 y 5,87 s sin cambio (ejecuciones 2 y 3); 7,38, 7,37 y 7,38 s con cambio; época 2, ISR {n3, n4} | Sí |
+| 4. Ventana de 9,5 a 11 s y unas ocho indeterminadas | 10,11 s y 8 indeterminadas en las cinco | Sí |
+| 5. ISR de cuatro réplicas en menos de 5 s tras reparar | Entre 0,08 y 0,10 s | Sí |
+| 6. Las indeterminadas, como mucho una vez | 0, 1, 0, 0 y 3 en el log; ninguna repetida | Sí |
+
+| Ejecución | ¿Cambió el controlador? | Líder nueva (s) | Ventana sin `ok` (s) | Indeterminadas (en el log) | Ritmo antes → después (ok/s) |
+|---|---|---|---|---|---|
+| 1 | Sí | 7,38 | 10,11 | 8 (0) | 3974 → 4117 |
+| 2 | No | 5,88 | 10,11 | 8 (1) | 3842 → 3656 |
+| 3 | No | 5,87 | 10,11 | 8 (0) | 3744 → 3520 |
+| 4 | Sí | 7,37 | 10,11 | 8 (0) | 3802 → 3262 |
+| 5 | Sí | 7,38 | 10,11 | 8 (3) | 3471 → 3840 |
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **La otra superviviente también trunca.** En las ejecuciones 2 y 3, n4 tenía dos registros sin confirmar que n3, la líder nueva, no tenía, y los descartó antes de copiar de ella. Es el truncamiento por época actuando entre dos réplicas que nunca estuvieron aisladas.
+- **Algún cambio de ISR se rechaza al reparar.** Entre cero y dos por ejecución: la líder pide la entrada de una réplica mientras todavía está cercada, o con una época de partición que acaba de cambiar, y la repite después.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** con la red partida en dos y tres nodos, solo el lado con mayoría confirma. Al reparar queda una sola historia, y las cuatro réplicas vuelven a estar sincronizadas en una décima de segundo.
+- **La ventana la marca la carga, no la elección.** La líder nueva está lista a los 6 o 7,4 s, pero la carga vuelve a escribir a los 10,1 s, cuando vence su segundo plazo de 5 s. Un cliente con plazos más cortos se recuperaría antes.
+- **Límites:** una sola máquina; una partición; la antigua líder está siempre en el grupo de dos.
+- **Acciones:** ninguna sobre el código.

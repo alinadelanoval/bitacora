@@ -1,0 +1,17 @@
+{"time":"2026-12-27T20:03:39.852754693+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-27T20:03:39.854047891+01:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:30229","addr":"127.0.0.1:30234","last_index":0,"pid":214688}
+{"time":"2026-12-27T20:03:40.385222321+01:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n5"}
+{"time":"2026-12-27T20:03:40.386125239+01:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n5"}
+{"time":"2026-12-27T20:03:40.856043585+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n4","controller":"n5","broker_epoch":4,"incarnation":"b62ad0f94f28ccc381d419d20e83272d"}
+{"time":"2026-12-27T20:03:41.856430649+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n4","broker_epoch":4}
+{"time":"2026-12-27T20:03:41.887101836+01:00","level":"INFO","msg":"réplica abierta","node":"n4","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:03:47.513967012+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n4","term":1,"leader":"n5"}
+{"time":"2026-12-27T20:03:47.513993944+01:00","level":"INFO","msg":"cambio de papel","node":"n4","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T20:03:47.515862802+01:00","level":"INFO","msg":"elección iniciada","node":"n4","term":2}
+{"time":"2026-12-27T20:03:47.516321367+01:00","level":"INFO","msg":"cambio de papel","node":"n4","from":"candidate","to":"leader","term":2}
+{"time":"2026-12-27T20:03:47.517205622+01:00","level":"INFO","msg":"controlador activo","node":"n4","event":"controller_started","term":2,"applied_index":15}
+{"time":"2026-12-27T20:03:47.85435427+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n4","event":"controller_sessions_reset","term":2,"brokers":5,"grace_ms":6000}
+{"time":"2026-12-27T20:03:53.855494755+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n4","event":"broker_fenced","broker":"n5","broker_epoch":7,"silent_ms":6000}
+{"time":"2026-12-27T20:03:58.976995853+01:00","level":"WARN","msg":"no se pudo quitar el cercado","node":"n4","broker":"n5","broker_epoch":7,"err":"raft: resultado desconocido"}
+{"time":"2026-12-27T20:03:58.979160981+01:00","level":"INFO","msg":"nodo disponible","node":"n4","event":"broker_unfenced","broker":"n5","broker_epoch":7,"applied_index":13}
+{"time":"2026-12-27T20:04:31.201834888+01:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

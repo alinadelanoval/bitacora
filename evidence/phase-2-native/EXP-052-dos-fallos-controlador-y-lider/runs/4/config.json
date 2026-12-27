@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/dos-fallos-controlador-y-lider.txt",
+  "workload": "tools/loadgen/workloads/w5-rf4.json",
+  "nodes": 5,
+  "duration": 45,
+  "commit": "7be4638-dirty",
+  "started": "2026-12-27T19:06:16Z"
+}

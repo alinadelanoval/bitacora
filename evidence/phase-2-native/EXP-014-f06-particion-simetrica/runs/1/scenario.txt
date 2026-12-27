@@ -1,0 +1,8 @@
+# F6: la red se parte en dos grupos que no se ven; la líder queda en el menor.
+wait 5s
+name old leader
+name other follower
+partition old,other | rest
+wait 12s
+heal
+wait 5s

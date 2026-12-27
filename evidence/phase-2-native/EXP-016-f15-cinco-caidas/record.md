@@ -45,17 +45,48 @@ antes del fallo llegara el último latido.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar: runs/N/ con faults.ndjson, history.ndjson,
-checker.txt y nodes/. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `7be4638`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-016`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas. Los tiempos se cuentan desde el paso del fallo.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones, 25 caídas) | ¿Se cumple? |
+|---|---|---|
+| 1. Ninguna pérdida ni dos historias | I-01 a I-04 e I-08 `verified` en las cinco | Sí |
+| 2. Cinco ventanas sin `ok` de 5 a 7 s; la época acaba en 6 | Cinco ventanas por ejecución, de 5,90 a 8,41 s: 13 de 25 dentro del plazo; época final 6 | **En parte** |
+| 3. Antes de cada caída, al menos tres réplicas en el ISR | Cuatro antes de 24 caídas y tres antes de una | Sí |
+| 4. Las cuatro réplicas acaban con el mismo log | El mismo final de log y el mismo high watermark en las cuatro; no se comparó el contenido byte a byte | Sí, con esa salvedad |
+| 5. Las indeterminadas, como mucho una vez; ninguna `fail` en el log | 6, 10, 7, 9 y 7 en el log; ninguna repetida; ninguna `fail` | Sí |
+
+| Ejecución | Ventanas sin `ok` (s) | De la vuelta a entrar en el ISR (s) | Indeterminadas (en el log) | Ritmo antes → después (ok/s) |
+|---|---|---|---|---|
+| 1 | 7,37, 7,37, 7,36, 7,36, 7,35 | 3,0, 2,0, 2,1, 1,0, 2,1 | 2472 (6) | 3457 → 3691 |
+| 2 | 6,42, 8,41, 6,41, 6,41, 6,42 | 2,0, 2,1, 3,0, 1,1, 1,1 | 2548 (10) | 4024 → 3828 |
+| 3 | 8,38, 6,88, 7,37, 7,36, 6,36 | 3,0, 1,0, 2,1, 1,0, 2,0 | 2432 (7) | 3764 → 3547 |
+| 4 | 5,93, 5,93, 5,90, 6,39, 6,39 | **11,0**, 2,0, 1,1, 1,0, 2,0 | 2367 (9) | 3332 → 3241 |
+| 5 | 6,87, 7,37, 6,36, 7,35, 7,35 | 3,1, 3,0, 2,1, 3,1, 3,0 | 2348 (7) | 3906 → 3808 |
+
+**Diferencias con la predicción.** El cerco llega como se esperaba, entre 5,4 y 6,4 s después de la caída, salvo cuando cae también el controlador (la segunda caída de la ejecución 2 y la primera de la 3), que añade cerca de 1 s. A eso se suma, en varias ventanas, hasta 1 s hasta que la carga encuentra a la líder nueva. La predicción contaba solo el cerco.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **Un nodo volvió tarde y quedaron dos copias.** En la ejecución 4, n1 arrancó 8 s después de caer y tardó otros 8 s en estar disponible. La segunda caída llegó antes, y el ISR bajó a dos réplicas, el mínimo para confirmar, hasta que n1 entró 11 s después de arrancar. No se perdió nada. La causa es la espera de gRPC entre conexiones, la misma que en EXP-051 y EXP-052.
+- **Peticiones de ISR repetidas** mientras la réplica sigue cercada: 40, 52, 44, 55 y 51 rechazos.
+- **Unas 480 escrituras indeterminadas por caída,** por la misma causa que en EXP-015: la carga cuenta así cada conexión rechazada.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** cinco caídas seguidas de la líder no pierden ninguna escritura confirmada, y el clúster acaba con las cuatro réplicas sincronizadas. El ritmo final es parecido al inicial.
+- **Límites:** una sola máquina; una partición; versión sin el máximo de ADR-022.
+- **Incertidumbre restante:** con caídas más seguidas que el tiempo de vuelta, el ISR podría quedar por debajo del mínimo y la partición dejaría de confirmar.
+- **Acciones:** limitar la espera entre conexiones (ADR-022).
