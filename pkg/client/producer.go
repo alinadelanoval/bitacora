@@ -118,6 +118,9 @@ var (
 	// RESOURCE_EXHAUSTED) sin escribirlo. Se reintenta con retroceso, dentro
 	// del presupuesto, sin refrescar los metadatos: la líder no ha cambiado.
 	ErrOverloaded = errors.New("nodo sobrecargado: el lote no se escribió")
+	// ErrBatchTooLarge: el lote codificado no cabe en un mensaje. No se envía
+	// ni se reintenta: ocuparía lo mismo en cada intento.
+	ErrBatchTooLarge = errors.New("lote demasiado grande: no se envió")
 )
 
 // Delivery es la entrega pendiente de un mensaje.
@@ -563,10 +566,19 @@ func (p *Producer) deliver(b *batch) {
 	}
 }
 
+// maxBatchSize es el lote codificado más grande que se envía. Un nodo admite
+// mensajes de hasta 4 MiB, el valor por defecto de gRPC, y los rechaza con el
+// mismo estado que una sobrecarga, RESOURCE_EXHAUSTED; el margen es para los
+// demás campos de ProduceRequest.
+const maxBatchSize = 4<<20 - 1<<10
+
 // send hace un intento: busca al líder y le envía el lote. retriable dice si
 // se puede volver a enviar: el lote seguro que no se escribió o, con
 // Idempotent, no se sabe, y la líder descartará el reintento si ya lo tiene.
 func (p *Producer) send(ctx context.Context, tp topicPartition, data []byte) (base int64, err error, retriable bool) {
+	if len(data) > maxBatchSize {
+		return 0, fmt.Errorf("%w: %d bytes, con un máximo de %d", ErrBatchTooLarge, len(data), maxBatchSize), false
+	}
 	addr, epoch, err := p.meta.leader(ctx, tp.topic, tp.partition)
 	if err != nil {
 		// Sin metadatos o sin líder con dirección: todavía no se envió nada.
