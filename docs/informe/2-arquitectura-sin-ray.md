@@ -34,8 +34,15 @@ reaccionan a la imagen.
 
 ### Plano de datos
 
-<!-- Almacenamiento, copia entre réplicas, Produce y Fetch, y cómo usan la
-imagen de los metadatos. -->
+El plano de datos guarda y sirve los registros. Cada partición tiene una réplica
+líder, que recibe las escrituras, y las seguidoras le piden lo que les falta por
+la dirección interna. La imagen de los metadatos dice a cada nodo qué réplicas
+tiene, con qué papel y en qué época; los registros no pasan por el controlador
+ni por Raft. Así el volumen de datos no carga el consenso, y una partición sigue
+confirmando mientras se elige un controlador nuevo, si su líder y su ISR no
+cambian.
+
+<!-- Almacenamiento del log, Produce y Fetch, y el cliente. -->
 
 ## Lo que hacía Ray y quién lo hace ahora
 
@@ -50,7 +57,10 @@ imagen de los metadatos. -->
 | Coordinar los grupos | Tres actores coordinadores con offsets en archivos | Coordinador en el controlador, con membresía y offsets en el log de metadatos | [Coordinador de grupos](componentes/coordinador-de-grupos.md) |
 | Reintentar una llamada fallida | `max_task_retries` del actor | Identidad de productor asignada por el controlador; la deduplicación la hace la líder | [Controlador](componentes/controlador.md), [Productor](componentes/productor.md) |
 | Invocación remota | Llamadas a métodos de actor | gRPC con plazos propios, sin reintentos, balanceo ni conmutación de la biblioteca | Todos |
-<!-- Filas del log, la réplica, la serialización y el cliente. -->
+| Copiar los registros a las réplicas | El actor líder enviaba cada escritura a los actores de las copias | Cada seguidora pide a su líder desde su LEO por un stream gRPC y recibe los lotes como están en disco | [Replicación](componentes/replicacion.md) |
+| Que cada réplica tenga un solo escritor | Un actor ejecuta sus métodos de uno en uno | El gestor de réplicas detiene la copia o retira a la líder anterior antes de cambiar de papel; las épocas rechazan a las demás | [Replicación](componentes/replicacion.md) |
+
+<!-- Filas del log, la serialización y el cliente. -->
 
 ## Despliegue
 

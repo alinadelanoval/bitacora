@@ -30,13 +30,31 @@ sequenceDiagram
 
 ### 2. La líder comprueba y escribe
 
-<!-- Comprobación de la época y del ISR mínimo; escritura en el log local; el
-LEO pasa a 122. -->
+Antes de escribir, `n1` hace tres comprobaciones, y si falla alguna no escribe
+nada:
+
+1. Es la líder de la partición. Si no lo es, responde `NOT_LEADER`.
+2. La época de la petición es la suya. Una menor recibe `FENCED_LEADER_EPOCH`:
+   el productor tiene metadatos viejos. Una mayor recibe `NOT_LEADER`: la que
+   se ha quedado atrás es `n1`.
+3. Con `acks=all`, el ISR tiene al menos `min.insync.replicas` réplicas, 2. Si
+   no, responde `NOT_ENOUGH_REPLICAS`: escribir un lote que no se podrá
+   confirmar solo retrasaría la respuesta.
+
+Después valida el CRC del lote, le asigna los offsets 120 y 121 y lo añade a su
+log. Su final de log (LEO) pasa a 122. El lote está escrito, pero no confirmado.
 
 ### 3. Las seguidoras copian
 
-<!-- Cada seguidora pide a la líder desde su LEO, escribe el lote y vuelve a
-pedir desde 122. -->
+`n2`, `n3` y `n4` tienen cada una una petición abierta en `n1`, con el offset
+120, su LEO, y la época 1. Como no había nada nuevo, la líder la retenía. Al
+escribirse el lote, `n1` responde a las tres en el acto con los bytes tal como
+están en su log, el HW, que sigue en 120, y su época. Cada seguidora comprueba
+que el lote empieza en su LEO, lo escribe y vuelve a pedir, ahora desde 122
+([ADR-012](../decisions/ADR-012-replicacion-por-pull-con-lotes.md)).
+
+Esa segunda petición es también la confirmación: no hay un mensaje aparte para
+decir «ya lo tengo».
 
 ### 4. Sube el high watermark
 
@@ -55,11 +73,18 @@ petición desde 122 indica que esa réplica tiene hasta el 121. El high watermar
 
 Desde ese momento, los registros 120 y 121 son visibles para los lectores y
 están en las cuatro réplicas. Si `n4` dejara de pedir, el HW no avanzaría hasta
-que el controlador la sacara del ISR al cercarla, a los 6 s.
+que saliera del ISR: a los 6 s si su nodo cae y el controlador lo cerca, o a los
+10 s si sigue vivo pero no copia y es la líder quien lo pide.
 
 ### 5. La líder responde
 
-<!-- Respuesta con el offset base 120; qué pasa si vence el plazo antes. -->
+La petición del productor esperaba a que el HW llegara a 122. En cuanto llega,
+`n1` responde con el offset base 120.
+
+Si el plazo de la petición vence antes, `n1` responde `REQUEST_TIMED_OUT`. Lo
+mismo ocurre si deja de ser la líder mientras espera. En los dos casos el lote
+ya está en su log y puede acabar confirmado o no, así que el resultado es
+**indeterminado**, no un rechazo.
 
 ## Lo que puede salir mal en cada paso
 
