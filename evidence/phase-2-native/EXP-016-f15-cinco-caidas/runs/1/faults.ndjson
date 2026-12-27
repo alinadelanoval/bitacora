@@ -1,0 +1,25 @@
+{"ts":"2026-12-27T18:51:44.493807991Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T18:51:49.496713887Z","elapsed_ms":5002,"step":"name l1 leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T18:51:49.496766379Z","elapsed_ms":5002,"step":"kill l1","nodes":{"l1":"n1"}}
+{"ts":"2026-12-27T18:51:49.498361264Z","elapsed_ms":5004,"step":"wait 8s"}
+{"ts":"2026-12-27T18:51:57.498434106Z","elapsed_ms":13004,"step":"restart l1","nodes":{"l1":"n1"}}
+{"ts":"2026-12-27T18:51:57.499216749Z","elapsed_ms":13005,"step":"wait 5s"}
+{"ts":"2026-12-27T18:52:02.500921097Z","elapsed_ms":18007,"step":"name l2 leader","nodes":{"leader":"n2"}}
+{"ts":"2026-12-27T18:52:02.500998126Z","elapsed_ms":18007,"step":"kill l2","nodes":{"l2":"n2"}}
+{"ts":"2026-12-27T18:52:02.50294621Z","elapsed_ms":18009,"step":"wait 8s"}
+{"ts":"2026-12-27T18:52:10.503086886Z","elapsed_ms":26009,"step":"restart l2","nodes":{"l2":"n2"}}
+{"ts":"2026-12-27T18:52:10.503656788Z","elapsed_ms":26009,"step":"wait 5s"}
+{"ts":"2026-12-27T18:52:15.50682299Z","elapsed_ms":31013,"step":"name l3 leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T18:52:15.506866604Z","elapsed_ms":31013,"step":"kill l3","nodes":{"l3":"n1"}}
+{"ts":"2026-12-27T18:52:15.50855213Z","elapsed_ms":31014,"step":"wait 8s"}
+{"ts":"2026-12-27T18:52:23.508656846Z","elapsed_ms":39014,"step":"restart l3","nodes":{"l3":"n1"}}
+{"ts":"2026-12-27T18:52:23.509312476Z","elapsed_ms":39015,"step":"wait 5s"}
+{"ts":"2026-12-27T18:52:28.513623868Z","elapsed_ms":44019,"step":"name l4 leader","nodes":{"leader":"n2"}}
+{"ts":"2026-12-27T18:52:28.513734156Z","elapsed_ms":44019,"step":"kill l4","nodes":{"l4":"n2"}}
+{"ts":"2026-12-27T18:52:28.517843369Z","elapsed_ms":44024,"step":"wait 8s"}
+{"ts":"2026-12-27T18:52:36.517932197Z","elapsed_ms":52024,"step":"restart l4","nodes":{"l4":"n2"}}
+{"ts":"2026-12-27T18:52:36.51893923Z","elapsed_ms":52025,"step":"wait 5s"}
+{"ts":"2026-12-27T18:52:41.521500947Z","elapsed_ms":57027,"step":"name l5 leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T18:52:41.521540428Z","elapsed_ms":57027,"step":"kill l5","nodes":{"l5":"n1"}}
+{"ts":"2026-12-27T18:52:41.523162368Z","elapsed_ms":57029,"step":"wait 8s"}
+{"ts":"2026-12-27T18:52:49.523407321Z","elapsed_ms":65029,"step":"restart l5","nodes":{"l5":"n1"}}

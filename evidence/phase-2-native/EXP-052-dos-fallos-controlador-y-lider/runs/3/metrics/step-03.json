@@ -1,0 +1,206 @@
+{
+  "name": "step-03",
+  "ts": "2026-12-27T19:01:14.90395136Z",
+  "elapsed_ms": 5006,
+  "step": "name old leader",
+  "nodes": {
+    "n1": {
+      "error": "Node.Status: rpc error: code = Unavailable desc = error reading from server: connection reset by peer\nClusterStatus: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 127.0.0.1:23134: connect: connection refused\""
+    },
+    "n2": {
+      "status": {
+        "node_id": "n2",
+        "replicas": [
+          {
+            "topic": "w5rf4",
+            "partition": 0,
+            "role": "follower",
+            "leader_id": "n1",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "18430",
+            "high_watermark": "18427",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "18430",
+            "duplicates_dropped": "0"
+          }
+        ],
+        "counters": {
+          "batches_written": "18430",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n2",
+        "role": "follower",
+        "term": "1",
+        "leader_id": "n3",
+        "is_controller": false,
+        "applied_index": "13",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:23139",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:23140",
+            "broker_epoch": "4",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:23141",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:23142",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:23143",
+            "broker_epoch": "7",
+            "fenced": false
+          }
+        ]
+      }
+    },
+    "n3": {
+      "error": "Node.Status: rpc error: code = Unavailable desc = error reading from server: EOF\nClusterStatus: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 127.0.0.1:23136: connect: connection refused\""
+    },
+    "n4": {
+      "status": {
+        "node_id": "n4",
+        "replicas": [
+          {
+            "topic": "w5rf4",
+            "partition": 0,
+            "role": "follower",
+            "leader_id": "n1",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "18431",
+            "high_watermark": "18428",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "18431",
+            "duplicates_dropped": "0"
+          }
+        ],
+        "counters": {
+          "batches_written": "18431",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n4",
+        "role": "follower",
+        "term": "1",
+        "leader_id": "n3",
+        "is_controller": false,
+        "applied_index": "13",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:23139",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:23140",
+            "broker_epoch": "4",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:23141",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:23142",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:23143",
+            "broker_epoch": "7",
+            "fenced": false
+          }
+        ]
+      }
+    },
+    "n5": {
+      "status": {
+        "node_id": "n5",
+        "replicas": [],
+        "counters": {
+          "batches_written": "0",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n5",
+        "role": "follower",
+        "term": "1",
+        "leader_id": "n3",
+        "is_controller": false,
+        "applied_index": "13",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:23139",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:23140",
+            "broker_epoch": "4",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:23141",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:23142",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:23143",
+            "broker_epoch": "7",
+            "fenced": false
+          }
+        ]
+      }
+    }
+  }
+}

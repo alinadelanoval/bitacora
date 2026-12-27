@@ -1,0 +1,15 @@
+{"time":"2026-12-27T20:04:32.516726798+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-27T20:04:32.517439484+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:26933","addr":"127.0.0.1:26938","last_index":0,"pid":215135}
+{"time":"2026-12-27T20:04:33.186893657+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n2"}
+{"time":"2026-12-27T20:04:33.187537129+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n2"}
+{"time":"2026-12-27T20:04:33.518920399+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n2","broker_epoch":5,"incarnation":"87c9d12f522bf6a9fe5a938096d34e2d"}
+{"time":"2026-12-27T20:04:34.520381655+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":5}
+{"time":"2026-12-27T20:04:34.589193397+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:04:41.438545022+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":2,"candidate":"n5"}
+{"time":"2026-12-27T20:04:41.439210155+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":2,"leader":"n5"}
+{"time":"2026-12-27T20:04:48.03950695+01:00","level":"INFO","msg":"cambio de rol","node":"n3","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"líder","leader":"n3","from_epoch":1,"leader_epoch":2,"index":18}
+{"time":"2026-12-27T20:04:52.718262535+01:00","level":"INFO","msg":"cambio de ISR pedido","node":"n3","event":"isr_change_requested","topic":"w5rf4","partition":0,"from":["n3","n4"],"to":["n1","n3","n4"],"leader_epoch":2,"partition_epoch":1}
+{"time":"2026-12-27T20:04:52.71860243+01:00","level":"WARN","msg":"cambio de ISR rechazado","node":"n3","event":"isr_change_rejected","topic":"w5rf4","partition":0,"leader_epoch":2,"from":["n3","n4"],"to":["n1","n2","n3","n4"],"partition_epoch":1,"err":"controller: AlterPartition: ERROR_CODE_ILLEGAL_GENERATION"}
+{"time":"2026-12-27T20:04:52.740195189+01:00","level":"INFO","msg":"ISR adoptado","node":"n3","event":"isr_adopted","topic":"w5rf4","partition":0,"leader_epoch":2,"from":["n3","n4"],"isr":["n1","n3","n4"],"index":21}
+{"time":"2026-12-27T20:04:52.742541835+01:00","level":"INFO","msg":"cambio de ISR pedido","node":"n3","event":"isr_change_requested","topic":"w5rf4","partition":0,"from":["n1","n3","n4"],"to":["n1","n2","n3","n4"],"leader_epoch":2,"partition_epoch":2}
+{"time":"2026-12-27T20:04:52.792337587+01:00","level":"INFO","msg":"ISR adoptado","node":"n3","event":"isr_adopted","topic":"w5rf4","partition":0,"leader_epoch":2,"from":["n1","n3","n4"],"isr":["n1","n2","n3","n4"],"index":22}

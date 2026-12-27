@@ -46,17 +46,47 @@ antes del fallo llegara el último latido.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar: runs/N/ con faults.ndjson, history.ndjson,
-checker.txt y nodes/. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `7be4638`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-052`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas. Los tiempos se cuentan desde el paso del fallo.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Ninguna pérdida ni dos historias | I-01 a I-04 e I-08 `verified` en las cinco | Sí |
+| 2. Otro controlador en menos de 2 s; el término sube en uno | 0,63, 0,60, 0,70, 0,63 y 0,56 s; término 1 → 2 | Sí |
+| 3. Ventana sin `ok` de 6 a 9 s | 6,90, 7,88, 7,43, 6,91 y 8,38 s | Sí |
+| 4. Si el controlador era seguidora, el ISR queda en dos | Lo era en las cinco; ISR de dos réplicas | Sí |
+| 5. Los dos vuelven como seguidoras | Sí; el ISR recupera las cuatro réplicas | Sí |
+| 6. Las indeterminadas, como mucho una vez; ninguna `fail` en el log | 4, 4, 2, 2 y 4 en el log; ninguna repetida; ninguna `fail` | Sí |
+
+| Ejecución | Controlador caído | Líder nueva (s) | Ventana sin `ok` (s) | Indeterminadas (en el log) | Cuatro réplicas en el ISR, desde la vuelta (s) | Ritmo antes → después (ok/s) |
+|---|---|---|---|---|---|---|
+| 1 | n4 | 6,85 | 6,90 | 536 (4) | 3,1 | 4181 → 3869 |
+| 2 | n4 | 6,88 | 7,88 | 536 (4) | 2,0 | 3423 → 3885 |
+| 3 | n3 | 7,38 | 7,43 | 572 (2) | 2,1 | 3755 → 3843 |
+| 4 | n3 | 6,87 | 6,91 | 536 (2) | 2,1 | 3806 → 3261 |
+| 5 | n2 | 7,38 | 8,38 | 572 (4) | **12,1** | 3415 → 3655 |
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **Un nodo tardó 12 s en volver a estar disponible.** En la ejecución 5, n2 se registró a los 15 s y no quedó disponible hasta los 27 s; n1, que arrancó a la vez, lo estuvo a los 17 s. La diferencia encaja con la espera de gRPC entre conexiones: con sus plazos por defecto, tras el intento de los 15,8 s el siguiente es hacia los 26,3 s, y cada espera varía un 20 % al azar. Si el primero de los dos se adelanta a la vuelta del nodo, hay que esperar al segundo. No afecta a lo confirmado. ADR-022 propone un máximo de 1 s.
+- **Peticiones de ISR repetidas** mientras la réplica sigue cercada: 25, 7, 42, 11 y 4 rechazos.
+- **Cientos de escrituras indeterminadas,** por la misma causa que en EXP-015: la carga cuenta así cada conexión rechazada.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** la caída simultánea del controlador y de la líder se resuelve en dos pasos: Raft elige controlador en menos de 1 s, y el nuevo nombra líder cuando vence la sesión que concede a todos. La escritura se reanuda entre 7 y 8,4 s después de la caída, sin pérdidas.
+- **Límites:** una sola máquina; una partición; versión sin el máximo de ADR-022.
+- **Incertidumbre restante:** la causa de los 12 s se deduce de los plazos y del momento de la vuelta; la prueba de ADR-022 la comprueba con y sin el cambio.
+- **Acciones:** limitar la espera entre conexiones (ADR-022).

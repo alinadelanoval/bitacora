@@ -1,0 +1,9 @@
+historial: evidence/phase-2-native/EXP-051-dos-fallos-lider-y-seguidora/runs/3/history.ndjson (482860 entradas)
+I-01  Append-only                            verified      18500 offsets releídos por el mismo lector
+I-02  Orden por partición                    verified      particiones con lectura final completa: 1
+I-03  Durabilidad declarada                  verified      155887 escrituras confirmadas con acks=all comprobadas
+I-04  Historia única bajo fallo y partición  verified      155887 escrituras confirmadas con acks=all
+I-06  Posición de consumo                    not_evaluable ningún miembro retoma una partición con progreso confirmado
+I-07  Propiedad de consumo                   not_evaluable el historial no dice qué miembro usa cada partición
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 1; cada id es una sola escritura
+AI-04 Límite de visibilidad                  not_evaluable el historial no tiene muestras del high watermark

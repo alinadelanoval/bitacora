@@ -25,8 +25,8 @@ de los cinco, así que puede coincidir con cualquiera de los otros papeles.
 | Par que falla | Por qué se comporta así | Qué observa el cliente | Experimento |
 |---|---|---|---|
 | Dos seguidoras | La líder sigue, pero no confirma mientras las espera. El controlador las cerca y el ISR queda en dos | Sin confirmaciones de 6,4 a 7,4 s; después, el servicio sigue con la misma líder | Dos seguidoras a la vez (EXP-050): sin pérdidas en cinco ejecuciones |
-| La líder y una seguidora | El controlador cerca a las dos y nombra líder a la primera réplica disponible del ISR | Resultados indeterminados de lo que estaba en curso; después, `NOT_LEADER` hasta actualizar los metadatos | Líder y seguidora a la vez (EXP-051): preparado, sin ejecutar |
-| El controlador y la líder | Antes hay que elegir otro controlador, que concede a cada nodo un plazo de sesión completo y después cerca a la líder | Como el anterior, con una espera algo mayor | Controlador y líder a la vez (EXP-052): preparado, sin ejecutar |
+| La líder y una seguidora | El controlador cerca a las dos y nombra líder a la primera réplica disponible del ISR | Resultados indeterminados de lo que estaba en curso; después, `NOT_LEADER` hasta actualizar los metadatos | Líder y seguidora a la vez (EXP-051): sin pérdidas en cinco ejecuciones; de 5,9 a 7,5 s sin confirmar |
+| El controlador y la líder | Antes hay que elegir otro controlador, que concede a cada nodo un plazo de sesión completo y después cerca a la líder | Como el anterior, con una espera algo mayor | Controlador y líder a la vez (EXP-052): sin pérdidas en cinco ejecuciones; de 6,9 a 8,4 s sin confirmar |
 | El controlador y una seguidora | Igual, pero la líder de la partición no cambia | Sin confirmaciones hasta que el controlador nuevo cerca a la seguidora | Sin experimento propio: combina los casos de EXP-050 y EXP-052 |
 | Una réplica y el nodo sin réplica | Para la partición es un solo fallo; Raft conserva tres votantes | Lo mismo que con una caída | Caída de una seguidora (EXP-010) y de la líder (EXP-015), sin pérdidas |
 

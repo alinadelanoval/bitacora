@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f05-controlador-en-minoria.txt",
+  "workload": "tools/loadgen/workloads/w5-rf4.json",
+  "nodes": 5,
+  "duration": 45,
+  "commit": "7be4638",
+  "started": "2026-12-27T18:48:10Z"
+}

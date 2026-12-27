@@ -1,0 +1,26 @@
+# F15: cinco caídas seguidas de quien lidere en cada momento.
+wait 5s
+name l1 leader
+kill l1
+wait 8s
+restart l1
+wait 5s
+name l2 leader
+kill l2
+wait 8s
+restart l2
+wait 5s
+name l3 leader
+kill l3
+wait 8s
+restart l3
+wait 5s
+name l4 leader
+kill l4
+wait 8s
+restart l4
+wait 5s
+name l5 leader
+kill l5
+wait 8s
+restart l5

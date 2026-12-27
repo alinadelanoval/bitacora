@@ -1,0 +1,6 @@
+carga W5-RF4 contra 127.0.0.1:25895,127.0.0.1:25896,127.0.0.1:25897,127.0.0.1:25898,127.0.0.1:25899 (acks=all, 4 escritores, commit 7be4638-dirty)
+escrituras: ok=207619 fail=5 indeterminate=2367 en 90.0 s; 2306.9 ok/s
+latencia ok (ms): p50=1.00 p95=1.83 p99=2.42 max=8.96
+errores: {"CHANNEL":2367,"ERROR_CODE_NOT_LEADER":5}
+probe: 62 pasadas, 27 errores
+lectura final p0: 207628 registros en [0, 207628)

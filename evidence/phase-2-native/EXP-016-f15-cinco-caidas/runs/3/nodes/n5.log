@@ -1,0 +1,12 @@
+{"time":"2026-12-27T20:01:59.308532343+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n5"}
+{"time":"2026-12-27T20:01:59.309446155+01:00","level":"INFO","msg":"nodo arrancado","node":"n5","raft_addr":"127.0.0.1:21521","addr":"127.0.0.1:21526","last_index":0,"pid":213703}
+{"time":"2026-12-27T20:01:59.864589316+01:00","level":"INFO","msg":"voto concedido","node":"n5","term":1,"candidate":"n1"}
+{"time":"2026-12-27T20:01:59.865054361+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":1,"leader":"n1"}
+{"time":"2026-12-27T20:02:00.311711403+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n5","controller":"n1","broker_epoch":5,"incarnation":"095d03c5ce3c41e57a74cdb791f6553e"}
+{"time":"2026-12-27T20:02:01.311959961+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n5","broker_epoch":5}
+{"time":"2026-12-27T20:02:01.331206467+01:00","level":"INFO","msg":"rpc","request_id":"199b1954be2bcc94","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":7719,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:02:01.331206534+01:00","level":"INFO","msg":"rpc","request_id":"c1eeb95e1f57c58e","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":5678,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:02:01.331215033+01:00","level":"INFO","msg":"rpc","request_id":"1d010b3f0fdfd958","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":5448,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:02:01.331380301+01:00","level":"INFO","msg":"rpc","request_id":"5a7a81800c837100","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":6956,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-27T20:02:06.931669782+01:00","level":"INFO","msg":"voto concedido","node":"n5","term":2,"candidate":"n3"}
+{"time":"2026-12-27T20:02:06.932035316+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":2,"leader":"n3"}

@@ -1,0 +1,7 @@
+# F5 en el plano de control: el controlador queda en minoría.
+wait 5s
+name old controller
+partition old | rest
+wait 12s
+heal
+wait 5s

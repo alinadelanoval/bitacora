@@ -1,0 +1,6 @@
+{"ts":"2026-12-27T19:08:52.76822059Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T19:08:57.76897686Z","elapsed_ms":5000,"step":"name old controller","nodes":{"controller":"n4"}}
+{"ts":"2026-12-27T19:08:57.769028497Z","elapsed_ms":5000,"step":"partition old | rest","nodes":{"old":"n4"}}
+{"ts":"2026-12-27T19:08:57.76905984Z","elapsed_ms":5000,"step":"wait 12s"}
+{"ts":"2026-12-27T19:09:09.769290164Z","elapsed_ms":17001,"step":"heal"}
+{"ts":"2026-12-27T19:09:09.769550187Z","elapsed_ms":17001,"step":"wait 5s"}

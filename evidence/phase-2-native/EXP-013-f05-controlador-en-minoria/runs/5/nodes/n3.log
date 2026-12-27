@@ -1,0 +1,10 @@
+{"time":"2026-12-27T20:08:49.642222278+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-27T20:08:49.643573087+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:20622","addr":"127.0.0.1:20627","last_index":0,"pid":217957}
+{"time":"2026-12-27T20:08:50.183280589+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n4"}
+{"time":"2026-12-27T20:08:50.18390856+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n4"}
+{"time":"2026-12-27T20:08:50.645231732+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n4","broker_epoch":5,"incarnation":"b55c31c2319de2e36ca6d450883ae88e"}
+{"time":"2026-12-27T20:08:51.645037635+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":5}
+{"time":"2026-12-27T20:08:51.684821933+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:08:58.450039915+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":2,"candidate":"n5"}
+{"time":"2026-12-27T20:08:58.45047296+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":2,"leader":"n5"}
+{"time":"2026-12-27T20:09:40.497298075+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
