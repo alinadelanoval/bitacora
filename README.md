@@ -35,6 +35,12 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 make proto       # valida el contrato y genera los stubs en gen/
 ```
 
+`make proto` no usa ningún servicio remoto: Buf ejecuta en local, con
+`go tool`, los generadores `protoc-gen-go` y `protoc-gen-go-grpc`, en las
+versiones que fija `go.mod`. Con las dependencias ya descargadas (`go mod
+download` y el entorno de Python), la generación, la compilación y las pruebas
+funcionan sin red.
+
 La generación de código y el prototipo requieren Linux (en Windows, WSL); el
 código Go también compila en Windows y macOS.
 
