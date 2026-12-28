@@ -1,0 +1,19 @@
+{"time":"2026-12-28T13:09:20.010672895+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-28T13:09:20.011439994+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:27579","addr":"127.0.0.1:27584","last_index":0,"pid":497110}
+{"time":"2026-12-28T13:09:20.561263346+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n1"}
+{"time":"2026-12-28T13:09:20.562730188+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-28T13:09:21.013837101+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n1","broker_epoch":6,"incarnation":"4a09f5752386c81c863fcc84d058cb65"}
+{"time":"2026-12-28T13:09:22.013468465+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":6}
+{"time":"2026-12-28T13:09:22.031454363+01:00","level":"INFO","msg":"rpc","request_id":"f521defb18fa1a03","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":3210,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T13:09:22.03149847+01:00","level":"INFO","msg":"rpc","request_id":"e3831d0d596b7851","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":9631,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T13:09:22.031519743+01:00","level":"INFO","msg":"rpc","request_id":"c4dc8839c7fc62e7","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":2695,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T13:09:22.031586656+01:00","level":"INFO","msg":"rpc","request_id":"0e04934442b188f2","node":"n3","method":"/bitacora.v1.Admin/GetMetadata","duration":3644,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T13:09:22.062477462+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-28T13:09:32.207939834+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-28T13:09:32.66215123+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":2,"candidate":"n2"}
+{"time":"2026-12-28T13:09:32.662606093+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":2,"leader":"n2"}
+{"time":"2026-12-28T13:09:33.208899312+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-28T13:09:34.209805401+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = write tcp 127.0.0.1:60950->127.0.0.1:33059: write: broken pipe"}
+{"time":"2026-12-28T13:09:35.210630949+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-28T13:09:39.564445772+01:00","level":"INFO","msg":"cambio de rol","node":"n3","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":1,"leader_epoch":2,"index":17}
+{"time":"2026-12-28T13:09:39.566725416+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n2","leader_epoch":2,"err":"alinear el log con la líder: truncar de 35246 a 35243: truncado por debajo del high watermark: 35243 con el HW en 35246"}

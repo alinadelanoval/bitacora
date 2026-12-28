@@ -1,0 +1,9 @@
+historial: evidence/phase-2-native/EXP-019-f15-controlador-con-grupos/runs/1/history.ndjson (313513 entradas)
+I-01  Append-only                            verified      52739 offsets releídos por el mismo lector
+I-02  Orden por partición                    verified      particiones con lectura final completa: 3
+I-03  Durabilidad declarada                  verified      62949 escrituras confirmadas con acks=all comprobadas
+I-04  Historia única bajo fallo y partición  verified      62949 escrituras confirmadas con acks=all
+I-06  Posición de consumo                    verified      3 reanudaciones desde un progreso confirmado; 0 primeras lecturas sin él
+I-07  Propiedad de consumo                   verified      5 periodos de uso en 3 particiones de grupo
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 3; cada id es una sola escritura
+AI-04 Límite de visibilidad                  verified      132 muestras; 0 veces una líder nueva empezó por debajo de la anterior

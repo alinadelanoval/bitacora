@@ -1,0 +1,13 @@
+historial: evidence/phase-2-native/EXP-017-sin-esperar-al-isr/runs/sin-espera-1/history.ndjson (215919 entradas)
+I-01  Append-only                            verified      5337 offsets releídos por el mismo lector
+I-02  Orden por partición                    verified      particiones con lectura final completa: 1
+I-03  Durabilidad declarada                  violated      80672 escrituras confirmadas con acks=all comprobadas
+      - lost_write w5rf4/0@35677 [w-0035680]: escritura confirmada con acks=all ausente en la lectura final (líneas 71478)
+      - lost_write w5rf4/0@35678 [w-0035679]: escritura confirmada con acks=all ausente en la lectura final (líneas 71479)
+      - lost_write w5rf4/0@35679 [w-0035677]: escritura confirmada con acks=all ausente en la lectura final (líneas 71477)
+      … 44992 anomalías más
+I-04  Historia única bajo fallo y partición  verified      80672 escrituras confirmadas con acks=all
+I-06  Posición de consumo                    not_evaluable ningún miembro retoma una partición con progreso confirmado
+I-07  Propiedad de consumo                   not_evaluable el historial no dice qué miembro usa cada partición
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 1; cada id es una sola escritura
+AI-04 Límite de visibilidad                  verified      39 muestras; 1 veces una líder nueva empezó por debajo de la anterior

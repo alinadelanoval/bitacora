@@ -1,0 +1,18 @@
+{"time":"2026-12-28T12:57:59.493796148+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n5"}
+{"time":"2026-12-28T12:57:59.494503119+01:00","level":"INFO","msg":"nodo arrancado","node":"n5","raft_addr":"127.0.0.1:29191","addr":"127.0.0.1:29196","last_index":0,"pid":488411}
+{"time":"2026-12-28T12:58:00.107240005+01:00","level":"INFO","msg":"voto concedido","node":"n5","term":1,"candidate":"n1"}
+{"time":"2026-12-28T12:58:00.10772879+01:00","level":"INFO","msg":"líder reconocido","node":"n5","term":1,"leader":"n1"}
+{"time":"2026-12-28T12:58:00.496915785+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n5","controller":"n1","broker_epoch":7,"incarnation":"bf7d53223159c29494b4137cd828c823"}
+{"time":"2026-12-28T12:58:01.49717237+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n5","broker_epoch":7}
+{"time":"2026-12-28T12:58:01.516827226+01:00","level":"INFO","msg":"rpc","request_id":"ef8982ed19284bc1","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":4125,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T12:58:01.516959019+01:00","level":"INFO","msg":"rpc","request_id":"060ce61f53108cbb","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":3851,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T12:58:01.517208206+01:00","level":"INFO","msg":"rpc","request_id":"27590ddbc50fd2a7","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":7725,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T12:58:01.51723275+01:00","level":"INFO","msg":"rpc","request_id":"29db4b8ea9c7011b","node":"n5","method":"/bitacora.v1.Admin/GetMetadata","duration":8478,"error_code":"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION"}
+{"time":"2026-12-28T12:58:12.251498231+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n5","term":1,"leader":"n1"}
+{"time":"2026-12-28T12:58:12.251535757+01:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-28T12:58:12.252604092+01:00","level":"INFO","msg":"elección iniciada","node":"n5","term":2}
+{"time":"2026-12-28T12:58:12.253068661+01:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"candidate","to":"leader","term":2}
+{"time":"2026-12-28T12:58:12.253745579+01:00","level":"INFO","msg":"controlador activo","node":"n5","event":"controller_started","term":2,"applied_index":15}
+{"time":"2026-12-28T12:58:12.495400127+01:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n5","event":"controller_sessions_reset","term":2,"brokers":5,"grace_ms":6000}
+{"time":"2026-12-28T12:58:18.995655595+01:00","level":"INFO","msg":"nodo cercado por falta de heartbeats","node":"n5","event":"broker_fenced","broker":"n1","broker_epoch":4,"silent_ms":6499}
+{"time":"2026-12-28T12:58:18.996052197+01:00","level":"INFO","msg":"líder cambiado","node":"n5","event":"leader_changed","topic":"w5rf4","partition":0,"from":"n1","leader":"n2","leader_epoch":2,"isr":["n2","n3","n4"]}

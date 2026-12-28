@@ -1,0 +1,10 @@
+{"ts":"2026-12-28T12:03:09.158599678Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-28T12:03:14.163400102Z","elapsed_ms":5004,"step":"name old leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-28T12:03:14.165441439Z","elapsed_ms":5006,"step":"name a follower","nodes":{"follower":"n2"}}
+{"ts":"2026-12-28T12:03:14.169534104Z","elapsed_ms":5010,"step":"name b follower2","nodes":{"follower2":"n3"}}
+{"ts":"2026-12-28T12:03:14.169609961Z","elapsed_ms":5011,"step":"delay a->old 200ms","nodes":{"a":"n2","old":"n1"}}
+{"ts":"2026-12-28T12:03:14.169658415Z","elapsed_ms":5011,"step":"delay b->old 200ms","nodes":{"b":"n3","old":"n1"}}
+{"ts":"2026-12-28T12:03:14.169687279Z","elapsed_ms":5011,"step":"wait 5s"}
+{"ts":"2026-12-28T12:03:19.170274234Z","elapsed_ms":10011,"step":"kill old","nodes":{"old":"n1"}}
+{"ts":"2026-12-28T12:03:19.171933153Z","elapsed_ms":10013,"step":"heal"}
+{"ts":"2026-12-28T12:03:19.171953827Z","elapsed_ms":10013,"step":"wait 12s"}

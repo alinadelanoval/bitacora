@@ -1,0 +1,16 @@
+{"time":"2026-12-28T13:10:17.345498606+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-28T13:10:17.346258895+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:21965","addr":"127.0.0.1:21970","last_index":0,"pid":498151}
+{"time":"2026-12-28T13:10:17.921593916+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n4"}
+{"time":"2026-12-28T13:10:17.922066446+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n4"}
+{"time":"2026-12-28T13:10:18.34848234+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n4","broker_epoch":6,"incarnation":"3ebe014fca20c81fab688443288f8fc3"}
+{"time":"2026-12-28T13:10:19.348257724+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":6}
+{"time":"2026-12-28T13:10:19.372350513+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w5rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-28T13:10:30.552638105+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-28T13:10:31.553190346+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-28T13:10:36.373099769+01:00","level":"INFO","msg":"cambio de rol","node":"n3","event":"role_changed","topic":"w5rf4","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":1,"leader_epoch":2,"index":15}
+{"time":"2026-12-28T13:10:36.374060063+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w5rf4","partition":0,"leader":"n2","leader_epoch":2,"err":"alinear el log con la líder: truncar de 41076 a 41075: truncado por debajo del high watermark: 41075 con el HW en 41076"}
+{"time":"2026-12-28T17:32:51.366390484+01:00","level":"INFO","msg":"plazo de elección vencido","node":"n3","term":1,"leader":"n4"}
+{"time":"2026-12-28T17:32:51.366570773+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-28T17:32:52.090917928+01:00","level":"INFO","msg":"cambio de papel","node":"n3","from":"candidate","to":"follower","term":2}
+{"time":"2026-12-28T17:32:52.09674873+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":2,"candidate":"n2"}
+{"time":"2026-12-28T17:32:52.153414233+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":2,"leader":"n2"}

@@ -1,0 +1,6 @@
+{"ts":"2026-12-28T11:59:43.434799378Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-28T11:59:48.437144627Z","elapsed_ms":5002,"step":"name old controller","nodes":{"controller":"n5"}}
+{"ts":"2026-12-28T11:59:48.437301054Z","elapsed_ms":5002,"step":"kill old","nodes":{"old":"n5"}}
+{"ts":"2026-12-28T11:59:48.441494845Z","elapsed_ms":5006,"step":"wait 12s"}
+{"ts":"2026-12-28T12:00:00.441680918Z","elapsed_ms":17006,"step":"restart old","nodes":{"old":"n5"}}
+{"ts":"2026-12-28T12:00:00.442942382Z","elapsed_ms":17008,"step":"wait 5s"}

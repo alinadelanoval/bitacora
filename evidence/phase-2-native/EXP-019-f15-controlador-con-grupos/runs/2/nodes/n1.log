@@ -1,0 +1,17 @@
+{"time":"2026-12-28T12:57:07.98863501+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-28T12:57:07.989630348+01:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:27437","addr":"127.0.0.1:27442","last_index":0,"pid":487979}
+{"time":"2026-12-28T12:57:08.606685323+01:00","level":"INFO","msg":"voto concedido","node":"n1","term":1,"candidate":"n4"}
+{"time":"2026-12-28T12:57:08.607442675+01:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n4"}
+{"time":"2026-12-28T12:57:08.991649973+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n1","controller":"n4","broker_epoch":6,"incarnation":"7fcfe1ba913de70fa1d357c12c9f4d4e"}
+{"time":"2026-12-28T12:57:09.992086496+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n1","broker_epoch":6}
+{"time":"2026-12-28T12:57:10.058394339+01:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":0,"role":"líder","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-28T12:57:10.058604837+01:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-28T12:57:16.280478302+01:00","level":"INFO","msg":"voto concedido","node":"n1","term":2,"candidate":"n2"}
+{"time":"2026-12-28T12:57:16.280764756+01:00","level":"INFO","msg":"líder reconocido","node":"n1","term":2,"leader":"n2"}
+{"time":"2026-12-28T12:57:20.516518229+01:00","level":"INFO","msg":"rpc","request_id":"a66b7010d66068d8","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":5000416029,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}
+{"time":"2026-12-28T12:57:22.49135217+01:00","level":"INFO","msg":"ISR adoptado","node":"n1","event":"isr_adopted","topic":"w6rf4","partition":0,"leader_epoch":1,"from":["n1","n2","n3","n4"],"isr":["n1","n2","n3"],"index":58}
+{"time":"2026-12-28T12:57:22.491390303+01:00","level":"INFO","msg":"rpc","request_id":"8f649dbe6c8f90aa","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":1900367871,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-28T12:57:28.216447377+01:00","level":"WARN","msg":"cambio de ISR rechazado","node":"n1","event":"isr_change_rejected","topic":"w6rf4","partition":0,"leader_epoch":1,"from":["n1","n2","n3"],"to":["n1","n2","n3","n4"],"partition_epoch":1,"err":"replica: el controlador no aplicó el cambio de ISR: ERROR_CODE_INVALID_REQUEST"}
+{"time":"2026-12-28T12:57:29.217019707+01:00","level":"INFO","msg":"cambio de ISR pedido","node":"n1","event":"isr_change_requested","topic":"w6rf4","partition":0,"from":["n1","n2","n3"],"to":["n1","n2","n3","n4"],"leader_epoch":1,"partition_epoch":1}
+{"time":"2026-12-28T12:57:29.231181384+01:00","level":"INFO","msg":"ISR adoptado","node":"n1","event":"isr_adopted","topic":"w6rf4","partition":0,"leader_epoch":1,"from":["n1","n2","n3"],"isr":["n1","n2","n3","n4"],"index":107}
+{"time":"2026-12-28T12:57:56.064358644+01:00","level":"INFO","msg":"rpc","request_id":"993e176634d43f5d","node":"n1","method":"/bitacora.v1.Log/Fetch","topic":"w6rf4","partition":0,"duration":198039890,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}

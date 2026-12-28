@@ -1,0 +1,62 @@
+{
+  "history": "evidence/phase-2-native/EXP-017-sin-esperar-al-isr/runs/control-5/history.ndjson",
+  "entries": 409372,
+  "properties": [
+    {
+      "id": "I-01",
+      "name": "Append-only",
+      "status": "verified",
+      "detail": "15747 offsets releídos por el mismo lector",
+      "anomalies": []
+    },
+    {
+      "id": "I-02",
+      "name": "Orden por partición",
+      "status": "verified",
+      "detail": "particiones con lectura final completa: 1",
+      "anomalies": []
+    },
+    {
+      "id": "I-03",
+      "name": "Durabilidad declarada",
+      "status": "verified",
+      "detail": "131327 escrituras confirmadas con acks=all comprobadas",
+      "anomalies": []
+    },
+    {
+      "id": "I-04",
+      "name": "Historia única bajo fallo y partición",
+      "status": "verified",
+      "detail": "131327 escrituras confirmadas con acks=all",
+      "anomalies": []
+    },
+    {
+      "id": "I-06",
+      "name": "Posición de consumo",
+      "status": "not_evaluable",
+      "detail": "ningún miembro retoma una partición con progreso confirmado",
+      "anomalies": []
+    },
+    {
+      "id": "I-07",
+      "name": "Propiedad de consumo",
+      "status": "not_evaluable",
+      "detail": "el historial no dice qué miembro usa cada partición",
+      "anomalies": []
+    },
+    {
+      "id": "I-08",
+      "name": "Reintento seguro",
+      "status": "verified",
+      "detail": "particiones con lectura final completa: 1; cada id es una sola escritura",
+      "anomalies": []
+    },
+    {
+      "id": "AI-04",
+      "name": "Límite de visibilidad",
+      "status": "verified",
+      "detail": "39 muestras; 1 veces una líder nueva empezó por debajo de la anterior",
+      "anomalies": []
+    }
+  ]
+}

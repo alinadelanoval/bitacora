@@ -1,0 +1,63 @@
+{
+  "workload": {
+    "name": "W6-RF4-CHURN",
+    "description": "Como W6-RF4-GRUPO, y cada 5 s sale un consumidor del grupo, por turno, y vuelve 5 s después.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 43,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3,
+    "churn_ms": 5000
+  },
+  "endpoint": "127.0.0.1:21407,127.0.0.1:21408,127.0.0.1:21409,127.0.0.1:21410,127.0.0.1:21411",
+  "commit": "e4eafbd",
+  "started": "2026-12-28T11:56:20.294455634Z",
+  "duration_s": 43.001165615,
+  "writes": {
+    "ok": 67591
+  },
+  "errors": {},
+  "throughput_ok_per_s": 1571.8411125214334,
+  "latency_ok": {
+    "count": 67591,
+    "p50_ms": 2.369,
+    "p95_ms": 3.233,
+    "p99_ms": 4.126,
+    "max_ms": 1001.856
+  },
+  "probe_passes": 126,
+  "probe_errors": 0,
+  "consumer_reads": 67591,
+  "producer_attempts": 51344,
+  "producer_batches": 51344,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 22531,
+      "records": 22531
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 22530,
+      "records": 22530
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 22530,
+      "records": 22530
+    }
+  ]
+}

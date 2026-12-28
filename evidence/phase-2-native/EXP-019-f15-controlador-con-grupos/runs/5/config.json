@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f15-cae-el-controlador.txt",
+  "workload": "tools/loadgen/workloads/w6-rf4-grupo.json",
+  "nodes": 5,
+  "duration": 45,
+  "commit": "e4eafbd",
+  "started": "2026-12-28T12:04:46Z"
+}
