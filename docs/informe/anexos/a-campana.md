@@ -11,7 +11,7 @@ Cada experimento provoca un fallo o una carga concretos y comprueba una afirmaci
 
 ## En conjunto
 
-En las 105 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 040, 041 y 050 a 052), no aparece ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada en el log (I-08). En las 45 con grupo de consumidores (EXP-030 a 035, 038, 040 y 041) tampoco se salta ni se pierde ninguna posición de consumo (I-06), y ninguna partición tiene dos lectores a la vez (I-07). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
+En las 120 ejecuciones de la campaña con el Checker y el código sin cambios (EXP-010 a 019, 030 a 038, 040, 041 y 050 a 052; de EXP-017, solo el control), no aparece ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada en el log (I-08). En las 55 con grupo de consumidores (EXP-018, 019, 030 a 035, 038, 040 y 041) tampoco se salta ni se pierde ninguna posición de consumo (I-06), y ninguna partición tiene dos lectores a la vez (I-07). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
 
 ## Fallos de un nodo o de la red
 
@@ -47,6 +47,8 @@ En las 105 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 
 | [EXP-037](../../../evidence/phase-2-native/EXP-037-f16-sobrecarga-sostenida/record.md) | Sobrecarga sostenida | El límite rechaza sin escribir y protege a las aceptadas | `verified`; del 0,8 % al 1 % rechazado; ~24 000 escrituras/s con p99 de 11 ms; p99 del rechazo de 10 ms (predicho: menos de 5 ms) |
 | [EXP-038](../../../evidence/phase-2-native/EXP-038-f17-amplificacion-por-reintentos/record.md) | Cae la líder y se cuentan los reintentos | El presupuesto acota los reintentos durante una caída | `verified`; de 11 a 15 reintentos por ejecución, amplificación de 1,0004 |
 | [EXP-039](../../../evidence/phase-2-native/EXP-039-f21-replica-autenticada/record.md) | Se reenvía una petición capturada | La identidad de productor impide escribir una petición capturada | Ningún reenvío con identidad se escribe; sin ella, todos |
+| [EXP-018](../../../evidence/phase-2-native/EXP-018-f18-entran-y-salen-consumidores/record.md) | Entran y salen consumidores cada 5 s | Un solo lector por partición, que sigue donde lo dejó el anterior | `verified`; ninguna relectura; una partición cambia de lector en 1,8 s como mucho |
+| [EXP-019](../../../evidence/phase-2-native/EXP-019-f15-controlador-con-grupos/record.md) | Cae el controlador con un grupo activo | El reparto y el progreso del grupo sobreviven | `verified`; controlador nuevo en 0,5 a 0,8 s; ningún reparto ni relectura |
 | [EXP-040](../../../evidence/phase-2-native/EXP-040-reinicio-de-consumidor/record.md) | Un consumidor muere sin confirmar | Cada partición se retoma desde lo confirmado | `verified`; unas 300 relecturas; una partición hasta 19,6 s sin consumir |
 | [EXP-041](../../../evidence/phase-2-native/EXP-041-f07-grupo-con-un-nodo-aislado/record.md) | Como EXP-033, con el cliente corregido | Un nodo aislado del controlador ya no deja al grupo sin latidos | `verified`; ninguna expulsión ni relectura, frente a la expulsión de todo el grupo en EXP-033 |
 
@@ -61,15 +63,18 @@ En las 105 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 
 | [EXP-005](../../../evidence/phase-2-native/EXP-005-raft-processes/record.md) | Raft con procesos | Matar al líder o a todos no pierde comandos | Ningún comando perdido |
 | [EXP-006](../../../evidence/phase-2-native/EXP-006-f20-operacion-no-autorizada/record.md) | Llamadas sin permiso | Una operación sin permiso no cambia nada | Rechazada sin efecto |
 
-## Preparados, sin ejecutar
+## Sin el mecanismo principal
 
-La predicción de estos tres ya está publicada; falta ejecutarlos.
+| EXP | Qué se provoca | Qué se afirma | Resultado |
+|---|---|---|---|
+| [EXP-017](../../../evidence/phase-2-native/EXP-017-sin-esperar-al-isr/record.md) | Cae la líder con dos seguidoras atrasadas, con la espera al ISR y sin ella | Esperar al ISR es lo que evita perder confirmadas | Con la espera, `verified`. Sin ella, I-03 `violated` en las cinco: faltan de 37 000 a 45 000 (predicho: de 100 a 3000), y en dos hay además dos historias (predicho: en todas) |
 
-| EXP | Qué se provoca |
-|---|---|
-| [EXP-017](../../../evidence/phase-2-native/EXP-017-sin-esperar-al-isr/record.md) | Cae la líder y no se espera al ISR: el Checker debe detectar la pérdida |
-| [EXP-018](../../../evidence/phase-2-native/EXP-018-f18-entran-y-salen-consumidores/record.md) | Entran y salen consumidores |
-| [EXP-019](../../../evidence/phase-2-native/EXP-019-f15-controlador-con-grupos/record.md) | Cae el controlador con grupos activos |
+## Escenarios del curso que no aplican
+
+| Escenario | Qué prueba | Por qué no aplica |
+|---|---|---|
+| F13 y F14, fallo del coordinador o de un participante durante 2PC | Que una transacción entre varios participantes termine igual en todos | No hay transacciones entre particiones ([requisitos](../../requirements.md)): cada lote se escribe en una sola partición y lo confirma su ISR. No existe una fase de preparación en la que un nodo pueda quedar bloqueado |
+| F19, actualizaciones CRDT desconectadas | Que réplicas que aceptan cambios por separado acaben iguales al juntarlos | Solo acepta escrituras la líder de cada partición. Una réplica aislada no confirma con `acks=all`, y al volver trunca lo que la líder no tiene, en lugar de fusionarlo (EXP-033) |
 
 ## Comparación con el prototipo
 
