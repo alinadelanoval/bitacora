@@ -116,10 +116,17 @@ repetición tenga efecto es la propia operación:
   petición con el mismo identificador no crea un segundo tema ni aplica dos
   veces el cambio.
 - `Produce` con identidad de productor (perfil completo) se deduplica por la
-  identidad y la secuencia del lote: una repetición no escribe dos veces.
-  Mientras esa deduplicación no esté implementada, un `Produce` repetido sin
-  identidad de productor sí escribe una segunda copia, como permite el
-  contrato para los lotes sin identidad.
+  identidad y la secuencia del lote. La líder recuerda los cinco últimos lotes
+  de cada productor en cada partición. Un reenvío de uno de ellos no se
+  escribe: recibe `DUPLICATE_SEQUENCE` con el offset original. Uno más antiguo
+  se rechaza con `OUT_OF_ORDER_SEQUENCE`, y tampoco se escribe.
+- Un `Produce` sin identidad de productor sí escribe una copia más con cada
+  reenvío, como permite el contrato para los lotes sin identidad.
+
+[El experimento de la réplica autenticada](../evidence/phase-2-native/EXP-039-f21-replica-autenticada/record.md)
+lo comprueba con un segundo cliente que tiene el token de productor y reenvía
+cada petición cinco veces. Con identidad, ninguno de los 500 reenvíos de sus
+cinco ejecuciones se escribió; sin ella, se escribieron todos.
 
 ## Qué queda fuera
 
