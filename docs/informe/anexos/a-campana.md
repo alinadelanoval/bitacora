@@ -43,6 +43,7 @@ En las 100 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 
 | [EXP-017](../../../evidence/phase-2-native/EXP-017-sin-esperar-al-isr/record.md) | F15 sin esperar al ISR: el Checker debe detectar la pérdida | Ejecutarlo |
 | [EXP-018](../../../evidence/phase-2-native/EXP-018-f18-entran-y-salen-consumidores/record.md) | F18, entran y salen consumidores | Ejecutarlo |
 | [EXP-019](../../../evidence/phase-2-native/EXP-019-f15-controlador-con-grupos/record.md) | F15, cae el controlador con grupos activos | Ejecutarlo |
+| [EXP-041](../../../evidence/phase-2-native/EXP-041-f07-grupo-con-un-nodo-aislado/record.md) | F7 con el arreglo de los latidos: el grupo no es expulsado | Ejecutarlo |
 
 ## Comparación con el prototipo
 
