@@ -1,7 +1,8 @@
 # D. Decisiones
 
 Las decisiones de arquitectura están en [`../../decisions/`](../../decisions/README.md),
-una por ADR. Este anexo resume las que condicionan las partes 1 a 5.
+cada una en su registro (ADR), con las alternativas que se descartaron. Esta tabla
+dice dónde se explica cada una en el informe.
 
 | ADR | Decisión | Dónde se explica |
 |---|---|---|
@@ -21,3 +22,9 @@ una por ADR. Este anexo resume las que condicionan las partes 1 a 5.
 | [ADR-014](../../decisions/ADR-014-eleccion-de-lider-al-cercar.md) | Al cercar un nodo, sus particiones reciben otra líder del ISR con la época siguiente | Partes 4 y 5; ficha del controlador |
 | [ADR-015](../../decisions/ADR-015-copia-por-la-direccion-interna.md) | La copia entre réplicas usa la dirección interna | Parte 2 |
 | [ADR-016](../../decisions/ADR-016-coordinador-en-el-controlador.md) | Los grupos los coordina el controlador activo | Ficha del coordinador de grupos |
+| [ADR-017](../../decisions/ADR-017-epoca-de-lider-en-produce-y-fetch.md) | Cada escritura y cada lectura llevan la época de la líder, y otra época se rechaza | Parte 4, paso 2; ficha del servidor |
+| [ADR-018](../../decisions/ADR-018-isr-dinamico.md) | La líder decide qué réplicas están al día y el controlador lo registra | Parte 5; ficha de replicación |
+| [ADR-019](../../decisions/ADR-019-productor-idempotente.md) | Cada réplica recuerda los últimos lotes de cada productor para reconocer un reintento | Parte 4; ficha del productor |
+| [ADR-020](../../decisions/ADR-020-limite-de-escrituras-en-espera.md) | Un nodo saturado rechaza escrituras en el acto, sin escribir nada | Parte 4, paso 2; ficha del servidor |
+| [ADR-021](../../decisions/ADR-021-truncamiento-por-epoca.md) | Una réplica que vuelve borra lo que la líder no tiene antes de copiar | Parte 5; ficha de replicación |
+| [ADR-022](../../decisions/ADR-022-plazos-de-reconexion.md) | Un nodo espera como mucho cerca de 1 s antes de volver a conectar con otro que ha caído | Anexo A (EXP-016, EXP-052) |

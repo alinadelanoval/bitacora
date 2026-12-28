@@ -129,6 +129,10 @@ sobre un `Consumer`:
   particiones que tiene. Guarda la asignación que recibe. Mientras le toca una
   partición que otro aún no ha dejado, late cada 200 ms para tomarla en cuanto
   quede libre; un latido que no cambia nada no escribe en los metadatos.
+- **Nodo que no contesta.** Las llamadas de grupo, como `InitProducerId`, las
+  atiende cualquier nodo. Mientras quedan otros por probar, cada uno tiene como
+  mucho la mitad del plazo que queda, y la llamada siguiente empieza por el
+  último que respondió.
 - **Reparto en `Poll`.** Antes de leer, en la goroutine de quien consume,
   `Poll` confirma la posición de las particiones que debe dejar y deja de
   leerlas, empieza las nuevas en su offset confirmado o, si no hay, en el

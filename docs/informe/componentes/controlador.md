@@ -3,7 +3,8 @@
 ## Responsabilidad
 
 Lleva la membresía del clúster y decide quién lidera cada partición: registra
-los nodos, vigila sus sesiones, cerca a los que dejan de latir, elige una líder
+los nodos, vigila sus sesiones, cerca a los que dejan de latir (los declara no
+disponibles), elige una líder
 nueva cuando la anterior queda cercada, crea los temas y asigna los
 identificadores de productor. Todas sus decisiones se escriben en el log de
 metadatos. No toca los datos de las particiones.
@@ -34,7 +35,7 @@ cada nodo, el `Agent` registra el proceso y envía su latido.
 ## Dependencias y protocolo
 
 Depende del log de metadatos para leer la imagen y escribir sus decisiones, y de
-los agentes para saber qué nodos viven. Los agentes latén cada segundo; si un
+los agentes para saber qué nodos viven. Los agentes laten cada segundo; si un
 nodo no responde, prueban el siguiente y siguen las redirecciones
 `NOT_CONTROLLER`.
 

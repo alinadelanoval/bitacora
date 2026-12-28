@@ -1,7 +1,8 @@
 # C. Comparación con el prototipo Ray
 
-Las dos versiones, con la misma carga (W5, tres réplicas, `acks=all`), los mismos
-fallos y la misma máquina. Los datos y los registros están en
+Las dos versiones se midieron con los mismos fallos, en la misma máquina y con la
+misma carga: cuatro escritores simultáneos sobre una partición de tres réplicas,
+con `acks=all`. Los datos y los registros están en
 [`evidence/phase-3-comparison/`](../../../evidence/phase-3-comparison/README.md).
 
 ## Resultados
@@ -22,8 +23,8 @@ En las 45 ejecuciones, el Checker no encuentra ninguna escritura confirmada que
 falte (I-03) ni ninguna otra anomalía en I-01, I-02, I-04 e I-08.
 
 **La versión Go rinde más y gasta menos; el prototipo se recupera antes.** En Ray,
-llamar a un proceso muerto falla en seguida, y eso inicia el cambio de líder. La versión Go lo deduce de 6 s sin
-latidos, sin depender de nadie que se lo diga.
+llamar a un proceso muerto falla en seguida, y eso inicia el cambio de líder. La
+versión Go lo deduce de 6 s sin latidos, sin depender de nadie que se lo diga.
 
 ## Mecanismos: lo que hacía Ray y lo que hace ahora el proyecto
 

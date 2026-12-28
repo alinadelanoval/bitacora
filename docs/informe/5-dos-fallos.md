@@ -19,8 +19,9 @@ La tabla supone el ISR completo cuando ocurren los fallos. Si ya faltaba una
 réplica, puede quedar una sola: lo confirmado se conserva, pero las escrituras
 se rechazan con `NOT_ENOUGH_REPLICAS` hasta que vuelva otra.
 
-Los pares se agrupan por el papel de los nodos que caen. El controlador es uno
-de los cinco, así que puede coincidir con cualquiera de los otros papeles.
+La tabla siguiente agrupa los pares por el papel de los nodos que caen. El
+controlador es uno de los cinco, así que puede coincidir con cualquiera de los
+otros papeles.
 
 | Par que falla | Por qué se comporta así | Qué observa el cliente | Experimento |
 |---|---|---|---|
@@ -30,13 +31,15 @@ de los cinco, así que puede coincidir con cualquiera de los otros papeles.
 | El controlador y una seguidora | Igual, pero la líder de la partición no cambia | Sin confirmaciones hasta que el controlador nuevo cerca a la seguidora | Sin experimento propio: combina los casos de EXP-050 y EXP-052 |
 | Una réplica y el nodo sin réplica | Para la partición es un solo fallo; Raft conserva tres votantes | Lo mismo que con una caída | Caída de una seguidora (EXP-010) y de la líder (EXP-015), sin pérdidas |
 
-Los tiempos salen de dos plazos: 6 s sin latidos para cercar a un nodo y, si cae
-el controlador, una elección de Raft.
+Los tiempos salen de dos plazos: los 6 s sin latidos que el controlador espera
+antes de cercar a un nodo, es decir, de darlo por caído, y, si el que cae es el
+propio controlador, lo que tarda Raft en elegir otro.
 
 ## Un par representativo, paso a paso
 
-La escritura de la [parte 4](4-extremo-a-extremo.md) en `pedidos-0`, con líder
-`n1` en la época 1 e ISR `n1`, `n2`, `n3`, `n4`. El controlador es `n5`. `n1` y
+Se retoma la escritura de la [parte 4](4-extremo-a-extremo.md) en `pedidos-0`, con
+`n1` como líder en la época 1 y las cuatro réplicas en el ISR. El controlador es
+`n5`. `n1` y
 `n5` caen a la vez cuando el lote 120–121 está en `n1` y `n2`, pero no en `n3`
 ni en `n4`. Hasta el 119 está confirmado y en las cuatro réplicas.
 
@@ -62,9 +65,11 @@ que le faltan. `n1` vuelve como seguidora, aunque antes fuera la líder:
 
 ## Cómo se comprueba
 
-Cada escenario arranca cinco procesos, aplica la carga W5 con cuatro réplicas
-durante 30 s y provoca las dos caídas a los 5 s. El LoadGen anota la respuesta a
-cada escritura y, al final, lee el log entero; el Checker compara las dos cosas.
+Cada escenario arranca cinco procesos y los somete durante 30 s a cuatro
+escritores simultáneos, sobre una partición con cuatro réplicas. A los 5 s, dos
+procesos se matan a la vez. Dos herramientas del proyecto hacen la comprobación:
+el generador de carga (LoadGen) anota la respuesta a cada escritura y, al final,
+lee el log entero; el verificador (Checker) compara las dos cosas.
 
 ```sh
 go run ./scripts/experiments/scenario \
