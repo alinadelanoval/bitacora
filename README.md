@@ -90,16 +90,46 @@ python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/prueba --
 | `BITACORA_REPLICATION_TIMEOUT_MS` | `2000` | Cuánto espera la líder a una seguidora antes de sacarla del ISR |
 | `BITACORA_REPLICA_TASK_RETRIES` | `0` | `max_task_retries` de las réplicas; distinto de 0 solo para medir sus efectos (EXP-003) |
 
-`make cluster` y `make stop` arrancan y detienen el esqueleto de la versión Go
-(`cmd/bitacorad`), que todavía no implementa el servicio: no son el prototipo.
+## Cómo ejecutar la versión Go (Fases 2 y 3)
+
+No necesita Ray ni Python para funcionar; los scripts que la arrancan sí usan
+Python 3. Arranca cinco nodos en esta máquina, crea un tema y consulta el estado:
+
+```sh
+make cluster                                   # cinco procesos bitacorad, con autenticación
+export BITACORA_TOKEN=$(cat data/dev/cluster/auth/admin.token)
+go run ./cmd/bitacora topics create pedidos --partitions 3 --replication-factor 4 --addr 127.0.0.1:9101
+go run ./cmd/bitacora topics describe pedidos --addr 127.0.0.1:9101
+make stop
+```
+
+La [CLI](cmd/bitacora/README.md) y el [clúster local](scripts/dev/README.md) tienen
+su propia guía.
+
+**Comprobarla:**
+
+```sh
+make contract-native        # la suite del contrato contra cinco nodos, perfil básico
+make contract-native-auth   # lo mismo con autenticación, perfil completo
+go test ./tests/faults      # caídas, pausas y cortes de red con procesos reales (~4 min)
+```
+
+**Repetir un experimento,** por ejemplo la caída simultánea del controlador y la
+líder:
+
+```sh
+go run ./scripts/experiments/scenario \
+  -scenario scripts/experiments/scenarios/dos-fallos-controlador-y-lider.txt \
+  -workload tools/loadgen/workloads/w5-rf4.json -out evidence/local/prueba
+```
 
 ## Fases y entregas
 
 | Fase | Peso | Resultado esperado | Entrega | Estado |
 |---|---:|---|---|---|
 | 1. Prototipo con Ray | 15 % | Prototipo funcional, contrato, arquitectura, mapa real de dependencias, pruebas de conformidad y experimento inicial | Implementación con Ray: 1/12/2026 | Cerrada; contrato congelado en `contract-v1.0` ([entrega](docs/phase-1-ray/README.md)) |
-| 2. Rediseño nativo en Go | 50 % | Mismo contrato observable sin Ray como dependencia de ejecución; decisiones justificadas y pruebas | Informe de arquitectura sin Ray: 1/1/2027 | En diseño |
-| 3. Verificación y defensa | 35 % | Campaña reproducible, comparación Ray/Go, análisis de garantías e informe/defensa | Examen final, según el calendario oficial | — |
+| 2. Rediseño nativo en Go | 50 % | Mismo contrato observable sin Ray como dependencia de ejecución; decisiones justificadas y pruebas | Informe de arquitectura sin Ray: 1/1/2027 | Implementada; supera la suite del contrato en los dos perfiles ([informe](docs/informe/README.md)) |
+| 3. Verificación y defensa | 35 % | Campaña reproducible, comparación Ray/Go, análisis de garantías e informe/defensa | Examen final, según el calendario oficial | Campaña y comparación hechas, salvo tres experimentos ([resultados](docs/informe/anexos/a-campana.md)); falta la defensa |
 
 Las fechas y la forma de entrega oficiales están en la
 [metodología del proyecto](https://matcom.github.io/distributed-systems-2026/projects/methodology/).
@@ -112,8 +142,9 @@ prototype/                 Prototipo Python/Ray de Fase 1
 cmd/bitacorad/              Servidor nativo Go
 cmd/bitacora/               CLI del proyecto
 internal/{record,storage,
-  replica,producer,metadata,
-  group,auth,server}/        Componentes internos Go
+  replica,raft,metadata,
+  controller,assign,group,
+  coordinator,auth,server}/  Componentes internos Go
 pkg/client/                 Cliente Go
 contracttest/               Contrato común contra Ray y Go
 tests/{integration,faults}/  Pruebas de sistema con procesos reales
@@ -124,11 +155,11 @@ evidence/                   Un directorio por experimento: registro y datos
 ```
 
 Los directorios de implementación incluyen README que describen la
-responsabilidad de cada componente. El código se añadirá conforme avancen las
-historias y queden definidas sus interfaces.
+responsabilidad de cada componente.
 
 ## Documentos clave
 
+- **[Informe de arquitectura](docs/informe/README.md): por dónde empezar**
 - [Requisitos y trazabilidad](docs/requirements.md)
 - [Contrato observable](docs/contract.md)
 - [Arquitectura nativa y protocolo interno](docs/architecture.md)
@@ -162,7 +193,6 @@ de ejecutar.
 ## Scaffold del repositorio
 
 Los directorios internos separan las responsabilidades de almacenamiento,
-replicación, metadatos, grupos, autenticación y servidor. Sus README describen
-la función prevista de cada componente; su implementación avanzará junto con
-las historias correspondientes. La API y su comportamiento deben mantenerse
+replicación, consenso, metadatos, grupos, autenticación y servidor, y sus README
+describen cada componente. La API y su comportamiento deben mantenerse
 alineados con los requisitos, el contrato y las pruebas.

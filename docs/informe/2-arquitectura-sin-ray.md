@@ -23,6 +23,57 @@ Cada proceso abre dos direcciones:
 
 Los servicios internos exigen el token de clúster, que un cliente no tiene.
 
+El diagrama muestra el clúster con una partición, `pedidos-0`. Cada recuadro es un
+nodo con su único proceso, `bitacorad`. El controlador y la
+líder están aquí en nodos distintos, pero cualquier nodo puede tener cualquiera de
+los dos papeles, o los dos a la vez.
+
+```mermaid
+flowchart TB
+    subgraph clientes["Clientes (fuera del clúster)"]
+        direction LR
+        P["Productor"]
+        C["Consumidores<br/>de un grupo"]
+        A["Administración<br/>(CLI)"]
+    end
+    subgraph n1["n1 (bitacorad)"]
+        N1["Líder de pedidos-0<br/>Votante de Raft"]
+        D1[("Disco")]
+    end
+    subgraph n2["n2 (bitacorad)"]
+        N2["Seguidora de pedidos-0<br/>Votante de Raft"]
+        D2[("Disco")]
+    end
+    subgraph n3["n3 (bitacorad)"]
+        N3["Seguidora de pedidos-0<br/>Votante de Raft"]
+        D3[("Disco")]
+    end
+    subgraph n4["n4 (bitacorad)"]
+        N4["Seguidora de pedidos-0<br/>Votante de Raft"]
+        D4[("Disco")]
+    end
+    subgraph n5["n5 (bitacorad)"]
+        N5["Controlador y<br/>coordinador de grupos<br/>Líder de Raft"]
+        D5[("Disco")]
+    end
+    P -->|"Produce"| N1
+    C -->|"Fetch"| N1
+    C -->|"Heartbeat, CommitOffsets<br/>(por cualquier nodo)"| N5
+    A -->|"CreateTopic<br/>(por cualquier nodo)"| N5
+    N2 & N3 & N4 -->|"ReplicaFetch"| N1
+    N5 <-.->|"Raft, latidos y registro"| N1 & N2 & N3 & N4
+    N1 --- D1
+    N2 --- D2
+    N3 --- D3
+    N4 --- D4
+    N5 --- D5
+```
+
+Las flechas continuas son el plano de datos y las peticiones de los clientes; las
+discontinuas, el plano de control. Cada nodo tiene su propio disco y no comparte
+memoria con los demás: todo lo que se dicen va por gRPC. En el disco de `n5` solo
+hay metadatos, porque no es réplica de esta partición.
+
 ### Plano de control
 
 El plano de control decide quién hace qué. El controlador escribe cada decisión en

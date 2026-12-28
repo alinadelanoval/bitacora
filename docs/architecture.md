@@ -76,11 +76,12 @@ pkg/client/            Cliente público
 internal/record/       Modelo de registro
 internal/storage/      Log de partición y almacenamiento
 internal/replica/      Replicación y liderazgo de particiones
-internal/metadata/     Metadatos y coordinación del clúster
+internal/raft/         Consenso para el log de metadatos
+internal/metadata/     Metadatos y su imagen
 internal/controller/   Registro de nodos, sesiones y cercado
 internal/assign/       Reparto de réplicas y líderes de un tema nuevo
-internal/producer/      Identidad, secuencias y confirmación de escrituras
-internal/group/        Membresía, asignación y offsets
+internal/group/        Reglas de reparto de un grupo
+internal/coordinator/  Sesiones y progreso de los grupos
 internal/auth/         Autenticación y autorización por token (docs/confianza.md)
 internal/server/       Servicios y transporte
 tests/                 Pruebas funcionales, distribuidas, de fallos y carga
@@ -88,15 +89,14 @@ tools/                 Verificación de invariantes y generación de carga
 ```
 
 Las carpetas representan las fronteras funcionales del proyecto; los README
-de cada componente delimitan su responsabilidad hasta que comience su
-implementación.
+de cada componente delimitan su responsabilidad.
 
 ### Despliegue de referencia
 
-La configuración distribuida de referencia utiliza tres procesos
+La configuración distribuida de referencia utiliza cinco procesos
 `bitacorad`. Cada proceso participa en el grupo Raft de metadatos y puede
-alojar líderes o réplicas de particiones. El factor de replicación 3 y el
-mínimo de 2 réplicas sincronizadas permiten evaluar la pérdida de un nodo sin
+alojar líderes o réplicas de particiones. El factor de replicación 4 y el
+mínimo de 2 réplicas sincronizadas permiten perder dos nodos a la vez sin
 perder escrituras confirmadas con `acks=all`. El clúster se ejecuta localmente
 de forma reproducible; la CLI opera como proceso independiente.
 
@@ -146,44 +146,43 @@ datos que le faltan antes de volver a considerarse sincronizada.
 
 ## Protocolo interno
 
-El protocolo entre nodos es independiente de la API de clientes. Para cada
-mensaje interno, documentar su emisor y receptor, el cambio de estado que
-produce, el orden requerido, el timeout, la política de reintento y el
-comportamiento ante una respuesta perdida.
+El protocolo entre nodos es independiente de la API de clientes. Va por la
+dirección interna y exige el token de clúster.
 
-| Flujo | Emisor → receptor | Efecto | Fallo y recuperación |
+| Mensaje | Emisor → receptor | Efecto | Si falla o se pierde la respuesta |
 |---|---|---|---|
-| Replicación de datos | Seguidor → líder | Solicita registros posteriores a la última posición local | Reintentar desde la siguiente posición faltante; el líder valida época y posición. |
-| Estado de réplica | Líder → plano de control | Informa progreso y elegibilidad de la réplica | Una réplica que deja de cumplir los límites de sincronización sale del conjunto activo. |
-| Coordinación | Nodo → grupo Raft | Propone un cambio de metadatos o estado de grupo | El cambio se considera efectivo al confirmarse por consenso. |
+| `RequestVote`, `PreVote`, `AppendEntries` | Nodo → nodo (Raft) | Eligen líder y copian el log de metadatos | Se repiten en el siguiente latido o elección; son idempotentes |
+| `Register` | Nodo → controlador | El nodo entra en el clúster con una época nueva | Prueba el siguiente nodo y lo repite |
+| `Heartbeat` | Nodo → controlador, cada 1 s | Renueva la sesión del nodo | Tras 6 s sin latido, el controlador lo cerca |
+| `ReplicaFetch` | Seguidora → líder | Pide lotes desde su final de log; ese offset confirma los anteriores | Espera 1 s y vuelve a pedir desde el mismo offset |
+| `OffsetForLeaderEpoch` | Seguidora → líder nueva | Pregunta dónde truncar antes de copiar | Se repite; no cambia nada en la líder |
+| `AlterPartition` | Líder → controlador | Saca o readmite una réplica en el ISR | Se repite cada 1 s; una petición con una época antigua se rechaza |
+| Reenvío de temas, identidades y grupos | Nodo → controlador | Lleva la petición de un cliente a quien decide | Se repite hasta 10 s con el controlador vigente |
 
-Completar y ajustar esta tabla a los mensajes realmente implementados. Las
-decisiones que afecten al comportamiento externo deben mantenerse también en
-[`contract.md`](contract.md), sin duplicar allí los detalles internos.
+El detalle de cada componente está en el [informe](informe/componentes/README.md).
 
 ## Propiedades de arquitectura
 
 Propiedades que dependen de un mecanismo concreto. Cada una **sostiene** uno o
-más invariantes del problema ([`requirements.md`](requirements.md#invariantes-del-problema))
-y se vuelve exigible cuando se acepta el ADR que la activa; hasta entonces es
-una propuesta de diseño, no una garantía.
+más invariantes del problema ([`requirements.md`](requirements.md#invariantes-del-problema)).
+Las once están implementadas.
 
-| ID | Propiedad | Mecanismo previsto | Sostiene | Decisión que la activa | Estado | Verificación |
-|---|---|---|---|---|---|---|
-| AI-01 | Una época antigua no modifica el estado del líder vigente. | Validación de época en operaciones de datos y de control | I-04 | ADR: elección de líder y cercado | Propuesta | Aislar y reincorporar al líder anterior |
-| AI-02 | Como máximo un nodo acepta escrituras por (partición, época). | Época replicada por consenso | I-04 | ADR: elección de líder y cercado | Propuesta | Logs de cambios de rol: nunca dos líderes con la misma época |
-| AI-03 | Una réplica solo cuenta para la confirmación si posee el prefijo requerido del log. | Conjunto de réplicas sincronizadas | I-03, I-04 | ADR: confirmación y réplicas sincronizadas | Propuesta | Réplica retrasada y reingreso al conjunto |
-| AI-04 | Un consumidor solo lee hasta el límite de visibilidad: nunca lee un registro que luego desaparece. | Límite de visibilidad (high watermark) | I-03, I-02 | ADR: visibilidad de lecturas | Propuesta | Lecturas durante cambios de líder frente a la lectura final |
-| AI-05 | Un seguidor elimina los registros no confirmados del líder anterior antes de replicar. | Truncamiento por época | I-03, I-04 | [ADR-021](decisions/ADR-021-truncamiento-por-epoca.md) | Propuesta | Cadena de dos caídas seguidas |
-| AI-06 | El estado de metadatos confirmado no diverge entre nodos. *Election Safety* y *State-Machine Safety* las garantiza la implementación propia de Raft y se verifican con pruebas y experimentos. | Replicación mediante Raft | I-07 | ADR: consenso para metadatos | Propuesta | Caídas y recuperación de miembros del clúster |
-| AI-07 | Un miembro con generación obsoleta no puede confirmar offsets. | Generación de grupo | I-07 | ADR: coordinación de grupos | Propuesta | Consumidor pausado más que la sesión |
-| AI-08 | Los offsets confirmados de un grupo no retroceden, salvo reinicio explícito con el grupo vacío. | Validación en el coordinador | I-06 | ADR: offsets de grupo | Propuesta | Secuencia de commits por grupo y partición |
-| AI-09 | Para cada clave, el orden de lectura coincide con el orden de confirmación. | Partición por clave | I-02 | ADR: partición por clave | Propuesta | Comparación por clave, un productor por clave |
-| AI-10 | La recuperación local no expone registros parciales como completos. | Formato verificable de segmentos | I-05 | ADR: formato de segmentos | Propuesta | Interrupciones y corrupción controlada |
-| AI-11 | El estado de deduplicación se reconstruye tras una recuperación o un cambio de líder. | Estado por identidad de productor, replicado con los lotes | I-08 | ADR: idempotencia de productor | Propuesta | Reintento tras `kill -9` y tras conmutación |
+| ID | Propiedad | Mecanismo | Sostiene | Decisión | Cómo se ha comprobado |
+|---|---|---|---|---|---|
+| AI-01 | Una época antigua no modifica el estado del líder vigente. | Validación de época en cada operación | I-04 | [ADR-014](decisions/ADR-014-eleccion-de-lider-al-cercar.md), [ADR-017](decisions/ADR-017-epoca-de-lider-en-produce-y-fetch.md) | EXP-012, EXP-033 y EXP-035: la líder aislada no confirma |
+| AI-02 | Como máximo un nodo acepta escrituras por (partición, época). | Época escrita en el log de metadatos | I-04 | [ADR-014](decisions/ADR-014-eleccion-de-lider-al-cercar.md) | EXP-015 y EXP-016; `tests/faults/failover_test.go` |
+| AI-03 | Una réplica solo cuenta para la confirmación si posee el prefijo requerido del log. | ISR y offset desde el que pide cada seguidora | I-03, I-04 | [ADR-013](decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md), [ADR-018](decisions/ADR-018-isr-dinamico.md) | EXP-011 y EXP-032. Falta EXP-017, que la desactiva |
+| AI-04 | Un consumidor solo lee hasta el límite de visibilidad: nunca lee un registro que luego desaparece. | High watermark | I-03, I-02 | [ADR-013](decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md) | Checker en EXP-030 a 038, 040 y 041 |
+| AI-05 | Un seguidor elimina los registros no confirmados del líder anterior antes de replicar. | Truncamiento por época | I-03, I-04 | [ADR-021](decisions/ADR-021-truncamiento-por-epoca.md) | EXP-014, EXP-016 y EXP-033; `tests/faults/truncation_test.go` |
+| AI-06 | El estado de metadatos confirmado no diverge entre nodos. *Election Safety* y *State-Machine Safety* las garantiza la implementación propia de Raft y se verifican con pruebas y experimentos. | Raft propio | I-07 | [ADR-004](decisions/ADR-004-raft-propio-para-los-metadatos.md) | EXP-004 y EXP-005; `tests/faults/raft_test.go` |
+| AI-07 | Un miembro con generación obsoleta no puede confirmar offsets. | Época de miembro | I-07 | [ADR-016](decisions/ADR-016-coordinador-en-el-controlador.md) | EXP-033, EXP-035 y EXP-040 |
+| AI-08 | Los offsets confirmados de un grupo no retroceden, salvo reinicio explícito con el grupo vacío. | Validación en el coordinador y en los metadatos | I-06 | [ADR-016](decisions/ADR-016-coordinador-en-el-controlador.md) | `internal/coordinator/offsets_test.go`, `internal/metadata/group_test.go` |
+| AI-09 | Para cada clave, el orden de lectura coincide con el orden de confirmación. | El cliente elige la partición con el hash de la clave y tiene un lote en curso por partición | I-02 | Sin ADR | `pkg/client/partitioner_test.go`, `tests/faults/producer_test.go` |
+| AI-10 | La recuperación local no expone registros parciales como completos. | Lotes con CRC, recorridos al abrir | I-05 | [ADR-001](decisions/ADR-001-formato-de-lote-en-el-contrato.md) | `internal/storage/recovery_test.go`: 100 `kill -9` y cortes en cada byte |
+| AI-11 | El estado de deduplicación se reconstruye tras una recuperación o un cambio de líder. | Tabla de productores en cada réplica | I-08 | [ADR-019](decisions/ADR-019-productor-idempotente.md) | EXP-034 y EXP-039; `tests/faults/idempotence_test.go` |
 
-Los límites de fallo, el mecanismo implementado y el resultado de la prueba
-deben acompañar cada propiedad cuando su ADR se acepte. Las propiedades
+Los límites de cada una están en el
+[análisis de garantías](informe/anexos/b-garantias.md). Las propiedades
 observables por el cliente se definen en el contrato y en los invariantes del
 problema.
 
