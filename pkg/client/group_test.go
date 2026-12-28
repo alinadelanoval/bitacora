@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"sync"
 	"testing"
@@ -586,4 +587,53 @@ func TestGroupConsumer_Abort_NeitherCommitsNorLeaves(t *testing.T) {
 		t.Fatal("sigue latiendo tras Abort")
 	}
 	g.Close() // no hace nada
+}
+
+// silentAddr acepta conexiones y no contesta nunca, como un nodo pausado o uno
+// vivo que retiene cada llamada intentando reenviarla a un controlador al que
+// no llega.
+func silentAddr(t *testing.T) string {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lis.Close() })
+	go func() {
+		for {
+			c, err := lis.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { c.Close() })
+		}
+	}()
+	return lis.Addr().String()
+}
+
+// Si el primer nodo de la lista retiene los latidos, el miembro late a través
+// del siguiente y después va directo a él: no se queda sin latir hasta que lo
+// expulsan (EXP-033).
+func TestGroupConsumer_FirstNodeNeverAnswers_BeatsThroughTheNext(t *testing.T) {
+	fc, fg := groupBench(t, 0)
+	g, err := NewGroupConsumer(GroupConsumerConfig{
+		ConsumerConfig: ConsumerConfig{Seeds: []string{silentAddr(t), fc.nodes[0].addr}, MaxWait: 20 * time.Millisecond},
+		Group:          "g", Topics: []string{"t"}, MemberID: "m1", RequestTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Close() })
+	start := time.Now()
+	waitUntil(t, "el primer latido", func() bool { return len(fg.beatsSent()) > 0 })
+	if d := time.Since(start); d > 900*time.Millisecond {
+		t.Fatalf("primer latido a los %v: el nodo callado se quedó con todo el plazo de 1 s", d)
+	}
+	// Con un intervalo de 20 ms y el nodo que respondió en primer lugar, en
+	// medio segundo caben muchos latidos; esperando 0,5 s al callado en cada
+	// uno, como mucho uno.
+	before := len(fg.beatsSent())
+	time.Sleep(500 * time.Millisecond)
+	if n := len(fg.beatsSent()) - before; n < 5 {
+		t.Fatalf("%d latidos en 500 ms con un intervalo de 20 ms; se sigue esperando al nodo callado", n)
+	}
 }

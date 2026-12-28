@@ -102,21 +102,26 @@ const (
 	outcomeUnknown                 // puede estar en el log, o la líder no acepta su secuencia
 )
 
-// initProducerID pide una identidad a los nodos conocidos y a las semillas,
-// en ese orden, con el mismo request_id: la petición es idempotente, así que
-// repetirla en otro nodo no gasta otra identidad.
+// initProducerID pide una identidad al último nodo que respondió, a los nodos
+// conocidos y a las semillas, en ese orden, con el mismo request_id: la
+// petición es idempotente, así que repetirla en otro nodo no gasta otra
+// identidad. Mientras quedan otros, cada nodo tiene como mucho la mitad del
+// plazo que queda (nodeContext).
 func (s *identities) initProducerID(ctx context.Context) (producerID, error) {
 	b := make([]byte, 16)
 	rand.Read(b)
 	req := &pb.InitProducerIdRequest{RequestId: "pid-" + hex.EncodeToString(b)}
 	var lastErr error
-	for _, addr := range s.meta.targets() {
+	targets := s.meta.anyTargets()
+	for i, addr := range targets {
 		conn, err := s.meta.conns.get(addr)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		resp, err := pb.NewAdminClient(conn).InitProducerId(ctx, req)
+		nctx, cancel := nodeContext(ctx, i == len(targets)-1)
+		resp, err := pb.NewAdminClient(conn).InitProducerId(nctx, req)
+		cancel()
 		if code := status.Code(err); code == codes.Unimplemented || code == codes.PermissionDenied {
 			// La implementación no da identidades (perfil básico) o no a este token.
 			return producerID{}, fmt.Errorf("InitProducerId: %w", err)
@@ -128,6 +133,7 @@ func (s *identities) initProducerID(ctx context.Context) (producerID, error) {
 			}
 			continue
 		}
+		s.meta.answeredBy(addr)
 		if err := check("InitProducerId", resp.GetError()); err != nil {
 			return producerID{}, err
 		}
