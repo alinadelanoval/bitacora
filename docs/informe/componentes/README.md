@@ -2,7 +2,8 @@
 
 Cada componente tiene una ficha con los mismos apartados: responsabilidad,
 ubicación, entradas y salidas, estado, dependencias y protocolo, cómo decide,
-por qué este diseño y qué hace ante un fallo.
+por qué este diseño y qué hace ante un fallo. Cada una se puede leer por separado;
+los términos comunes están en el [vocabulario](../README.md#vocabulario).
 
 | Componente | Ficha |
 |---|---|

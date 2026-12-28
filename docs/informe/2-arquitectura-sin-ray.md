@@ -9,7 +9,7 @@ la vez:
 | Papel | Cuántos | Qué hace |
 |---|---|---|
 | Votante de Raft | Los cinco | Guarda el log de metadatos y vota en las elecciones |
-| Controlador | Uno, el líder de Raft | Registra nodos, cerca, elige líderes, crea temas y coordina los grupos |
+| Controlador | Uno, el líder de Raft | Registra los nodos, declara caídos a los que no responden, elige líderes, crea temas y coordina los grupos |
 | Réplica de partición | Cuatro por partición | La líder acepta escrituras; las seguidoras copian |
 | Servidor de la API pública | Los cinco | Atiende a los clientes y reenvía al controlador lo que le toca |
 
@@ -25,31 +25,45 @@ Los servicios internos exigen el token de clúster, que un cliente no tiene.
 
 ### Plano de control
 
-El plano de control decide quién hace qué. Raft ordena los comandos de
-metadatos en un log común a los cinco nodos; el controlador escribe en él sus
-decisiones; cada nodo aplica el log sobre su imagen de los metadatos y, cuando
-la imagen cambia, abre o cierra sus réplicas y cambia su papel de líder a
-seguidora. Ningún componente recibe órdenes directas del controlador: todos
-reaccionan a la imagen.
+El plano de control decide quién hace qué. El controlador escribe cada decisión en
+un log de metadatos, que Raft mantiene idéntico en los cinco nodos. Al aplicar
+ese log, cada nodo obtiene su *imagen de los metadatos*: qué nodos hay, qué temas
+existen y quién lidera cada partición. Cuando la imagen cambia, el nodo abre o
+cierra sus réplicas y pasa de líder a seguidora, o al revés. El controlador no da
+órdenes directas a nadie: todos reaccionan a la imagen.
 
 ### Plano de datos
 
 El plano de datos guarda y sirve los registros. Cada partición tiene una réplica
 líder, que recibe las escrituras, y las seguidoras le piden lo que les falta por
 la dirección interna. La imagen de los metadatos dice a cada nodo qué réplicas
-tiene, con qué papel y en qué época; los registros no pasan por el controlador
-ni por Raft. Así el volumen de datos no carga el consenso, y una partición sigue
-confirmando mientras se elige un controlador nuevo, si su líder y su ISR no
-cambian.
+tiene y con qué papel. También lleva la época de cada partición, un número que
+sube con cada líder nueva y permite rechazar a la anterior.
 
-<!-- Almacenamiento del log, Produce y Fetch, y el cliente. -->
+La líder recuerda qué réplicas están al día: es el *ISR*, el conjunto de réplicas
+sincronizadas, y solo una de ellas puede sustituirla. Los registros no pasan por
+el controlador ni por Raft. Así el volumen de datos no carga el consenso, y una
+partición sigue confirmando mientras se elige otro controlador, siempre que su
+líder y su ISR no cambien.
+
+Cada réplica guarda su log en disco como una serie de segmentos a los que solo se
+añade. Los registros viajan y se guardan agrupados en lotes, con el mismo
+formato y un código de comprobación: el nodo valida el lote y escribe sus bytes
+sin abrirlo, y así los reciben también las seguidoras y los lectores.
+
+El cliente pide los metadatos a un nodo cualquiera y después habla directamente
+con la líder de cada partición. Con `Produce`, la líder escribe el lote y, si el
+productor pidió `acks=all`, responde cuando lo tienen todas las réplicas
+sincronizadas. Con `Fetch`, entrega solo lo confirmado, y si no hay nada nuevo
+espera un momento antes de responder vacío. Las dos llevan la época de la líder
+que conoce el cliente, y un nodo con otra época las rechaza.
 
 ## Lo que hacía Ray y quién lo hace ahora
 
 | Responsabilidad | En el prototipo (Ray) | En Bitácora | Componente |
 |---|---|---|---|
-| Detectar que un proceso ha caído | El runtime de Ray detecta la muerte del proceso | Cada nodo late cada segundo; sin latido en 6 s el controlador lo cerca, también si está vivo pero aislado | [Controlador](componentes/controlador.md) |
-| Elegir la líder de una partición | El `Controller` promovía la réplica viva del ISR con mayor LEO, sin épocas ni cercado | El controlador escribe un `LeaderChange` con la época siguiente; la máquina de estados rechaza el decidido sobre una época antigua | [Controlador](componentes/controlador.md) |
+| Detectar que un proceso ha caído | El runtime de Ray detecta la muerte del proceso | Cada nodo late cada segundo; tras 6 s sin latido, el controlador lo cerca (lo declara no disponible), también si está vivo pero aislado | [Controlador](componentes/controlador.md) |
+| Elegir la líder de una partición | El actor `Controller` promovía la réplica viva más avanzada, sin épocas que frenaran a la anterior | El controlador nombra a otra réplica del ISR con la época siguiente; una decisión tomada sobre una época antigua se rechaza | [Controlador](componentes/controlador.md) |
 | Que el decisor no sea un punto único de fallo | Un único actor `Controller`, reiniciado por Ray | El controlador es el líder de Raft entre cinco votantes; si cae, la mayoría elige otro con el mismo estado | [Raft](componentes/raft.md) |
 | Guardar los metadatos | Estado del actor `Controller` | Log de comandos replicado por Raft en los cinco nodos | [Metadatos](componentes/metadatos.md) |
 | Localizar los componentes | Actores con nombre, registrados en Ray | Cada nodo se registra en el controlador con su dirección; `GetMetadata` la devuelve a los clientes | [Controlador](componentes/controlador.md) |
@@ -57,10 +71,11 @@ cambian.
 | Coordinar los grupos | Tres actores coordinadores con offsets en archivos | Coordinador en el controlador, con membresía y offsets en el log de metadatos | [Coordinador de grupos](componentes/coordinador-de-grupos.md) |
 | Reintentar una llamada fallida | `max_task_retries` del actor | Identidad de productor asignada por el controlador; la deduplicación la hace la líder | [Controlador](componentes/controlador.md), [Productor](componentes/productor.md) |
 | Invocación remota | Llamadas a métodos de actor | gRPC con plazos propios, sin reintentos, balanceo ni conmutación de la biblioteca | Todos |
-| Copiar los registros a las réplicas | El actor líder enviaba cada escritura a los actores de las copias | Cada seguidora pide a su líder desde su LEO por un stream gRPC y recibe los lotes como están en disco | [Replicación](componentes/replicacion.md) |
+| Copiar los registros a las réplicas | El actor líder enviaba cada escritura a los actores de las copias | Cada seguidora pide a su líder lo que le falta, por un stream gRPC, y recibe los lotes como están en disco | [Replicación](componentes/replicacion.md) |
 | Que cada réplica tenga un solo escritor | Un actor ejecuta sus métodos de uno en uno | El gestor de réplicas detiene la copia o retira a la líder anterior antes de cambiar de papel; las épocas rechazan a las demás | [Replicación](componentes/replicacion.md) |
-
-<!-- Filas del log, la serialización y el cliente. -->
+| Guardar los registros | Archivos que escribía cada actor réplica | Log propio en segmentos con índice, recuperación tras una caída y truncamiento por época | [Almacenamiento](componentes/almacenamiento.md) |
+| Dar formato a los mensajes | Ray serializaba los argumentos entre actores | Protobuf para las llamadas y un lote binario con CRC-32C para los registros, igual en la red y en disco | [Almacenamiento](componentes/almacenamiento.md) |
+| Llevar al cliente hasta la réplica correcta | Un gateway recibía todo y llamaba al actor líder | El cliente conoce a la líder por los metadatos y le habla sin intermediario | [Cliente](componentes/cliente.md) |
 
 ## Despliegue
 
