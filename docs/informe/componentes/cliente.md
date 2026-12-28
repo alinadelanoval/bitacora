@@ -92,9 +92,9 @@ permite repetir una escritura ni qué nodo lidera cada partición.
   hizo que se expulsara a un grupo entero (EXP-033); con él, el grupo no lo nota
   (EXP-041).
 - **Un nodo aislado sigue dando metadatos viejos.** El cliente acepta la primera
-  respuesta y puede insistir en la líder antigua hasta que se repara la red. No
-  pierde nada, porque esa líder no puede confirmar, pero espera más de lo
-  necesario. Está en los [límites](../6-limites-y-riesgos.md).
+  respuesta y puede insistir en la líder antigua hasta que se repara la red. Con
+  `acks=all` no pierde nada, porque esa líder no puede confirmar, pero espera
+  más de lo necesario. Está en los [límites](../6-limites-y-riesgos.md).
 - **Cae un consumidor en grupo.** Otro miembro sigue desde lo último confirmado
   y relee lo que faltaba por confirmar: cada registro se entrega al menos una
   vez (EXP-040).

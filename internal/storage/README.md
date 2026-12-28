@@ -65,9 +65,9 @@ El high watermark se guarda en `hw-checkpoint` (archivo temporal, `fsync` y
 cerrar; se recupera al abrir, sin pasar del LEO. Tras una caída
 vale el último guardado, que nunca supera el real.
 
-Cada lote se escribe con una sola llamada `pwrite`, que un `SIGKILL` no corta:
-matar el proceso no deja lotes a medias. Los deja una caída de la máquina, y
-eso lo cubren las pruebas que cortan un lote en cada byte posible.
+Cada lote se escribe con una sola llamada `pwrite`. Un lote a medias lo puede
+dejar una caída de la máquina y, según el sistema de archivos, también un
+`SIGKILL`. Lo cubren las pruebas que cortan un lote en cada byte posible.
 
 ## Caché de épocas
 
