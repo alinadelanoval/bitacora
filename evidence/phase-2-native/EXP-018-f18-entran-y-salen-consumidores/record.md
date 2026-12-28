@@ -10,7 +10,8 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-27; el commit que añade este registro.
-- **Aprobación:** pendiente de MaureenSales, en la revisión del PR que añade este registro. No se ejecuta antes.
+- **Aprobación:** MaureenSales, 2026-12-27, en la revisión de #159.
+- **Cambios tras la aprobación:** 2026-12-28, antes de la primera ejecución. La carga dura 43 s en vez de 45: con 45, la novena salida coincidía con el final, y un traspaso a medias habría hecho fallar la predicción 3 sin relación con el mecanismo. Los consumidores siguen leyendo 1 s más, así que paran 4 s después de la última salida.
 - **Ejecuciones previas a la predicción.** La carga W6-RF4-CHURN se ejecutó una vez, 25 s y sobre este mismo código, para validar que los consumidores entran y salen por turno. No cuenta como repetición, y la predicción estaba escrita antes y no se ha cambiado. Dio 40 188 escrituras `ok`, las ocho propiedades `verified`, 10 reanudaciones y tantas lecturas del grupo como registros visibles.
 
 El tema tiene tres particiones y el grupo, tres miembros. Cada 5 s sale uno, por
@@ -31,13 +32,13 @@ una partición que otro todavía no ha soltado.
   [`evidence/README.md`](../../README.md#condiciones-comunes), con la carga que
   se indica.
 - **Configuración y semilla:** `config.json`, que guarda el comando.
-- **Workload:** W6-RF4-CHURN (`tools/loadgen/workloads/w6-rf4-churn.json`), con `-duration 45`: cuatro escritores idempotentes y tres consumidores en grupo.
+- **Workload:** W6-RF4-CHURN (`tools/loadgen/workloads/w6-rf4-churn.json`), con `-duration 43`: cuatro escritores idempotentes y tres consumidores en grupo.
 - **Disparador y momento del fallo:** no se inyecta ningún fallo en los nodos; la carga saca a un consumidor cada 5 s.
 - **Comando de reproducción y limpieza:**
 
   ```sh
   go run ./scripts/experiments/scenario -out evidence/phase-2-native/EXP-018-f18-entran-y-salen-consumidores/runs/N \
-    -workload tools/loadgen/workloads/w6-rf4-churn.json -duration 45 \
+    -workload tools/loadgen/workloads/w6-rf4-churn.json -duration 43 \
     -scenario scripts/experiments/scenarios/f00-sin-fallos.txt
   ```
 

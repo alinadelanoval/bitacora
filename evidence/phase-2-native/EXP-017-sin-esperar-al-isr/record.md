@@ -10,7 +10,8 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-27; el commit que añade este registro.
-- **Aprobación:** pendiente de MaureenSales, en la revisión del PR que añade este registro. No se ejecuta antes.
+- **Aprobación:** MaureenSales, 2026-12-27, en la revisión de #159.
+- **Cambios tras la aprobación:** 2026-12-28, antes de la primera ejecución. La predicción 4 lleva un número, que antes no tenía, y el procedimiento avisa de la marca `-dirty`.
 
 Se comparan dos variantes con el mismo escenario. El control es el código sin
 cambios. En la otra, [`sin-esperar-al-isr.patch`](sin-esperar-al-isr.patch)
@@ -24,7 +25,7 @@ momento le falta lo escrito durante la última ida y vuelta.
 1. **Control: ninguna pérdida.** Con el código sin cambios, I-01 a I-04 e I-08 salen `verified` en las cinco ejecuciones. Mientras dura el retraso, la confirmación espera a las seguidoras atrasadas y la latencia sube por encima de 400 ms.
 2. **Sin la espera: escrituras confirmadas que faltan.** El Checker da I-03 `violated` con `lost_write` en las cinco ejecuciones. Faltan entre cien y tres mil escrituras: lo que la carga confirma en una ida y vuelta de unos 400 ms.
 3. **Sin la espera: dos historias.** La líder nueva reutiliza los offsets perdidos y confirma en ellos otras escrituras, así que I-04 sale `violated` con `divergent_ack`.
-4. **Sin la espera, la latencia no sube con el retraso.** Es lo que se gana al no esperar, y el motivo por el que la pérdida pasa inadvertida hasta que cae la líder.
+4. **Sin la espera, la latencia no sube con el retraso.** El p99 de las escrituras `ok` entre los 5 y los 10 s queda por debajo de 20 ms, frente a más de 400 ms en el control. Es lo que se gana al no esperar, y el motivo por el que la pérdida pasa inadvertida hasta que cae la líder.
 5. **Las pérdidas están juntas.** Los offsets que faltan son consecutivos y terminan en el último que confirmó la líder antigua.
 
 ## Configuración y procedimiento
@@ -47,7 +48,9 @@ momento le falta lo escrito durante la última ida y vuelta.
   ```
 
   Sin la espera, `runs/sin-espera-1` a `runs/sin-espera-5`. El parche se aplica
-  antes y se retira después:
+  antes y se retira después. Mientras está puesto, el código tiene un cambio sin
+  confirmar, así que `config.json` marca estas cinco ejecuciones como `-dirty`:
+  el código que se ejecuta es ese commit más el parche, y nada más.
 
   ```sh
   git apply evidence/phase-2-native/EXP-017-sin-esperar-al-isr/sin-esperar-al-isr.patch
