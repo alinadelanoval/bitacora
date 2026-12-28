@@ -284,3 +284,21 @@ func TestProducer_Idempotent_NoProducerIDs_DeliveryFailsWithoutSending(t *testin
 		t.Fatalf("%d lotes enviados sin identidad", n)
 	}
 }
+
+// La identidad de productor se pide también al siguiente nodo si el primero
+// no contesta, con tiempo de sobra dentro del plazo.
+func TestInitProducerID_FirstNodeNeverAnswers_AsksTheNext(t *testing.T) {
+	fc := newFakeCluster(t, 1, false)
+	c := newConns(nil)
+	t.Cleanup(func() { c.close() })
+	ids := newIdentities(newMetadataCache([]string{silentAddr(t), fc.nodes[0].addr}, c, time.Minute))
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	start := time.Now()
+	if _, err := ids.initProducerID(ctx); err != nil {
+		t.Fatalf("sin identidad tras %v: %v", time.Since(start), err)
+	}
+	if d := time.Since(start); d > 900*time.Millisecond {
+		t.Fatalf("identidad a los %v: el nodo callado se quedó con casi todo el plazo", d)
+	}
+}

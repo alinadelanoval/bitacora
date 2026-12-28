@@ -70,10 +70,11 @@ type metadataCache struct {
 	maxAge time.Duration
 	now    func() time.Time
 
-	mu      sync.Mutex
-	topics  map[string]*topicMeta
-	known   []string // direcciones de nodos anunciadas, para preguntar además de las semillas
-	fetches int      // llamadas a GetMetadata; lo usan las pruebas
+	mu       sync.Mutex
+	topics   map[string]*topicMeta
+	known    []string // direcciones de nodos anunciadas, para preguntar además de las semillas
+	answered string   // último nodo que atendió una llamada de anyTargets
+	fetches  int      // llamadas a GetMetadata; lo usan las pruebas
 }
 
 func newMetadataCache(seeds []string, c *conns, maxAge time.Duration) *metadataCache {
@@ -133,6 +134,37 @@ func (m *metadataCache) targets() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return slices.Compact(slices.Concat(m.known, m.seeds))
+}
+
+// anyTargets es targets con el último nodo que respondió en primer lugar: si
+// el primero de la lista no contesta, solo se le espera una vez.
+func (m *metadataCache) anyTargets() []string {
+	out := m.targets()
+	m.mu.Lock()
+	last := m.answered
+	m.mu.Unlock()
+	if i := slices.Index(out, last); i > 0 {
+		out = slices.Concat([]string{last}, out[:i], out[i+1:])
+	}
+	return out
+}
+
+// answeredBy anota el nodo que atendió una llamada de anyTargets.
+func (m *metadataCache) answeredBy(addr string) {
+	m.mu.Lock()
+	m.answered = addr
+	m.mu.Unlock()
+}
+
+// nodeContext acota lo que se espera a un nodo cuando quedan otros por
+// probar: la mitad de lo que le queda a ctx. Un nodo que acepta la conexión y
+// no contesta (pausado, o vivo pero sin camino al controlador al que reenvía)
+// no agota así el plazo de los demás. El último nodo tiene todo lo que queda.
+func nodeContext(ctx context.Context, last bool) (context.Context, context.CancelFunc) {
+	if dl, ok := ctx.Deadline(); ok && !last {
+		return context.WithTimeout(ctx, time.Until(dl)/2)
+	}
+	return context.WithCancel(ctx)
 }
 
 // refresh pide los metadatos del tema a los nodos conocidos y, si ninguno

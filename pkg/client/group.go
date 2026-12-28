@@ -325,7 +325,7 @@ func topicPartitions(owned []TopicPartition, topics []string) heartbeatRequest {
 // al coordinador.
 func (g *GroupConsumer) heartbeat(ctx context.Context, epoch int32, req heartbeatRequest) (*pb.HeartbeatResponse, error) {
 	var resp *pb.HeartbeatResponse
-	err := g.callAny(ctx, func(conn pb.GroupsClient) (err error) {
+	err := g.callAny(ctx, func(ctx context.Context, conn pb.GroupsClient) (err error) {
 		resp, err = conn.Heartbeat(ctx, &pb.HeartbeatRequest{GroupId: g.cfg.Group, MemberId: g.cfg.MemberID,
 			MemberEpoch: epoch, Topics: req.topics, OwnedPartitions: req.owned})
 		return err
@@ -459,12 +459,12 @@ func (g *GroupConsumer) startPositions(ctx context.Context, tps []TopicPartition
 	rctx, cancel := context.WithTimeout(ctx, g.cfg.RequestTimeout)
 	defer cancel()
 	var resp *pb.FetchCommittedOffsetsResponse
-	err := g.callAny(rctx, func(conn pb.GroupsClient) (err error) {
+	err := g.callAny(rctx, func(ctx context.Context, conn pb.GroupsClient) (err error) {
 		req := &pb.FetchCommittedOffsetsRequest{GroupId: g.cfg.Group}
 		for _, tp := range tps {
 			req.TopicPartitions = append(req.TopicPartitions, &pb.TopicPartition{Topic: tp.Topic, Partition: tp.Partition})
 		}
-		resp, err = conn.FetchCommittedOffsets(rctx, req)
+		resp, err = conn.FetchCommittedOffsets(ctx, req)
 		return err
 	})
 	if err == nil {
@@ -589,8 +589,8 @@ func (g *GroupConsumer) commit(ctx context.Context, offsets map[TopicPartition]i
 	defer cancel()
 	var resp *pb.CommitOffsetsResponse
 	start := time.Now()
-	err := g.callAny(rctx, func(conn pb.GroupsClient) (err error) {
-		resp, err = conn.CommitOffsets(rctx, req)
+	err := g.callAny(rctx, func(ctx context.Context, conn pb.GroupsClient) (err error) {
+		resp, err = conn.CommitOffsets(ctx, req)
 		return err
 	})
 	if err == nil {
@@ -621,23 +621,31 @@ func (g *GroupConsumer) commit(ctx context.Context, offsets map[TopicPartition]i
 }
 
 // callAny hace una llamada al servicio Groups en el primer nodo que responda:
-// los nodos conocidos y, después, las semillas. Un nodo que responde con un
-// código, del contrato o no, termina la búsqueda.
-func (g *GroupConsumer) callAny(ctx context.Context, call func(pb.GroupsClient) error) error {
+// el último que respondió, los nodos conocidos y, después, las semillas. Un
+// nodo que responde con un código, del contrato o no, termina la búsqueda.
+// Mientras quedan otros, cada nodo tiene como mucho la mitad del plazo que
+// queda (nodeContext): uno que retiene la llamada no deja al miembro sin
+// latir.
+func (g *GroupConsumer) callAny(ctx context.Context, call func(context.Context, pb.GroupsClient) error) error {
 	var lastErr error
-	for _, addr := range g.meta.targets() {
+	targets := g.meta.anyTargets()
+	for i, addr := range targets {
 		conn, err := g.meta.conns.get(addr)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		if err := call(pb.NewGroupsClient(conn)); err != nil {
+		nctx, cancel := nodeContext(ctx, i == len(targets)-1)
+		err = call(nctx, pb.NewGroupsClient(conn))
+		cancel()
+		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
 				break
 			}
 			continue
 		}
+		g.meta.answeredBy(addr)
 		return nil
 	}
 	if lastErr == nil {
