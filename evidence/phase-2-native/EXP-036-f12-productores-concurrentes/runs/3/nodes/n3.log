@@ -1,0 +1,13 @@
+{"time":"2026-12-27T17:19:14.110824579-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-27T17:19:14.132538047-04:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:32601","addr":"127.0.0.1:32606","last_index":0,"pid":203344}
+{"time":"2026-12-27T17:19:14.666381679-04:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n2"}
+{"time":"2026-12-27T17:19:14.669748061-04:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n2"}
+{"time":"2026-12-27T17:19:15.150294796-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n2","broker_epoch":6,"incarnation":"f5455fa22e26db2e0c37293174e9cc68"}
+{"time":"2026-12-27T17:19:16.153236785-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":6}
+{"time":"2026-12-27T17:19:16.271751983-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w7conc","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:19:22.352804239-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T17:19:23.354180952-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T17:19:25.355222375-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = write tcp 127.0.0.1:52274->127.0.0.1:39221: write: broken pipe"}
+{"time":"2026-12-27T17:19:26.356016207-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = write tcp 127.0.0.1:52276->127.0.0.1:39221: write: connection reset by peer"}
+{"time":"2026-12-27T17:19:27.356679135-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T17:19:28.170857216-04:00","level":"INFO","msg":"cambio de rol","node":"n3","event":"role_changed","topic":"w7conc","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":1,"leader_epoch":2,"index":15}

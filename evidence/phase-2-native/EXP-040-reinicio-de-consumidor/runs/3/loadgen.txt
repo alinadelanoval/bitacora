@@ -1,0 +1,7 @@
+carga W6-RF4-GRUPO-CAIDAS contra 127.0.0.1:28619,127.0.0.1:28620,127.0.0.1:28621,127.0.0.1:28622,127.0.0.1:28623 (acks=all, 4 escritores, commit 51b843e)
+escrituras: ok=49224 fail=0 indeterminate=0 en 35.0 s; 1406.3 ok/s
+latencia ok (ms): p50=2.68 p95=3.80 p99=4.31 max=973.71
+probe: 102 pasadas, 0 errores
+lectura final p0: 16408 registros en [0, 16408)
+lectura final p1: 16408 registros en [0, 16408)
+lectura final p2: 16408 registros en [0, 16408)

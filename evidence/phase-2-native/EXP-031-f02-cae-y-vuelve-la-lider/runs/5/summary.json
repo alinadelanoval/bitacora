@@ -1,0 +1,65 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO",
+    "description": "Escritura y consumo: un tema de 3 particiones con RF=4, 4 escritores con el productor idempotente durante 30 s, un lector probe que relee la cola y anota el high watermark, y tres consumidores en un grupo que confirman cada 500 ms.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 40,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3
+  },
+  "endpoint": "127.0.0.1:28388,127.0.0.1:28389,127.0.0.1:28390,127.0.0.1:28391,127.0.0.1:28392",
+  "commit": "51b843e",
+  "started": "2026-12-27T21:01:23.656913732Z",
+  "duration_s": 40.002503811,
+  "writes": {
+    "indeterminate": 1,
+    "ok": 47837
+  },
+  "errors": {
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = DeadlineExceeded desc = context deadline exceeded": 1
+  },
+  "throughput_ok_per_s": 1195.850145431288,
+  "latency_ok": {
+    "count": 47837,
+    "p50_ms": 2.739,
+    "p95_ms": 3.662,
+    "p99_ms": 4.136,
+    "max_ms": 6807.254
+  },
+  "probe_passes": 112,
+  "probe_errors": 8,
+  "consumer_reads": 47838,
+  "producer_attempts": 39433,
+  "producer_batches": 39422,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 15946,
+      "records": 15946
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 15946,
+      "records": 15946
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 15946,
+      "records": 15946
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{"time":"2026-12-27T17:14:42.747041664-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n2"}
+{"time":"2026-12-27T17:14:42.767482691-04:00","level":"INFO","msg":"nodo arrancado","node":"n2","raft_addr":"127.0.0.1:30096","addr":"127.0.0.1:30101","last_index":0,"pid":200242}
+{"time":"2026-12-27T17:14:43.380859056-04:00","level":"INFO","msg":"voto concedido","node":"n2","term":1,"candidate":"n5"}
+{"time":"2026-12-27T17:14:43.386052137-04:00","level":"INFO","msg":"líder reconocido","node":"n2","term":1,"leader":"n5"}
+{"time":"2026-12-27T17:14:43.786694961-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n2","controller":"n5","broker_epoch":3,"incarnation":"1f41baa8b8b73b2b9b6629752b6f8926"}
+{"time":"2026-12-27T17:14:44.788369296-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n2","broker_epoch":3}
+{"time":"2026-12-27T17:14:44.938361876-04:00","level":"INFO","msg":"réplica abierta","node":"n2","event":"replica_opened","topic":"w6rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:14:44.938872438-04:00","level":"INFO","msg":"réplica abierta","node":"n2","event":"replica_opened","topic":"w6rf4","partition":1,"role":"líder","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:14:55.788203961-04:00","level":"INFO","msg":"cambio de rol","node":"n2","event":"role_changed","topic":"w6rf4","partition":0,"from":"follower","role":"líder","leader":"n2","from_epoch":1,"leader_epoch":2,"index":50}
+{"time":"2026-12-27T17:15:02.002815998-04:00","level":"INFO","msg":"cambio de ISR pedido","node":"n2","event":"isr_change_requested","topic":"w6rf4","partition":0,"from":["n2","n3","n4"],"to":["n1","n2","n3","n4"],"leader_epoch":2,"partition_epoch":1}
+{"time":"2026-12-27T17:15:02.011935065-04:00","level":"INFO","msg":"ISR adoptado","node":"n2","event":"isr_adopted","topic":"w6rf4","partition":0,"leader_epoch":2,"from":["n2","n3","n4"],"isr":["n1","n2","n3","n4"],"index":60}
+{"time":"2026-12-27T17:15:25.951809888-04:00","level":"INFO","msg":"rpc","request_id":"ed3641be0f25253d","node":"n2","method":"/bitacora.v1.Log/Fetch","topic":"w6rf4","partition":1,"duration":194898572,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}

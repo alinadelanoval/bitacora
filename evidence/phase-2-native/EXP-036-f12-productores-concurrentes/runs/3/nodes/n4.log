@@ -1,0 +1,11 @@
+{"time":"2026-12-27T17:19:14.111328082-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-27T17:19:14.130552317-04:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:32602","addr":"127.0.0.1:32607","last_index":0,"pid":203345}
+{"time":"2026-12-27T17:19:14.66639052-04:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n2"}
+{"time":"2026-12-27T17:19:14.669835889-04:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n2"}
+{"time":"2026-12-27T17:19:15.146489216-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n4","controller":"n2","broker_epoch":3,"incarnation":"6121bea705e50216a363ad961e16fbc5"}
+{"time":"2026-12-27T17:19:16.153205707-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n4","broker_epoch":3}
+{"time":"2026-12-27T17:19:16.271756121-04:00","level":"INFO","msg":"réplica abierta","node":"n4","event":"replica_opened","topic":"w7conc","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:19:22.352810907-04:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T17:19:23.354548437-04:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w7conc","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\""}
+{"time":"2026-12-27T17:19:28.170908722-04:00","level":"INFO","msg":"cambio de rol","node":"n4","event":"role_changed","topic":"w7conc","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":1,"leader_epoch":2,"index":15}
+{"time":"2026-12-27T17:19:53.804905595-04:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w7conc","partition":0,"leader":"n2","leader_epoch":2,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

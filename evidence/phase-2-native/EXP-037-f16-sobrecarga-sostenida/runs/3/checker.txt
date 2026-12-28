@@ -1,0 +1,9 @@
+historial: evidence/phase-2-native/EXP-037-f16-sobrecarga-sostenida/runs/3/history.ndjson (1807562 entradas)
+I-01  Append-only                            verified      33963 offsets releídos por el mismo lector
+I-02  Orden por partición                    verified      particiones con lectura final completa: 3
+I-03  Durabilidad declarada                  verified      597263 escrituras confirmadas con acks=all comprobadas
+I-04  Historia única bajo fallo y partición  verified      597263 escrituras confirmadas con acks=all
+I-06  Posición de consumo                    not_evaluable ningún miembro retoma una partición con progreso confirmado
+I-07  Propiedad de consumo                   not_evaluable el historial no dice qué miembro usa cada partición
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 3; cada id es una sola escritura
+AI-04 Límite de visibilidad                  verified      70 muestras; 0 veces una líder nueva empezó por debajo de la anterior

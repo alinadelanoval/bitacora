@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f08-respuestas-perdidas.txt",
+  "workload": "tools/loadgen/workloads/w6-rf4-grupo.json",
+  "nodes": 5,
+  "duration": 45,
+  "commit": "51b843e",
+  "started": "2026-12-27T21:13:05Z"
+}

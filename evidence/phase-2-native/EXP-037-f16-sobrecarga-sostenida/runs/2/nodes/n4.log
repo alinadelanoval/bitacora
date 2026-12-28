@@ -1,0 +1,12 @@
+{"time":"2026-12-27T17:40:38.190956439-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n4"}
+{"time":"2026-12-27T17:40:38.213166767-04:00","level":"INFO","msg":"nodo arrancado","node":"n4","raft_addr":"127.0.0.1:20970","addr":"127.0.0.1:20975","last_index":0,"pid":213779}
+{"time":"2026-12-27T17:40:38.79192491-04:00","level":"INFO","msg":"voto concedido","node":"n4","term":1,"candidate":"n3"}
+{"time":"2026-12-27T17:40:38.795304334-04:00","level":"INFO","msg":"líder reconocido","node":"n4","term":1,"leader":"n3"}
+{"time":"2026-12-27T17:40:39.233239433-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n4","controller":"n3","broker_epoch":7,"incarnation":"c568f9b0e80db61f5737acd2faae6be0"}
+{"time":"2026-12-27T17:40:40.234679604-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n4","broker_epoch":7}
+{"time":"2026-12-27T17:40:40.347580024-04:00","level":"INFO","msg":"réplica abierta","node":"n4","event":"replica_opened","topic":"w8carga","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:40:40.348103388-04:00","level":"INFO","msg":"réplica abierta","node":"n4","event":"replica_opened","topic":"w8carga","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:40:40.348600598-04:00","level":"INFO","msg":"réplica abierta","node":"n4","event":"replica_opened","topic":"w8carga","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:50:33.383214044-04:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w8carga","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T17:50:33.386083086-04:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w8carga","partition":1,"leader":"n2","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T17:50:33.388608315-04:00","level":"WARN","msg":"copia interrumpida","node":"n4","topic":"w8carga","partition":2,"leader":"n3","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

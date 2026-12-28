@@ -1,0 +1,8 @@
+carga W6-RF4-GRUPO contra 127.0.0.1:28388,127.0.0.1:28389,127.0.0.1:28390,127.0.0.1:28391,127.0.0.1:28392 (acks=all, 4 escritores, commit 51b843e)
+escrituras: ok=47837 fail=0 indeterminate=1 en 40.0 s; 1195.9 ok/s
+latencia ok (ms): p50=2.74 p95=3.66 p99=4.14 max=6807.25
+errores: {"presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = DeadlineExceeded desc = context deadline exceeded":1}
+probe: 112 pasadas, 8 errores
+lectura final p0: 15946 registros en [0, 15946)
+lectura final p1: 15946 registros en [0, 15946)
+lectura final p2: 15946 registros en [0, 15946)

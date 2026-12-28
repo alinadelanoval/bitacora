@@ -1,0 +1,46 @@
+{
+  "workload": {
+    "name": "W7-CONCURRENTES",
+    "description": "Productores concurrentes: un tema de 1 partición con RF=4, 32 escritores sin reintentos durante 30 s sobre la misma partición; un lector probe que relee la cola y anota el high watermark.",
+    "topic": "w7conc",
+    "partitions": 1,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 32,
+    "duration_s": 30,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500
+  },
+  "endpoint": "127.0.0.1:32107,127.0.0.1:32108,127.0.0.1:32109,127.0.0.1:32110,127.0.0.1:32111",
+  "commit": "51b843e",
+  "started": "2026-12-27T21:19:57.376216621Z",
+  "duration_s": 30.001133504,
+  "writes": {
+    "indeterminate": 3840,
+    "ok": 393637
+  },
+  "errors": {
+    "CHANNEL": 3840
+  },
+  "throughput_ok_per_s": 13120.737586382096,
+  "latency_ok": {
+    "count": 393637,
+    "p50_ms": 1.789,
+    "p95_ms": 2.751,
+    "p99_ms": 3.364,
+    "max_ms": 14.953
+  },
+  "probe_passes": 23,
+  "probe_errors": 6,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 393640,
+      "records": 393640
+    }
+  ]
+}

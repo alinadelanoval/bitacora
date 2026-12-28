@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f00-sin-fallos.txt",
+  "workload": "tools/loadgen/workloads/w6-rf4-grupo-caidas.json",
+  "nodes": 5,
+  "duration": 35,
+  "commit": "51b843e",
+  "started": "2026-12-27T21:26:30Z"
+}

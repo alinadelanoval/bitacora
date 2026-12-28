@@ -1,0 +1,11 @@
+{"time":"2026-12-27T17:25:10.495011171-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-27T17:25:10.514470478-04:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:25680","addr":"127.0.0.1:25685","last_index":0,"pid":207438}
+{"time":"2026-12-27T17:25:11.123334262-04:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n2"}
+{"time":"2026-12-27T17:25:11.127075145-04:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n2"}
+{"time":"2026-12-27T17:25:11.534199988-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n2","broker_epoch":4,"incarnation":"79f39af8a4b7fd61017ac3d5e4c5cb72"}
+{"time":"2026-12-27T17:25:12.533993075-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":4}
+{"time":"2026-12-27T17:25:12.679576004-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6caidas","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:25:12.68007166-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6caidas","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:25:12.680526351-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6caidas","partition":2,"role":"líder","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:25:48.689228998-04:00","level":"INFO","msg":"rpc","request_id":"6323c7f267444228","node":"n3","method":"/bitacora.v1.Log/Fetch","topic":"w6caidas","partition":2,"duration":195777015,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}
+{"time":"2026-12-27T17:25:49.972892547-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w6caidas","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

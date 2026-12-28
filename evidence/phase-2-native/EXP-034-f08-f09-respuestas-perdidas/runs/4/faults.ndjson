@@ -1,0 +1,13 @@
+{"ts":"2026-12-27T21:12:18.217059217Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T21:12:23.218947039Z","elapsed_ms":5001,"step":"drop load->leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T21:12:23.218991451Z","elapsed_ms":5001,"step":"wait 5s"}
+{"ts":"2026-12-27T21:12:28.219900302Z","elapsed_ms":10002,"step":"heal"}
+{"ts":"2026-12-27T21:12:28.220468227Z","elapsed_ms":10003,"step":"wait 5s"}
+{"ts":"2026-12-27T21:12:33.221535544Z","elapsed_ms":15004,"step":"drop load->leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T21:12:33.221559018Z","elapsed_ms":15004,"step":"wait 5s"}
+{"ts":"2026-12-27T21:12:38.222463606Z","elapsed_ms":20005,"step":"heal"}
+{"ts":"2026-12-27T21:12:38.222903594Z","elapsed_ms":20005,"step":"wait 5s"}
+{"ts":"2026-12-27T21:12:43.223719053Z","elapsed_ms":25006,"step":"drop load->leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T21:12:43.22374397Z","elapsed_ms":25006,"step":"wait 5s"}
+{"ts":"2026-12-27T21:12:48.22498207Z","elapsed_ms":30007,"step":"heal"}
+{"ts":"2026-12-27T21:12:48.225948407Z","elapsed_ms":30008,"step":"wait 10s"}

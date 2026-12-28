@@ -1,0 +1,20 @@
+{"time":"2026-12-27T17:05:55.425940929-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-27T17:05:55.448905327-04:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:25457","addr":"127.0.0.1:25462","last_index":0,"pid":194470}
+{"time":"2026-12-27T17:05:56.103514846-04:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n1"}
+{"time":"2026-12-27T17:05:56.108190999-04:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-27T17:05:56.466782009-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n1","broker_epoch":6,"incarnation":"430ff3fb48b6d0c0787596300cae0032"}
+{"time":"2026-12-27T17:05:57.470113367-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":6}
+{"time":"2026-12-27T17:05:57.57897432-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:05:57.579589986-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6rf4","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:05:57.580099225-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6rf4","partition":2,"role":"líder","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:06:03.177777613-04:00","level":"INFO","msg":"voto concedido","node":"n3","term":2,"candidate":"n4"}
+{"time":"2026-12-27T17:06:03.181101208-04:00","level":"INFO","msg":"líder reconocido","node":"n3","term":2,"leader":"n4"}
+{"time":"2026-12-27T17:06:07.663926912-04:00","level":"INFO","msg":"rpc","request_id":"11358c4ec4605a59","node":"n3","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":2,"duration":5001025254,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}
+{"time":"2026-12-27T17:06:09.973189728-04:00","level":"INFO","msg":"cambio de rol","node":"n3","event":"role_changed","topic":"w6rf4","partition":0,"from":"follower","role":"follower","leader":"n2","from_epoch":1,"leader_epoch":2,"index":53}
+{"time":"2026-12-27T17:06:09.981557231-04:00","level":"INFO","msg":"ISR adoptado","node":"n3","event":"isr_adopted","topic":"w6rf4","partition":2,"leader_epoch":1,"from":["n3","n4","n5","n1"],"isr":["n3","n4"],"index":55}
+{"time":"2026-12-27T17:06:09.981599156-04:00","level":"INFO","msg":"rpc","request_id":"e4cab9b317b098a5","node":"n3","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":2,"duration":2220826483,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-27T17:06:14.685086483-04:00","level":"INFO","msg":"cambio de ISR pedido","node":"n3","event":"isr_change_requested","topic":"w6rf4","partition":2,"from":["n3","n4"],"to":["n3","n4","n5"],"leader_epoch":1,"partition_epoch":1}
+{"time":"2026-12-27T17:06:14.685627778-04:00","level":"WARN","msg":"cambio de ISR rechazado","node":"n3","event":"isr_change_rejected","topic":"w6rf4","partition":2,"leader_epoch":1,"from":["n3","n4"],"to":["n3","n4","n5","n1"],"partition_epoch":1,"err":"controller: AlterPartition: ERROR_CODE_ILLEGAL_GENERATION"}
+{"time":"2026-12-27T17:06:14.731826676-04:00","level":"INFO","msg":"ISR adoptado","node":"n3","event":"isr_adopted","topic":"w6rf4","partition":2,"leader_epoch":1,"from":["n3","n4"],"isr":["n3","n4","n5"],"index":60}
+{"time":"2026-12-27T17:06:15.097074149-04:00","level":"INFO","msg":"cambio de ISR pedido","node":"n3","event":"isr_change_requested","topic":"w6rf4","partition":2,"from":["n3","n4","n5"],"to":["n3","n4","n5","n1"],"leader_epoch":1,"partition_epoch":2}
+{"time":"2026-12-27T17:06:15.10001391-04:00","level":"INFO","msg":"ISR adoptado","node":"n3","event":"isr_adopted","topic":"w6rf4","partition":2,"leader_epoch":1,"from":["n3","n4","n5"],"isr":["n3","n4","n5","n1"],"index":68}

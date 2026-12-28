@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-91 (#92); RF-04, RF-05, RF-09; ADR-017
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-06`, `I-07`, `I-08`; `AI-02`, `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** `F10` y `F11`, W6-RF4-GRUPO
 - **Afirmación bajo prueba:** un cliente que queda aislado junto con la antigua líder solo recibe de ella metadatos obsoletos (F10). Aun así, no puede confirmar nada que contradiga a la mayoría. Lo que lee de ella (F11) es siempre lo que ya estaba confirmado: nunca un registro que después se descarte. Al reparar la red, el cliente encuentra a la líder nueva, y el grupo retoma desde lo confirmado.
 
@@ -48,16 +48,47 @@ otro lado tiene mayoría y elige otra líder con la época 2.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `51b843e`. Se lanzaron desde una carpeta aparte, fijada en ese commit, así que ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias, y los intentos y lotes del productor;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-035`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas, de cualquier partición. Los tiempos se cuentan desde el corte. Los reintentos son `producer_attempts` − `producer_batches`.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Las ocho propiedades `verified` | Las ocho `verified` en las cinco | Sí |
+| 2. Ninguna escritura se confirma durante el corte: entre 12 y 16 s sin `ok` | Entre 12,00 y 12,01 s sin `ok` en el conjunto; la partición 0, entre 12,24 y 12,41 s | Sí |
+| 3. Metadatos obsoletos: nada escrito con la época 1 tras elegirse la 2 llega a confirmarse | La partición 0 pasa a la época 2 entre 5,80 y 6,30 s; I-04 `verified`: ninguna escritura confirmada en dos historias | Sí |
+| 4. El `probe` lee de la antigua líder; su high watermark no avanza; I-01 | Una sola muestra por ejecución durante el corte, con la época 1 y el high watermark en el que n1 trunca después; I-01 `verified` | Sí, con una muestra |
+| 5. Al reparar, la antigua líder trunca entre 1 y 10 registros y entra en el ISR en menos de 3 s; entre 0 y 4 `indeterminate`; reintentos entre 3 y 15 | Trunca 1 registro de la partición 0, la única que lideraba. Entra en el ISR de sus dos particiones entre 0,02 y 0,83 s después de reparar; ninguna indeterminada; 7 reintentos | Sí |
+| 6. El grupo pierde a sus miembros y retoma desde lo confirmado, con entre 0 y 1500 relecturas | Los tres expulsados entre 8,39 y 8,79 s; I-06 `verified`, de 6 a 8 reanudaciones desde lo confirmado; entre 357 y 592 relecturas; ninguna escritura sin leer | Sí |
+
+| Ejecución | Cerco y época 2 (s) | Sin `ok` (s) | Expulsión (s) | Relecturas | Reintentos | `DUPLICATE_SEQUENCE` |
+|---|---|---|---|---|---|---|
+| 1 | 5,89 | 12,00 | 8,39 | 357 | 7 | 0 |
+| 2 | 5,80 | 12,01 | 8,79 | 504 | 7 | 0 |
+| 3 | 5,80 | 12,00 | 8,79 | 495 | 7 | 1 |
+| 4 | 5,80 | 12,00 | 8,79 | 592 | 7 | 2 |
+| 5 | 6,30 | 12,00 | 8,79 | 471 | 7 | 1 |
+
+En las cinco quedaron n1, líder de la partición 0, y la carga a un lado, y los otros cuatro nodos, con el controlador, al otro. La expulsión llega antes de 10 s porque cuenta desde el último latido, que fue entre 1,2 y 1,6 s antes del corte.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **El `probe` se queda parado durante el corte.** Recorre las tres particiones por turno, y las líderes de la 1 y la 2 están al otro lado. La primera petición a una de ellas no vuelve hasta reparar, así que la predicción 4 se apoya en una sola muestra por ejecución. Coincide con lo previsto, pero no muestra que la antigua líder no avance durante 12 s; solo que su high watermark era el que conserva al truncar.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** un cliente que solo ve a la antigua líder no consigue confirmar nada con ella. Lo que esta escribe con la época 1 se descarta al volver, sin perder escrituras confirmadas ni duplicarlas. El grupo, sin acceso al coordinador, es expulsado y retoma desde lo confirmado, con unas 500 relecturas.
+- **Límites:** una sola máquina; el corte es total y silencioso.
+- **Incertidumbre restante:** la predicción 4 tiene una sola muestra por ejecución. Haría falta un lector que solo pida a la antigua líder para observar su high watermark durante todo el corte.
+- **Acciones:** ninguna sobre el código.

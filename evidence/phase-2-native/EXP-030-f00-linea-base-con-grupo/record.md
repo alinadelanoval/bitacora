@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-91 (#92); RF-06, RF-07, RF-09, RNF-02
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-06`, `I-07`, `I-08`; `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** `F0`, W6-RF4-GRUPO
 - **Afirmación bajo prueba:** sin fallos, una carga que escribe con el productor idempotente y consume con un grupo cumple las ocho propiedades que evalúa el Checker, sin reintentos ni relecturas. Es la referencia de ritmo y latencia de EXP-031 a EXP-040.
 
@@ -45,16 +45,47 @@ escritores dan del orden de 1300 escrituras por segundo.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `51b843e`. Se lanzaron desde una carpeta aparte, fijada en ese commit, así que ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias, y los intentos y lotes del productor;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-030`, con su huella en `SHA256SUMS`.
+
+Los tiempos se cuentan desde el comienzo del escenario. Los reintentos son `producer_attempts` − `producer_batches`. Las relecturas y las escrituras sin leer se cuentan como dice el procedimiento.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Las ocho propiedades `verified` | Las ocho `verified` en las cinco | Sí |
+| 2. Ningún reintento | Ninguna `indeterminate` ni `fail`; `producer_attempts` = `producer_batches` en las cinco | Sí |
+| 3. Entre 1000 y 2000 `ok`/s, p99 por debajo de 10 ms | Entre 1429 y 1448 `ok`/s; p99 de 4,2 a 4,3 ms | Sí |
+| 4. El grupo se reparte en el primer segundo y no cambia | Último cambio de asignación entre 0,36 y 0,61 s; 5 periodos de uso en I-07; ninguna expulsión | Sí |
+| 5. Cada escritura `ok` se lee una vez | Ninguna sin leer y ninguna relectura | Sí |
+| 6. El high watermark nunca retrocede | 117 muestras en cada ejecución; AI-04 `verified` | Sí |
+
+| Ejecución | Escrituras `ok` | `ok`/s | p99 (ms) | Latencia máxima (ms) | Lecturas del grupo |
+|---|---|---|---|---|---|
+| 1 | 57 848 | 1446 | 4,19 | 1005 | 57 848 |
+| 2 | 57 935 | 1448 | 4,22 | 987 | 57 935 |
+| 3 | 57 162 | 1429 | 4,26 | 1001 | 57 162 |
+| 4 | 57 500 | 1437 | 4,31 | 975 | 57 500 |
+| 5 | 57 400 | 1435 | 4,29 | 956 | 57 400 |
+
+Los cinco periodos de uso son los del reparto inicial. El primer miembro que entra recibe las tres particiones, suelta dos cuando entran los otros dos, y cada uno acaba con una.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **La primera escritura de cada escritor tarda cerca de 1 s.** La latencia máxima, entre 956 y 1005 ms, es siempre de una de las cuatro primeras escrituras, al arrancar la carga. Después, ninguna pasa de 100 ms. Las cifras de latencia de los demás experimentos incluyen este arranque.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** sin fallos, la carga con grupo es estable y repetible. Las cinco ejecuciones difieren en menos del 2 % en ritmo y en 0,1 ms en p99. El grupo lee cada escritura confirmada exactamente una vez. Es la referencia para EXP-031 a EXP-040.
+- **Límites:** una sola máquina, con la carga y los cinco nodos compartiendo CPU; 40 s por ejecución.
+- **Incertidumbre restante:** ninguna sobre lo predicho.
+- **Acciones:** ninguna sobre el código.

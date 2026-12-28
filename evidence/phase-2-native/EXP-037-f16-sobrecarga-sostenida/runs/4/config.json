@@ -1,0 +1,12 @@
+{
+  "scenario": "scripts/experiments/scenarios/f00-sin-fallos.txt",
+  "workload": "tools/loadgen/workloads/w8-sobrecarga.json",
+  "nodes": 5,
+  "duration": 25,
+  "node_args": [
+    "--max-pending-writes",
+    "50"
+  ],
+  "commit": "51b843e",
+  "started": "2026-12-27T22:00:16Z"
+}

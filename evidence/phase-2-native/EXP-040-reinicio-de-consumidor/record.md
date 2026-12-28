@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`, `pkg/client`)
 - **Issue y requisitos:** BIT-70 y BIT-71 (#87), BIT-91 (#92); RF-07, RF-08
 - **Propiedades que pone a prueba:** `I-06`, `I-07`; también `I-01`–`I-04`, `I-08` y `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** reinicio de consumidor, W6-RF4-GRUPO-CAIDAS
 - **Afirmación bajo prueba:** cuando un consumidor muere sin confirmar ni salir del grupo, su partición vuelve a repartirse cuando vence su sesión. Quien la recibe retoma desde lo último confirmado: no se salta nada y relee lo que el muerto había leído sin confirmar (al menos una vez). Nunca hay dos miembros vivos con la misma partición.
 
@@ -58,16 +58,54 @@ mientras el muerto sigue en el grupo:
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `51b843e`. Se lanzaron desde una carpeta aparte, fijada en ese commit, así que ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias, y los intentos y lotes del productor;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-040`, con su huella en `SHA256SUMS`.
+
+Los tiempos se cuentan desde el comienzo del escenario. Los reintentos son `producer_attempts` − `producer_batches`. Las relecturas y las escrituras sin leer se cuentan como dice el procedimiento.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. I-06 e I-07 `verified`, y también I-01 a I-04, I-08 y AI-04 | Las ocho `verified` en las cinco; I-06, de 6 a 7 reanudaciones desde lo confirmado; I-07, 9 periodos de uso | Sí |
+| 2. Tres caídas | `consumer_crashes` = 3 en las cinco | Sí |
+| 3. Cada muerto se expulsa por vencer su sesión, entre 10 y 11,5 s después de su último latido | Los dos primeros muertos, por `session_timeout`, entre 8,8 y 9,9 s después de caer. El tercero cae a los 30 s y la carga termina antes de que venza su sesión | Sí, con una medida indirecta |
+| 4. Una partición pasa entre 10 y 21 s sin consumirse en el peor caso | Entre 19,0 y 19,6 s, siempre la partición 0 | Sí |
+| 5. Entre 50 y 1500 relecturas, sin huecos | Entre 247 y 318; I-06 `verified` | Sí |
+| 6. Al terminar, entre 0 y 5000 escrituras sin leer, en particiones que esperan la expulsión del último muerto | Entre 2387 y 2454, todas en la partición 0, que tenía el tercer muerto | Sí |
+
+| Ejecución | Caídas | Expulsiones (s) | Partición sin consumir (s) | Relecturas | Sin leer al terminar |
+|---|---|---|---|---|---|
+| 1 | 3 | 19,80 y 28,80 | 19,0 | 287 | 2454 |
+| 2 | 3 | 19,79 y 28,79 | 19,0 | 318 | 2405 |
+| 3 | 3 | 19,79 y 28,80 | 19,0 | 305 | 2417 |
+| 4 | 3 | 19,79 y 28,79 | 19,0 | 300 | 2387 |
+| 5 | 3 | 19,80 y 29,30 | 19,6 | 247 | 2427 |
+
+El coordinador no anota cada latido, así que la predicción 3 se comprueba de forma indirecta. Los muertos laten cada 3 s, así que su último latido fue entre 0 y 3 s antes de caer. Una expulsión entre 8,8 y 9,9 s después de la caída cabe en los 10 s de sesión contados desde el último latido, y ninguna llegó antes.
+
+Las cinco ejecuciones siguen la misma secuencia, la que describe la predicción:
+
+1. A los 10 s cae `lg-1`, que tenía la partición 0, y entra `lg-1-r1`. El nuevo reparto da la 1 a `lg-1-r1` y deja a `lg-3` sin ninguna. La 0 sigue asignada al muerto.
+2. A los 19,8 s se expulsa a `lg-1`. Según el reparto por rangos, la partición 0 va a `lg-1-r1`, que cae en ese mismo momento sin llegar a tomarla: no hay ningún `assignment_changed` que se la dé.
+3. A los 28,8 s se expulsa a `lg-1-r1`, y la partición 0 va a `lg-1-r2`. Este la consume un segundo y cae a los 30 s.
+4. La partición 0 queda sin consumir hasta el final.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+Ninguno. La predicción se escribió después de ver este comportamiento en la prueba de humo y leer el reparto, y las cinco ejecuciones lo repiten.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** un consumidor que muere sin salir no pierde ni salta nada: cada partición se retoma desde lo último confirmado, con unas 300 relecturas por ejecución. El coste es de disponibilidad. Detectar la muerte cuesta una sesión completa, 10 s. Como el reparto no es pegajoso y los sustitutos se ordenan antes que los vivos, una partición puede ir a otro muerto y esperar casi dos sesiones, unos 19 s.
+- **Límites:** una sola máquina; siempre cae el miembro con el identificador más bajo, el peor caso para este reparto.
+- **Incertidumbre restante:** la expulsión se compara con la caída, no con el último latido, que no se anota.
+- **Acciones:** un reparto que conserve las particiones de los miembros vivos, o que ordene a los sustitutos al final, acortaría la espera. No se cambia antes de la entrega: el comportamiento es correcto y está documentado.

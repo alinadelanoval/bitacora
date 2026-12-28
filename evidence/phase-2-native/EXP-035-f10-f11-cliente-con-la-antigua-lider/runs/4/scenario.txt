@@ -1,0 +1,9 @@
+# F10 y F11: la carga queda en el mismo lado que la líder, separada del resto;
+# la mayoría elige otra líder y la carga solo ve a la antigua. Al reparar la
+# red, la carga encuentra a la nueva.
+wait 5s
+name old leader
+partition old,load | rest
+wait 12s
+heal
+wait 10s

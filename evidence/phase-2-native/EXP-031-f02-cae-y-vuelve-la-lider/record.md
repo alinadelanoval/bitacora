@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-91 (#92); RF-04, RF-05, RF-09
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-06`, `I-07`, `I-08`; `AI-01`, `AI-02`, `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** `F2`, W6-RF4-GRUPO
 - **Afirmación bajo prueba:** si la líder de una partición muere y vuelve 10 s después sobre su mismo disco, otra réplica del ISR lidera sin perder nada confirmado. La que vuelve descarta lo que no llegó a confirmarse, entra como seguidora y no recupera el liderazgo. El productor idempotente no duplica lo que reintenta.
 
@@ -63,16 +63,48 @@ sea idempotente.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `51b843e`. Se lanzaron desde una carpeta aparte, fijada en ese commit, así que ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias, y los intentos y lotes del productor;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-031`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas, de cualquier partición. Los tiempos se cuentan desde la caída. Los reintentos son `producer_attempts` − `producer_batches`.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Las ocho propiedades `verified` | Las ocho `verified` en las cinco | Sí |
+| 2. Líder nueva entre 5 y 7,5 s, con la época 2 y un ISR de tres | Entre 5,80 y 6,30 s; época 2; ISR de tres réplicas | Sí |
+| 3. Entre 5 y 8 s sin escrituras `ok` | Entre 5,05 y 5,85 s | Sí |
+| 4. Entre 0 y 8 `indeterminate`, por presupuesto; ninguna dos veces; reintentos entre 5 y 25 | Entre 1 y 4, todas por «presupuesto de reintentos agotado»; 3 de las 11 llegan al log, una vez cada una; ninguna `fail`; entre 11 y 16 reintentos | Sí |
+| 5. Vuelve como seguidora, disponible en menos de 2 s y en el ISR en menos de 3 s | Disponible 1,0 s después de arrancar y en el ISR de sus dos particiones entre 1,1 y 1,8 s después; no recupera el liderazgo; trunca 1 registro en una sola ejecución | Sí |
+| 6. El grupo no se reparte por la caída | Ningún cambio de asignación ni expulsión hasta el final | Sí |
+
+| Ejecución | Ventana sin `ok` (s) | Partición 0 sin `ok` (s) | Líder nueva (s) | Indeterminadas (en el log) | Reintentos | Truncado al volver |
+|---|---|---|---|---|---|---|
+| 1 | 5,05 | 6,88 | 6,30 | 1 (1) | 12 | — |
+| 2 | 5,52 | 5,83 | 5,80 | 2 (0) | 13 | — |
+| 3 | 5,33 | 7,30 | 6,30 | 3 (0) | 14 | 1 registro |
+| 4 | 5,33 | 5,93 | 5,80 | 4 (1) | 16 | — |
+| 5 | 5,85 | 6,81 | 5,80 | 1 (1) | 11 | — |
+
+En las cinco ejecuciones cayó n1, líder de la partición 0 y seguidora de la 2, y el controlador estaba en otro nodo. La partición 2 dejó de confirmar hasta que el cerco sacó a n1 de su ISR, en el mismo instante en que la 0 cambiaba de líder.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+- **Algunas indeterminadas no llegan a reintentarse.** En las ejecuciones 3 y 4, tres lotes se dieron por indeterminados entre 0,06 y 0,32 s después de abrirse. El presupuesto es del productor, que comparten los cuatro escritores, y otro lote ya lo había gastado contra el nodo caído.
+- **La primera petición para devolverla al ISR se rechaza.** Entre 0,1 y 0,8 s después de arrancar, las líderes piden añadir a n1, pero el controlador aún no la ha descercado y rechaza el cambio (`isr_change_rejected`). Lo repiten 1 s después y entra. Esa espera de 1 s es la mayor parte de lo que tarda en volver al ISR.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** la caída y la vuelta de una líder cuestan entre 5 y 6 s sin escrituras confirmadas, como mucho 4 resultados indeterminados y ninguna pérdida. El grupo no se entera. El nodo que vuelve se reincorpora en menos de 2 s, sin disputar el liderazgo.
+- **Límites:** una sola máquina; el nodo caído nunca fue el controlador en estas cinco ejecuciones.
+- **Incertidumbre restante:** con el controlador como nodo caído, el cerco tarda cerca de 1 s más (EXP-016, EXP-052). Aquí no se midió.
+- **Acciones:** ninguna sobre el código.
