@@ -1,0 +1,12 @@
+{
+  "scenario": "scripts/experiments/scenarios/f03-seguidora-pausada.txt",
+  "workload": "tools/loadgen/workloads/w6-rf4-grupo.json",
+  "nodes": 5,
+  "duration": 40,
+  "node_args": [
+    "--replica-lag-time-max",
+    "3s"
+  ],
+  "commit": "51b843e",
+  "started": "2026-12-27T21:02:06Z"
+}

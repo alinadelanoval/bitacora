@@ -1,0 +1,11 @@
+{"time":"2026-12-27T16:54:28.178043717-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n5"}
+{"time":"2026-12-27T16:54:28.195831836-04:00","level":"INFO","msg":"nodo arrancado","node":"n5","raft_addr":"127.0.0.1:32007","addr":"127.0.0.1:32012","last_index":0,"pid":186565}
+{"time":"2026-12-27T16:54:28.948251432-04:00","level":"INFO","msg":"voto concedido","node":"n5","term":1,"candidate":"n4"}
+{"time":"2026-12-27T16:54:28.951368759-04:00","level":"INFO","msg":"líder reconocido","node":"n5","term":1,"leader":"n4"}
+{"time":"2026-12-27T16:54:29.21926727-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n5","controller":"n4","broker_epoch":7,"incarnation":"119914980bab00daa49cdb365073d099"}
+{"time":"2026-12-27T16:54:30.217419089-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n5","broker_epoch":7}
+{"time":"2026-12-27T16:54:30.353135556-04:00","level":"INFO","msg":"réplica abierta","node":"n5","event":"replica_opened","topic":"w6rf4","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-27T16:54:30.353671254-04:00","level":"INFO","msg":"réplica abierta","node":"n5","event":"replica_opened","topic":"w6rf4","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T16:54:30.355487008-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":2,"leader":"n3","leader_epoch":1,"err":"la líder respondió ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION desde el offset 0"}
+{"time":"2026-12-27T16:55:12.758917336-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":1,"leader":"n2","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T16:55:12.760640461-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":2,"leader":"n3","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

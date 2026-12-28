@@ -1,0 +1,7 @@
+carga W6-RF4-GRUPO contra 127.0.0.1:24872,127.0.0.1:24873,127.0.0.1:24874,127.0.0.1:24875,127.0.0.1:24876 (acks=all, 4 escritores, commit 51b843e)
+escrituras: ok=57500 fail=0 indeterminate=0 en 40.0 s; 1437.4 ok/s
+latencia ok (ms): p50=2.61 p95=3.75 p99=4.28 max=974.57
+probe: 117 pasadas, 0 errores
+lectura final p0: 19167 registros en [0, 19167)
+lectura final p1: 19167 registros en [0, 19167)
+lectura final p2: 19166 registros en [0, 19166)

@@ -1,0 +1,10 @@
+# F3: una seguidora se para (SIGSTOP) sin morir y vuelve. Con un
+# replica.lag.time.max menor que la sesión (por ejemplo, --node-args
+# "--replica-lag-time-max 3s"), sale del ISR por retraso antes de que el
+# controlador la cerque.
+wait 5s
+name slow follower
+stop slow
+wait 10s
+cont slow
+wait 10s

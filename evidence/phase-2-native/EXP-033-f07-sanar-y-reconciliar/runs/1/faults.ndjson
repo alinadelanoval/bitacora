@@ -1,0 +1,6 @@
+{"ts":"2026-12-27T21:05:57.658653983Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T21:06:02.661133989Z","elapsed_ms":5002,"step":"name old leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T21:06:02.661946301Z","elapsed_ms":5003,"step":"partition old,spare | rest","nodes":{"old":"n1","spare":"n5"}}
+{"ts":"2026-12-27T21:06:02.661986713Z","elapsed_ms":5003,"step":"wait 12s"}
+{"ts":"2026-12-27T21:06:14.663186939Z","elapsed_ms":17004,"step":"heal"}
+{"ts":"2026-12-27T21:06:14.663240397Z","elapsed_ms":17004,"step":"wait 5s"}

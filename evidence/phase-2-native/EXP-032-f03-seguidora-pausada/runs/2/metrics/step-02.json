@@ -1,0 +1,381 @@
+{
+  "name": "step-02",
+  "ts": "2026-12-27T21:03:00.244367067Z",
+  "elapsed_ms": 5006,
+  "step": "name slow follower",
+  "nodes": {
+    "n1": {
+      "status": {
+        "node_id": "n1",
+        "replicas": [
+          {
+            "topic": "w6rf4",
+            "partition": 0,
+            "role": "leader",
+            "leader_id": "n1",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1895",
+            "high_watermark": "1895",
+            "latest_epoch": 1,
+            "isr_ids": [
+              "n1",
+              "n2",
+              "n3",
+              "n4"
+            ],
+            "batches_written": "1686",
+            "duplicates_dropped": "0"
+          },
+          {
+            "topic": "w6rf4",
+            "partition": 2,
+            "role": "follower",
+            "leader_id": "n3",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1894",
+            "high_watermark": "1893",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1698",
+            "duplicates_dropped": "0"
+          }
+        ],
+        "counters": {
+          "batches_written": "3384",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n1",
+        "role": "leader",
+        "term": "1",
+        "leader_id": "n1",
+        "is_controller": true,
+        "applied_index": "48",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:26457",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:26458",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:26459",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:26460",
+            "broker_epoch": "7",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:26461",
+            "broker_epoch": "4",
+            "fenced": false
+          }
+        ]
+      }
+    },
+    "n2": {
+      "error": "Node.Status: rpc error: code = DeadlineExceeded desc = context deadline exceeded\nClusterStatus: rpc error: code = DeadlineExceeded desc = context deadline exceeded"
+    },
+    "n3": {
+      "status": {
+        "node_id": "n3",
+        "replicas": [
+          {
+            "topic": "w6rf4",
+            "partition": 0,
+            "role": "follower",
+            "leader_id": "n1",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1895",
+            "high_watermark": "1894",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1686",
+            "duplicates_dropped": "0"
+          },
+          {
+            "topic": "w6rf4",
+            "partition": 1,
+            "role": "follower",
+            "leader_id": "n2",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1895",
+            "high_watermark": "1894",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1685",
+            "duplicates_dropped": "0"
+          },
+          {
+            "topic": "w6rf4",
+            "partition": 2,
+            "role": "leader",
+            "leader_id": "n3",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1894",
+            "high_watermark": "1894",
+            "latest_epoch": 1,
+            "isr_ids": [
+              "n3",
+              "n4",
+              "n5",
+              "n1"
+            ],
+            "batches_written": "1698",
+            "duplicates_dropped": "0"
+          }
+        ],
+        "counters": {
+          "batches_written": "5069",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n3",
+        "role": "follower",
+        "term": "1",
+        "leader_id": "n1",
+        "is_controller": false,
+        "applied_index": "48",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:26457",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:26458",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:26459",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:26460",
+            "broker_epoch": "7",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:26461",
+            "broker_epoch": "4",
+            "fenced": false
+          }
+        ]
+      }
+    },
+    "n4": {
+      "status": {
+        "node_id": "n4",
+        "replicas": [
+          {
+            "topic": "w6rf4",
+            "partition": 0,
+            "role": "follower",
+            "leader_id": "n1",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1895",
+            "high_watermark": "1894",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1686",
+            "duplicates_dropped": "0"
+          },
+          {
+            "topic": "w6rf4",
+            "partition": 1,
+            "role": "follower",
+            "leader_id": "n2",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1895",
+            "high_watermark": "1894",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1685",
+            "duplicates_dropped": "0"
+          },
+          {
+            "topic": "w6rf4",
+            "partition": 2,
+            "role": "follower",
+            "leader_id": "n3",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1894",
+            "high_watermark": "1893",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1698",
+            "duplicates_dropped": "0"
+          }
+        ],
+        "counters": {
+          "batches_written": "5069",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n4",
+        "role": "follower",
+        "term": "1",
+        "leader_id": "n1",
+        "is_controller": false,
+        "applied_index": "48",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:26457",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:26458",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:26459",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:26460",
+            "broker_epoch": "7",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:26461",
+            "broker_epoch": "4",
+            "fenced": false
+          }
+        ]
+      }
+    },
+    "n5": {
+      "status": {
+        "node_id": "n5",
+        "replicas": [
+          {
+            "topic": "w6rf4",
+            "partition": 1,
+            "role": "follower",
+            "leader_id": "n2",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1895",
+            "high_watermark": "1894",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1685",
+            "duplicates_dropped": "0"
+          },
+          {
+            "topic": "w6rf4",
+            "partition": 2,
+            "role": "follower",
+            "leader_id": "n3",
+            "leader_epoch": 1,
+            "log_start_offset": "0",
+            "log_end_offset": "1894",
+            "high_watermark": "1893",
+            "latest_epoch": 1,
+            "isr_ids": [],
+            "batches_written": "1698",
+            "duplicates_dropped": "0"
+          }
+        ],
+        "counters": {
+          "batches_written": "3383",
+          "epoch_rejections": "0",
+          "duplicates_dropped": "0",
+          "overload_rejections": "0",
+          "group_expulsions": "0",
+          "pending_writes": "0"
+        }
+      },
+      "cluster": {
+        "node_id": "n5",
+        "role": "follower",
+        "term": "1",
+        "leader_id": "n1",
+        "is_controller": false,
+        "applied_index": "48",
+        "brokers": [
+          {
+            "node_id": "n1",
+            "client_addr": "127.0.0.1:26457",
+            "broker_epoch": "5",
+            "fenced": false
+          },
+          {
+            "node_id": "n2",
+            "client_addr": "127.0.0.1:26458",
+            "broker_epoch": "3",
+            "fenced": false
+          },
+          {
+            "node_id": "n3",
+            "client_addr": "127.0.0.1:26459",
+            "broker_epoch": "6",
+            "fenced": false
+          },
+          {
+            "node_id": "n4",
+            "client_addr": "127.0.0.1:26460",
+            "broker_epoch": "7",
+            "fenced": false
+          },
+          {
+            "node_id": "n5",
+            "client_addr": "127.0.0.1:26461",
+            "broker_epoch": "4",
+            "fenced": false
+          }
+        ]
+      }
+    }
+  }
+}

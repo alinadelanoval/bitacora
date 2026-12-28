@@ -1,0 +1,9 @@
+historial: evidence/phase-2-native/EXP-032-f03-seguidora-pausada/runs/5/history.ndjson (206753 entradas)
+I-01  Append-only                            verified      38375 offsets releídos por el mismo lector
+I-02  Orden por partición                    verified      particiones con lectura final completa: 3
+I-03  Durabilidad declarada                  verified      41229 escrituras confirmadas con acks=all comprobadas
+I-04  Historia única bajo fallo y partición  verified      41229 escrituras confirmadas con acks=all
+I-06  Posición de consumo                    verified      2 reanudaciones desde un progreso confirmado; 2 primeras lecturas sin él
+I-07  Propiedad de consumo                   verified      5 periodos de uso en 3 particiones de grupo
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 3; cada id es una sola escritura
+AI-04 Límite de visibilidad                  verified      93 muestras; 0 veces una líder nueva empezó por debajo de la anterior

@@ -1,0 +1,6 @@
+carga W7-CONCURRENTES contra 127.0.0.1:32107,127.0.0.1:32108,127.0.0.1:32109,127.0.0.1:32110,127.0.0.1:32111 (acks=all, 32 escritores, commit 51b843e)
+escrituras: ok=393637 fail=0 indeterminate=3840 en 30.0 s; 13120.7 ok/s
+latencia ok (ms): p50=1.79 p95=2.75 p99=3.36 max=14.95
+errores: {"CHANNEL":3840}
+probe: 23 pasadas, 6 errores
+lectura final p0: 393640 registros en [0, 393640)

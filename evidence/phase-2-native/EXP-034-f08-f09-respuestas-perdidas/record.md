@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-91 (#92); RF-06, RF-09; ADR-019
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-06`, `I-07`, `I-08`; `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** `F8` y `F9`, W6-RF4-GRUPO
 - **Afirmación bajo prueba:** cuando la líder escribe y confirma un lote pero su respuesta no llega al productor (F8), el productor idempotente lo reintenta con la misma secuencia. La líder reconoce la copia (F9), responde con el offset original y no la escribe otra vez: cada escritura queda una sola vez en el log.
 
@@ -52,16 +52,47 @@ reparada.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `51b843e`. Se lanzaron desde una carpeta aparte, fijada en ese commit, así que ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias, y los intentos y lotes del productor;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-034`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas, de cualquier partición. Los tiempos se cuentan desde el primer corte. Los reintentos son `producer_attempts` − `producer_batches`.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Las ocho propiedades `verified`; ningún `id` en dos offsets | Las ocho `verified` en las cinco | Sí |
+| 2. La líder no cambia | La partición 0 sigue en la época 1; ningún `broker_fenced` | Sí |
+| 3. Cada corte se resuelve con un reintento que la líder reconoce: entre 3 y 6 `DUPLICATE_SEQUENCE`; reintentos entre 3 y 10 | Exactamente 3 `DUPLICATE_SEQUENCE` en cada ejecución, uno por corte, todos de n1 en la partición 0; 3 reintentos | Sí |
+| 4. Ninguna `indeterminate` ni `fail` | Ninguna en las cinco | Sí |
+| 5. Tres ventanas sin `ok` de entre 4,5 y 6,5 s; latencia máxima entre 5 y 6,5 s | Tres ventanas de 5,05 a 5,10 s, que empiezan con cada corte; latencia máxima de 5,08 a 5,10 s | Sí |
+| 6. El grupo sigue sin expulsiones | Ninguna expulsión ni cambio de asignación; I-06 e I-07 `verified` | Sí |
+
+| Ejecución | Ventanas sin `ok` (s) | `DUPLICATE_SEQUENCE` | Reintentos / lotes | Latencia máxima (s) |
+|---|---|---|---|---|
+| 1 | 5,07 · 5,07 · 5,05 | 3 | 3 / 36 918 | 5,09 |
+| 2 | 5,05 · 5,06 · 5,08 | 3 | 3 / 37 266 | 5,09 |
+| 3 | 5,06 · 5,09 · 5,07 | 3 | 3 / 37 094 | 5,10 |
+| 4 | 5,08 · 5,09 · 5,05 | 3 | 3 / 36 829 | 5,10 |
+| 5 | 5,06 · 5,06 · 5,06 | 3 | 3 / 37 244 | 5,08 |
+
+Cada `DUPLICATE_SEQUENCE` llega unos 5 s después del comienzo de su corte, justo cuando se repara la red: es el reintento del lote cuya respuesta se perdió.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+Ninguno.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** cuando se pierde la respuesta de una escritura ya hecha, el reintento del productor idempotente no la duplica. La líder lo reconoce por su secuencia y responde con el offset original. Las quince respuestas perdidas de la campaña se resolvieron así, sin una sola indeterminada.
+- **Límites:** una sola máquina. El corte dura lo mismo que el plazo de `Produce`, así que el reintento llega siempre con la red reparada. Un corte más largo pondría a prueba varios reintentos del mismo lote, que EXP-039 cubre con el arnés.
+- **Incertidumbre restante:** ninguna sobre lo predicho.
+- **Acciones:** ninguna sobre el código.

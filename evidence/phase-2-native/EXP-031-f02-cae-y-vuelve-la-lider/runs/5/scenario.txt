@@ -1,0 +1,7 @@
+# F2: cae la líder y vuelve sobre su disco.
+wait 5s
+name old leader
+kill old
+wait 10s
+restart old
+wait 5s

@@ -1,0 +1,13 @@
+{"time":"2026-12-27T16:54:28.177156294-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-27T16:54:28.195927338-04:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:32003","addr":"127.0.0.1:32008","last_index":0,"pid":186561}
+{"time":"2026-12-27T16:54:28.933103703-04:00","level":"INFO","msg":"plazo de elección vencido","node":"n1","term":0,"leader":""}
+{"time":"2026-12-27T16:54:28.933142047-04:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"follower","to":"candidate","term":0}
+{"time":"2026-12-27T16:54:28.943414574-04:00","level":"INFO","msg":"elección iniciada","node":"n1","term":1}
+{"time":"2026-12-27T16:54:28.951387746-04:00","level":"INFO","msg":"cambio de papel","node":"n1","from":"candidate","to":"follower","term":1}
+{"time":"2026-12-27T16:54:28.951424016-04:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n4"}
+{"time":"2026-12-27T16:54:29.219206863-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n1","controller":"n4","broker_epoch":6,"incarnation":"b3faf23b6c919e541b3483efb18d7b19"}
+{"time":"2026-12-27T16:54:30.217465735-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n1","broker_epoch":6}
+{"time":"2026-12-27T16:54:30.353029867-04:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":0,"role":"líder","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T16:54:30.353594791-04:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T16:54:30.355258124-04:00","level":"WARN","msg":"copia interrumpida","node":"n1","topic":"w6rf4","partition":2,"leader":"n3","leader_epoch":1,"err":"la líder respondió ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION desde el offset 0"}
+{"time":"2026-12-27T16:55:11.36525487-04:00","level":"INFO","msg":"rpc","request_id":"94b51286902f4627","node":"n1","method":"/bitacora.v1.Log/Fetch","topic":"w6rf4","partition":0,"duration":189675641,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}

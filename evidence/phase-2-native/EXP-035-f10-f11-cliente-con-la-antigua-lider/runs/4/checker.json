@@ -1,0 +1,62 @@
+{
+  "history": "evidence/phase-2-native/EXP-035-f10-f11-cliente-con-la-antigua-lider/runs/4/history.ndjson",
+  "entries": 192905,
+  "properties": [
+    {
+      "id": "I-01",
+      "name": "Append-only",
+      "status": "verified",
+      "detail": "35657 offsets releídos por el mismo lector",
+      "anomalies": []
+    },
+    {
+      "id": "I-02",
+      "name": "Orden por partición",
+      "status": "verified",
+      "detail": "particiones con lectura final completa: 3",
+      "anomalies": []
+    },
+    {
+      "id": "I-03",
+      "name": "Durabilidad declarada",
+      "status": "verified",
+      "detail": "38379 escrituras confirmadas con acks=all comprobadas",
+      "anomalies": []
+    },
+    {
+      "id": "I-04",
+      "name": "Historia única bajo fallo y partición",
+      "status": "verified",
+      "detail": "38379 escrituras confirmadas con acks=all",
+      "anomalies": []
+    },
+    {
+      "id": "I-06",
+      "name": "Posición de consumo",
+      "status": "verified",
+      "detail": "8 reanudaciones desde un progreso confirmado; 1 primeras lecturas sin él",
+      "anomalies": []
+    },
+    {
+      "id": "I-07",
+      "name": "Propiedad de consumo",
+      "status": "verified",
+      "detail": "10 periodos de uso en 3 particiones de grupo",
+      "anomalies": []
+    },
+    {
+      "id": "I-08",
+      "name": "Reintento seguro",
+      "status": "verified",
+      "detail": "particiones con lectura final completa: 3; cada id es una sola escritura",
+      "anomalies": []
+    },
+    {
+      "id": "AI-04",
+      "name": "Límite de visibilidad",
+      "status": "verified",
+      "detail": "86 muestras; 0 veces una líder nueva empezó por debajo de la anterior",
+      "anomalies": []
+    }
+  ]
+}

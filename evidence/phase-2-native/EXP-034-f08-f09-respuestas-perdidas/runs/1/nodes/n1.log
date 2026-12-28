@@ -1,0 +1,11 @@
+{"time":"2026-12-27T17:09:43.712439848-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-27T17:09:43.730164294-04:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:27474","addr":"127.0.0.1:27479","last_index":0,"pid":197071}
+{"time":"2026-12-27T17:09:44.419569648-04:00","level":"INFO","msg":"voto concedido","node":"n1","term":1,"candidate":"n3"}
+{"time":"2026-12-27T17:09:44.423276226-04:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n3"}
+{"time":"2026-12-27T17:09:44.748610051-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n1","controller":"n3","broker_epoch":4,"incarnation":"21dfffca34fc081bdd510a917a1e9799"}
+{"time":"2026-12-27T17:09:45.747641571-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n1","broker_epoch":4}
+{"time":"2026-12-27T17:09:45.873978696-04:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":0,"role":"líder","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:09:45.87449861-04:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:09:56.028740917-04:00","level":"INFO","msg":"rpc","request_id":"0ffeec90b237313e","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":15790,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-27T17:10:06.036514734-04:00","level":"INFO","msg":"rpc","request_id":"346a9363866f409e","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":15529,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-27T17:10:16.02442923-04:00","level":"INFO","msg":"rpc","request_id":"e026d20a0519a73c","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":15700,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}

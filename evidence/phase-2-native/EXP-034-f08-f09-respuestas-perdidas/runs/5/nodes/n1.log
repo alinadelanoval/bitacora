@@ -1,0 +1,12 @@
+{"time":"2026-12-27T17:13:06.251500338-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n1"}
+{"time":"2026-12-27T17:13:06.274199526-04:00","level":"INFO","msg":"nodo arrancado","node":"n1","raft_addr":"127.0.0.1:31195","addr":"127.0.0.1:31200","last_index":0,"pid":199188}
+{"time":"2026-12-27T17:13:06.886717888-04:00","level":"INFO","msg":"voto concedido","node":"n1","term":1,"candidate":"n3"}
+{"time":"2026-12-27T17:13:06.889556518-04:00","level":"INFO","msg":"líder reconocido","node":"n1","term":1,"leader":"n3"}
+{"time":"2026-12-27T17:13:07.29518859-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n1","controller":"n3","broker_epoch":7,"incarnation":"0c833968aa15d5123a5e45c7d3805b09"}
+{"time":"2026-12-27T17:13:08.291844659-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n1","broker_epoch":7}
+{"time":"2026-12-27T17:13:08.441395242-04:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":0,"role":"líder","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:13:08.441978295-04:00","level":"INFO","msg":"réplica abierta","node":"n1","event":"replica_opened","topic":"w6rf4","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T17:13:18.55156527-04:00","level":"INFO","msg":"rpc","request_id":"38482bf4cc409a18","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":15188,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-27T17:13:28.562555056-04:00","level":"INFO","msg":"rpc","request_id":"ceedd3264a477370","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":38271,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-27T17:13:38.559590085-04:00","level":"INFO","msg":"rpc","request_id":"3c6771af6a6ceca6","node":"n1","method":"/bitacora.v1.Log/Produce","topic":"w6rf4","partition":0,"duration":37810,"error_code":"ERROR_CODE_DUPLICATE_SEQUENCE"}
+{"time":"2026-12-27T17:13:54.456585563-04:00","level":"INFO","msg":"rpc","request_id":"7799f184f8383eba","node":"n1","method":"/bitacora.v1.Log/Fetch","topic":"w6rf4","partition":0,"duration":196835285,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}

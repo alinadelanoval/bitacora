@@ -1,0 +1,18 @@
+{
+  "rounds": 20,
+  "replays_per_request": 5,
+  "idem_duplicate": 100,
+  "idem_same_offset": 100,
+  "idem_other": 0,
+  "plain_written": 100,
+  "plain_other": 0,
+  "idem_copies": {
+    "1": 20
+  },
+  "plain_copies": {
+    "6": 20
+  },
+  "records": 141,
+  "late_replay": "ERROR_CODE_OUT_OF_ORDER_SEQUENCE",
+  "finished_at": "2026-12-27T21:28:54.389743941Z"
+}

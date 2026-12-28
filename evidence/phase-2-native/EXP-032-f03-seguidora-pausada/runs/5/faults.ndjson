@@ -1,0 +1,6 @@
+{"ts":"2026-12-27T21:05:12.048828515Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T21:05:17.05093278Z","elapsed_ms":5002,"step":"name slow follower","nodes":{"follower":"n2"}}
+{"ts":"2026-12-27T21:05:17.050966673Z","elapsed_ms":5002,"step":"stop slow","nodes":{"slow":"n2"}}
+{"ts":"2026-12-27T21:05:17.051005355Z","elapsed_ms":5002,"step":"wait 10s"}
+{"ts":"2026-12-27T21:05:27.051397217Z","elapsed_ms":15002,"step":"cont slow","nodes":{"slow":"n2"}}
+{"ts":"2026-12-27T21:05:27.051730588Z","elapsed_ms":15002,"step":"wait 10s"}

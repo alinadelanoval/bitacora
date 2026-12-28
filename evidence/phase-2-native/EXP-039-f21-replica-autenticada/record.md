@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`, perfil completo con `--tokens`)
 - **Issue y requisitos:** BIT-86 (#33), BIT-91 (#92); RF-11; ADR-009, ADR-019; [`docs/confianza.md`](../../../docs/confianza.md)
 - **Propiedades que pone a prueba:** `I-08` ante un reenvío malicioso; el modelo de confianza
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** `F21`, arnés propio ([`tests/faults/exp039_test.go`](../../../tests/faults/exp039_test.go))
 - **Afirmación bajo prueba:** alguien que captura una escritura legítima, con su token y sus bytes, puede reenviarla. El token autentica a quien envía, no a la petición.
   - Si el lote lleva identidad de productor, la líder reconoce los reenvíos como copias y no los escribe.
@@ -48,16 +48,32 @@ para entonces tiene 19 lotes más nuevos detrás; la líder solo recuerda los 5
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones del arnés `tests/faults/exp039_test.go`, en `runs/1` a `runs/5`, con el commit `51b843e`, lanzadas desde una carpeta aparte fijada en ese commit. Cada una contiene:
+
+- `runs.ndjson`: una línea por ronda, con el offset de cada original y lo que respondió la líder a sus reenvíos;
+- `summary.json`: los totales que compara la predicción;
+- `runner.log`: la salida de `go test`.
+
+Los archivos son pequeños y están en Git; este experimento no tiene Release.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Con identidad, ningún reenvío se escribe: 100 `DUPLICATE_SEQUENCE` con el offset original; `idem_copies` = `{1: 20}` | `idem_duplicate` = 100 e `idem_same_offset` = 100; `idem_copies` = `{1: 20}` en las cinco | Sí |
+| 2. Sin identidad, todos se escriben: `plain_written` = 100 y `plain_copies` = `{6: 20}` | Así en las cinco | Sí |
+| 3. El reenvío tardío se rechaza con `OUT_OF_ORDER_SEQUENCE` y no se escribe | `late_replay` = `ERROR_CODE_OUT_OF_ORDER_SEQUENCE` en las cinco; el primer valor sigue con una copia | Sí |
+| 4. Ninguna respuesta inesperada | `idem_other` = 0 y `plain_other` = 0 en las cinco | Sí |
+
+Cada ejecución deja 141 registros en la partición. Son 20 escrituras con identidad, 120 sin ella (20 originales y 100 reenvíos) y la escritura con la que el arnés espera a que la partición acepte escrituras. Las cinco tardaron entre 3 y 5 s.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+Ninguno.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** la autenticación dice quién puede escribir, no si una petición es nueva. Un cliente con el token de productor puede reenviar byte a byte una petición capturada. Sin identidad de productor, cada reenvío es una escritura más. Con ella, la líder reconoce los reenvíos de los 5 últimos lotes y los responde con el offset original, y uno más antiguo se rechaza por secuencia. En ningún caso se escribe.
+- **Límites:** cinco procesos en una máquina, con un tema de una partición. El reenvío es de una petición entera, sin modificarla. Quien puede modificarla puede dar otra secuencia, y eso lo impide solo el modelo de confianza, no el protocolo.
+- **Incertidumbre restante:** ninguna sobre lo predicho.
+- **Acciones:** ninguna sobre el código.

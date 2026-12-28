@@ -1,0 +1,60 @@
+{
+  "workload": {
+    "name": "W8-SOBRECARGA",
+    "description": "Sobrecarga sostenida: un tema de 3 particiones con RF=4, 128 escritores sin reintentos durante 30 s, con plazo de 2 s; pensado para un máximo de escrituras en espera menor que la concurrencia.",
+    "topic": "w8carga",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 128,
+    "duration_s": 25,
+    "max_writes": 0,
+    "timeout_ms": 2000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500
+  },
+  "endpoint": "127.0.0.1:25369,127.0.0.1:25370,127.0.0.1:25371,127.0.0.1:25372,127.0.0.1:25373",
+  "commit": "51b843e",
+  "started": "2026-12-27T22:00:19.856503376Z",
+  "duration_s": 25.002765442,
+  "writes": {
+    "fail": 5195,
+    "ok": 599361
+  },
+  "errors": {
+    "RESOURCE_EXHAUSTED": 5195
+  },
+  "throughput_ok_per_s": 23971.788296393202,
+  "latency_ok": {
+    "count": 599361,
+    "p50_ms": 4.254,
+    "p95_ms": 7.986,
+    "p99_ms": 10.905,
+    "max_ms": 981.716
+  },
+  "probe_passes": 72,
+  "probe_errors": 0,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 199551,
+      "records": 199551
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 199748,
+      "records": 199748
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 200062,
+      "records": 200062
+    }
+  ]
+}

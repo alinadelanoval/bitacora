@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`, `pkg/client`)
 - **Issue y requisitos:** BIT-50 (#30), BIT-91 (#92); RNF-02
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-06`, `I-07`, `I-08`; `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `51b843e`, el de `main` con esta predicción ya fusionada
 - **Escenario (ID) y workload:** `F17` con `F15`, W6-RF4-GRUPO
 - **Afirmación bajo prueba:** mientras una partición no tiene líder, el productor no multiplica sus peticiones. El presupuesto de reintentos le deja como mucho 10 seguidos, más uno por cada lote nuevo, así que la amplificación de toda la ejecución es despreciable. El coste es que un lote que agota el presupuesto antes de que haya líder nueva termina `indeterminate`, aunque el productor sea idempotente.
 
@@ -49,16 +49,48 @@ nodo caído era también el controlador.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `51b843e`. Se lanzaron desde una carpeta aparte, fijada en ese commit, así que ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias, y los intentos y lotes del productor;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log`: el log estructurado de cada nodo;
+- `metrics/`: el estado de los nodos en cada paso.
+
+Los historiales (`history.ndjson.gz`) están en el Release `evidencia-EXP-038`, con su huella en `SHA256SUMS`.
+
+La ventana sin escrituras `ok` es el mayor hueco entre dos escrituras confirmadas consecutivas, de cualquier partición. Los tiempos se cuentan desde la caída. Los reintentos son `producer_attempts` − `producer_batches`.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. Las ocho propiedades `verified` | Las ocho `verified` en las cinco | Sí |
+| 2. Entre 5 y 25 reintentos en toda la ejecución | Entre 11 y 15 | Sí |
+| 3. Amplificación por debajo de 1,001 | 1,0004 como mucho | Sí |
+| 4. Entre 0 y 8 `indeterminate`, por presupuesto; ninguna dos veces en el log | Entre 1 y 4, todas por «presupuesto de reintentos agotado»; 4 de las 10 llegan al log, una vez cada una | Sí |
+| 5. Entre 5 y 8 s sin escrituras `ok` | Entre 5,05 y 5,92 s | Sí |
+
+| Ejecución | Líder nueva (s) | Sin `ok` (s) | Reintentos / lotes | Amplificación | Indeterminadas (en el log) |
+|---|---|---|---|---|---|
+| 1 | 5,40 | 5,05 | 11 / 38 657 | 1,00028 | 1 (1) |
+| 2 | 5,89 | 5,92 | 11 / 37 908 | 1,00029 | 1 (1) |
+| 3 | 6,30 | 5,13 | 14 / 37 278 | 1,00038 | 3 (0) |
+| 4 | 6,30 | 5,30 | 15 / 38 427 | 1,00039 | 4 (1) |
+| 5 | 5,80 | 5,05 | 11 / 38 862 | 1,00028 | 1 (1) |
+
+En las cinco cayó n1, líder de la partición 0; el controlador estaba en otro nodo.
+
+Unos 10 de los reintentos son los testigos del presupuesto, gastados contra el nodo caído; el resto, los que reponen los lotes nuevos y otro reintento gasta enseguida. Las ejecuciones con más indeterminadas son las que más reintentos tienen.
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+Ninguno nuevo. Como en EXP-031, algunas indeterminadas se agotan en menos de 0,3 s, porque el presupuesto lo comparten los cuatro escritores.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** el presupuesto de reintentos acota la amplificación. Durante una caída de casi 6 s, el productor hace como mucho 15 intentos de más en toda la ejecución, frente a unos 38 000 lotes. El coste es convertir en indeterminadas de 1 a 4 escrituras que un reintento sin límite habría podido confirmar.
+- **Límites:** una sola máquina; `RetryBudget: 1` y un máximo de 10 testigos, la configuración de la carga. Con otro presupuesto cambian las cifras, no el mecanismo.
+- **Incertidumbre restante:** ninguna sobre lo predicho.
+- **Acciones:** ninguna sobre el código.

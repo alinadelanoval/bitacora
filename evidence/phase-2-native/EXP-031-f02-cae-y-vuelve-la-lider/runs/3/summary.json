@@ -1,0 +1,65 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO",
+    "description": "Escritura y consumo: un tema de 3 particiones con RF=4, 4 escritores con el productor idempotente durante 30 s, un lector probe que relee la cola y anota el high watermark, y tres consumidores en un grupo que confirman cada 500 ms.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 40,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3
+  },
+  "endpoint": "127.0.0.1:21090,127.0.0.1:21091,127.0.0.1:21092,127.0.0.1:21093,127.0.0.1:21094",
+  "commit": "51b843e",
+  "started": "2026-12-27T20:59:52.018210188Z",
+  "duration_s": 40.002348074,
+  "writes": {
+    "indeterminate": 3,
+    "ok": 43749
+  },
+  "errors": {
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = write tcp 127.0.0.1:50210-\u003e127.0.0.1:43921: write: broken pipe": 3
+  },
+  "throughput_ok_per_s": 1093.6608000877625,
+  "latency_ok": {
+    "count": 43749,
+    "p50_ms": 2.825,
+    "p95_ms": 3.906,
+    "p99_ms": 4.505,
+    "max_ms": 6309.454
+  },
+  "probe_passes": 111,
+  "probe_errors": 6,
+  "consumer_reads": 43749,
+  "producer_attempts": 37072,
+  "producer_batches": 37058,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 14581,
+      "records": 14581
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 14584,
+      "records": 14584
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 14584,
+      "records": 14584
+    }
+  ]
+}

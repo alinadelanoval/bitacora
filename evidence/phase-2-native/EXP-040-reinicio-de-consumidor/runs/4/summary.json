@@ -1,0 +1,64 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO-CAIDAS",
+    "description": "Como W6-RF4-GRUPO, y el primer consumidor cae cada 10 s sin confirmar ni salir del grupo; en su lugar entra otro.",
+    "topic": "w6caidas",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 35,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3,
+    "consumer_crash_every_s": 10
+  },
+  "endpoint": "127.0.0.1:32616,127.0.0.1:32617,127.0.0.1:32618,127.0.0.1:32619,127.0.0.1:32620",
+  "commit": "51b843e",
+  "started": "2026-12-27T21:27:15.152572585Z",
+  "duration_s": 35.002759203,
+  "writes": {
+    "ok": 49018
+  },
+  "errors": {},
+  "throughput_ok_per_s": 1400.4038857542064,
+  "latency_ok": {
+    "count": 49018,
+    "p50_ms": 2.69,
+    "p95_ms": 3.803,
+    "p99_ms": 4.345,
+    "max_ms": 1005.133
+  },
+  "probe_passes": 102,
+  "probe_errors": 0,
+  "consumer_reads": 46931,
+  "consumer_crashes": 3,
+  "producer_attempts": 41987,
+  "producer_batches": 41987,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 16340,
+      "records": 16340
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 16339,
+      "records": 16339
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 16339,
+      "records": 16339
+    }
+  ]
+}

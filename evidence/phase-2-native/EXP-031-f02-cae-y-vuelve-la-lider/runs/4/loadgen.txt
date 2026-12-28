@@ -1,0 +1,8 @@
+carga W6-RF4-GRUPO contra 127.0.0.1:25130,127.0.0.1:25131,127.0.0.1:25132,127.0.0.1:25133,127.0.0.1:25134 (acks=all, 4 escritores, commit 51b843e)
+escrituras: ok=47614 fail=0 indeterminate=4 en 40.0 s; 1190.3 ok/s
+latencia ok (ms): p50=2.73 p95=3.68 p99=4.17 max=5833.62
+errores: {"presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\"":4}
+probe: 112 pasadas, 5 errores
+lectura final p0: 15870 registros en [0, 15870)
+lectura final p1: 15873 registros en [0, 15873)
+lectura final p2: 15872 registros en [0, 15872)

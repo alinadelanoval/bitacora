@@ -1,0 +1,4 @@
+{"ts":"2026-12-27T21:22:55.416122985Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-27T21:23:00.419610196Z","elapsed_ms":5003,"step":"name old leader","nodes":{"leader":"n1"}}
+{"ts":"2026-12-27T21:23:00.419654358Z","elapsed_ms":5003,"step":"kill old","nodes":{"old":"n1"}}
+{"ts":"2026-12-27T21:23:00.422071887Z","elapsed_ms":5005,"step":"wait 15s"}
