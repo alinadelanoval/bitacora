@@ -90,37 +90,25 @@ implementación del perfil básico; nunca como superadas.
 
 | Operación | Perfil | `prototype/` (básico) | `bitacorad` (completo) | Caso en `contracttest/` |
 |---|---|---|---|---|
-| `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | básico: superada; deduplicación: superada; mínimo de réplicas: pendiente | 1, 6, 7 y `ACKS_NONE` |
+| `Produce` | Básico; deduplicación y mínimo de réplicas: completo | básico: superada; completo: no aplica | básico: superada; deduplicación: superada; mínimo de réplicas: comprobado fuera de la suite | 1, 6, 7 y `ACKS_NONE` |
 | `Fetch` | Básico | superada | superada | 1, 2, 6 |
 | `ListOffsets` | Básico | superada | superada | 3 |
 | `Heartbeat` | Básico | superada | superada | 4, 5 |
 | `CommitOffsets`, `FetchCommittedOffsets` | Básico | superada | superada | 4, 5 |
-| `GetMetadata`, `CreateTopic` | Básico; épocas e ISR: completo | básico: superada; completo: no aplica | básico: superada; completo: pendiente | `CreateTopic` y `GetMetadata` |
+| `GetMetadata`, `CreateTopic` | Básico; épocas e ISR: completo | básico: superada; completo: no aplica | básico: superada; épocas e ISR: comprobados fuera de la suite | `CreateTopic` y `GetMetadata` |
 | `InitProducerId` | Completo | `UNIMPLEMENTED`, comprobado | con `--producer-ids=false`, `UNIMPLEMENTED`, comprobado; completo: superada | `InitProducerId` en cada perfil |
 | `ResetGroupOffsets` | Básico | superada | superada | 3 (reprocesamiento) |
 | Autenticación y roles | Completo | no aplica | superada | 10 |
 
-«Pendiente» indica que la regla todavía no se ha comprobado, no que sea
-opcional. Los números son los de la tabla «Conformidad»; la prueba de cada uno
+«Fuera de la suite» indica una regla que un cliente no puede provocar solo, porque
+hace falta parar un nodo o cambiar a la líder. El mínimo de réplicas lo comprueban
+`internal/replica/isr_test.go` y la caída de dos seguidoras (EXP-055); las épocas
+y el ISR, `tests/faults/epoch_test.go` e `isr_test.go`. Los números son los de la tabla «Conformidad»; la prueba de cada uno
 está en [`contracttest/README.md`](../contracttest/README.md). Estado del
-prototipo: `make contract` del 15/11/2026 (13 pruebas, todas superadas); el
-20/12/2026, tras añadir la espera de `CreateTopic`, sigue en 13 de 13. Estado de
-`bitacorad`: `make contract-native` del 20/12/2026, con cinco nodos en el perfil
-básico: 8 pruebas superadas (las de `Produce`, `Fetch`, `CreateTopic`,
-`GetMetadata` e `InitProducerId`, tres ejecuciones seguidas); las 5 restantes
-fallan con `UNIMPLEMENTED` porque `ListOffsets`, el servicio `Groups` y
-`ResetGroupOffsets` aún no existen en la versión nativa. El 22/12/2026, con
-los grupos ya en la versión nativa, `make contract-native` supera 12 de 13 y
-solo falla `ListOffsets` (`UNIMPLEMENTED`). Ese mismo día,
-`make contract-native-auth` arranca los cinco nodos con autenticación y ejecuta
-la suite con el perfil completo y un token por rol: superan 11 de las 13
-pruebas anteriores y las 3 de la comprobación 10. Falla `ListOffsets`, y la de
-`InitProducerId` del perfil completo sigue pendiente. Con la identidad de
-productor, el mismo 22/12/2026: el perfil completo supera 16 pruebas, entre
-ellas la comprobación 7 y la de `InitProducerId`, y solo falla `ListOffsets`;
-el básico, arrancado con `--producer-ids=false`, sigue en 12 de 13. El
-24/12/2026, con `ListOffsets` en la versión nativa, el perfil básico supera
-las 13 pruebas y el completo, las 17 que le corresponden.
+prototipo: `make contract` del 20/12/2026, 13 de 13 pruebas del perfil básico.
+Estado de `bitacorad`, con cinco nodos, del 28/12/2026: `make contract-native`
+supera las 13 del perfil básico y `make contract-native-auth`, las 17 que
+corresponden al completo.
 
 ## Operaciones
 
