@@ -55,7 +55,7 @@ type Segment struct {
 
 // createSegment crea un segmento vacío y su índice, con una entrada cada
 // indexInterval bytes. Falla si el segmento ya existe: para eso está
-// openSegment.
+// openSegment. Si falla, no deja ningún archivo suyo.
 func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 	path := filepath.Join(dir, segmentFileName(base))
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
@@ -64,8 +64,10 @@ func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 	}
 	ix, err := createIndex(dir, base, indexInterval)
 	if err != nil {
+		// Un .log sin índice ocuparía el nombre del segmento, y al abrir
+		// parecería un segmento que no sigue al anterior.
 		f.Close()
-		return nil, err
+		return nil, errors.Join(err, os.Remove(path))
 	}
 	return &Segment{base: base, path: path, f: f, index: ix}, nil
 }
