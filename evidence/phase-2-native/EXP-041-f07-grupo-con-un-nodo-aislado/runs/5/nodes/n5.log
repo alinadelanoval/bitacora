@@ -1,0 +1,43 @@
+{"time":"2026-12-27T20:49:52.448976743-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n5"}
+{"time":"2026-12-27T20:49:52.466520506-04:00","level":"INFO","msg":"nodo arrancado","node":"n5","raft_addr":"127.0.0.1:26771","addr":"127.0.0.1:26776","last_index":0,"pid":285327}
+{"time":"2026-12-27T20:49:52.984620301-04:00","level":"INFO","msg":"plazo de elección vencido","node":"n5","term":0,"leader":""}
+{"time":"2026-12-27T20:49:52.984695795-04:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"follower","to":"candidate","term":0}
+{"time":"2026-12-27T20:49:52.993720784-04:00","level":"INFO","msg":"elección iniciada","node":"n5","term":1}
+{"time":"2026-12-27T20:49:53.003058214-04:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"candidate","to":"leader","term":1}
+{"time":"2026-12-27T20:49:53.012267367-04:00","level":"INFO","msg":"controlador activo","node":"n5","event":"controller_started","term":1,"applied_index":2}
+{"time":"2026-12-27T20:49:53.466184828-04:00","level":"INFO","msg":"tabla de sesiones nueva; periodo de gracia","node":"n5","event":"controller_sessions_reset","term":1,"brokers":0,"grace_ms":6000}
+{"time":"2026-12-27T20:49:53.482736632-04:00","level":"INFO","msg":"nodo registrado","node":"n5","event":"broker_registered","broker":"n2","broker_epoch":3,"client_addr":"127.0.0.1:26773"}
+{"time":"2026-12-27T20:49:53.488016445-04:00","level":"INFO","msg":"nodo registrado","node":"n5","event":"broker_registered","broker":"n1","broker_epoch":7,"client_addr":"127.0.0.1:26772"}
+{"time":"2026-12-27T20:49:53.488026368-04:00","level":"INFO","msg":"nodo registrado","node":"n5","event":"broker_registered","broker":"n3","broker_epoch":4,"client_addr":"127.0.0.1:26774"}
+{"time":"2026-12-27T20:49:53.488039674-04:00","level":"INFO","msg":"nodo registrado","node":"n5","event":"broker_registered","broker":"n5","broker_epoch":5,"client_addr":"127.0.0.1:26776"}
+{"time":"2026-12-27T20:49:53.48811371-04:00","level":"INFO","msg":"nodo registrado","node":"n5","event":"broker_registered","broker":"n4","broker_epoch":6,"client_addr":"127.0.0.1:26775"}
+{"time":"2026-12-27T20:49:53.488198369-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n5","controller":"n5","broker_epoch":5,"incarnation":"5ae01a4ae9308b842f3db15978f3578e"}
+{"time":"2026-12-27T20:49:54.480102496-04:00","level":"INFO","msg":"nodo disponible","node":"n5","event":"broker_unfenced","broker":"n3","broker_epoch":4,"applied_index":7}
+{"time":"2026-12-27T20:49:54.484780734-04:00","level":"INFO","msg":"nodo disponible","node":"n5","event":"broker_unfenced","broker":"n2","broker_epoch":3,"applied_index":7}
+{"time":"2026-12-27T20:49:54.48479628-04:00","level":"INFO","msg":"nodo disponible","node":"n5","event":"broker_unfenced","broker":"n5","broker_epoch":5,"applied_index":7}
+{"time":"2026-12-27T20:49:54.484788042-04:00","level":"INFO","msg":"nodo disponible","node":"n5","event":"broker_unfenced","broker":"n1","broker_epoch":7,"applied_index":7}
+{"time":"2026-12-27T20:49:54.485265054-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n5","broker_epoch":5}
+{"time":"2026-12-27T20:49:54.486682924-04:00","level":"INFO","msg":"nodo disponible","node":"n5","event":"broker_unfenced","broker":"n4","broker_epoch":6,"applied_index":7}
+{"time":"2026-12-27T20:49:54.585844544-04:00","level":"INFO","msg":"tema creado","node":"n5","event":"topic_created","topic":"w6rf4","request_id":"loadgen-w6rf4","partitions":3,"replication_factor":4,"index":13}
+{"time":"2026-12-27T20:49:54.586954232-04:00","level":"INFO","msg":"réplica abierta","node":"n5","event":"replica_opened","topic":"w6rf4","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:49:54.587396659-04:00","level":"INFO","msg":"réplica abierta","node":"n5","event":"replica_opened","topic":"w6rf4","partition":2,"role":"follower","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-27T20:49:54.588989995-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":1,"leader":"n2","leader_epoch":1,"err":"la líder respondió ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION desde el offset 0"}
+{"time":"2026-12-27T20:49:54.590401162-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":2,"leader":"n3","leader_epoch":1,"err":"la líder respondió ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION desde el offset 0"}
+{"time":"2026-12-27T20:49:54.61823646-04:00","level":"INFO","msg":"miembro nuevo","node":"n5","group":"loadgen-w6rf4","generation":1,"event":"member_joined","member":"lg-2","topics":["w6rf4"]}
+{"time":"2026-12-27T20:49:54.618279268-04:00","level":"INFO","msg":"asignación cambiada","node":"n5","group":"loadgen-w6rf4","generation":1,"event":"assignment_changed","member":"lg-2","member_epoch":1,"partitions":[{"topic":"w6rf4","partition":0},{"topic":"w6rf4","partition":1},{"topic":"w6rf4","partition":2}]}
+{"time":"2026-12-27T20:49:54.622623655-04:00","level":"INFO","msg":"identificador de productor asignado","node":"n5","producer_id":0,"request_id":"pid-943568477dac58b93bb888f69762ef3c"}
+{"time":"2026-12-27T20:49:54.625404546-04:00","level":"INFO","msg":"miembro nuevo","node":"n5","group":"loadgen-w6rf4","generation":2,"event":"member_joined","member":"lg-1","topics":["w6rf4"]}
+{"time":"2026-12-27T20:49:54.632610541-04:00","level":"INFO","msg":"miembro nuevo","node":"n5","group":"loadgen-w6rf4","generation":3,"event":"member_joined","member":"lg-3","topics":["w6rf4"]}
+{"time":"2026-12-27T20:49:54.825003978-04:00","level":"INFO","msg":"particiones por dejar","node":"n5","group":"loadgen-w6rf4","generation":3,"event":"member_revoking","member":"lg-2","partitions":[{"topic":"w6rf4","partition":0},{"topic":"w6rf4","partition":2}]}
+{"time":"2026-12-27T20:49:55.034677979-04:00","level":"INFO","msg":"asignación cambiada","node":"n5","group":"loadgen-w6rf4","generation":3,"event":"assignment_changed","member":"lg-2","member_epoch":3,"partitions":[{"topic":"w6rf4","partition":1}]}
+{"time":"2026-12-27T20:49:55.043478476-04:00","level":"INFO","msg":"asignación cambiada","node":"n5","group":"loadgen-w6rf4","generation":3,"event":"assignment_changed","member":"lg-1","member_epoch":3,"partitions":[{"topic":"w6rf4","partition":0}]}
+{"time":"2026-12-27T20:49:55.049175377-04:00","level":"INFO","msg":"asignación cambiada","node":"n5","group":"loadgen-w6rf4","generation":3,"event":"assignment_changed","member":"lg-3","member_epoch":3,"partitions":[{"topic":"w6rf4","partition":2}]}
+{"time":"2026-12-27T20:50:00.205323002-04:00","level":"INFO","msg":"sin respuesta de una mayoría durante un plazo de elección; deja de ser líder","node":"n5","term":1}
+{"time":"2026-12-27T20:50:00.205401604-04:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"leader","to":"follower","term":1}
+{"time":"2026-12-27T20:50:00.205595782-04:00","level":"INFO","msg":"deja de ser el controlador activo","node":"n5","event":"controller_stopped","term":1}
+{"time":"2026-12-27T20:50:00.827710171-04:00","level":"INFO","msg":"plazo de elección vencido","node":"n5","term":1,"leader":""}
+{"time":"2026-12-27T20:50:00.827778327-04:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"follower","to":"candidate","term":1}
+{"time":"2026-12-27T20:50:13.824340136-04:00","level":"INFO","msg":"cambio de papel","node":"n5","from":"candidate","to":"follower","term":2}
+{"time":"2026-12-27T20:50:13.874698578-04:00","level":"INFO","msg":"líder reconocido","node":"n5","term":2,"leader":"n2"}
+{"time":"2026-12-27T20:50:38.378092848-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":1,"leader":"n2","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-27T20:50:38.379822772-04:00","level":"WARN","msg":"copia interrumpida","node":"n5","topic":"w6rf4","partition":2,"leader":"n3","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

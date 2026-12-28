@@ -30,11 +30,12 @@ Cada experimento sigue el procedimiento de [`evidence/README.md`](../../../evide
 | [EXP-038](../../../evidence/phase-2-native/EXP-038-f17-amplificacion-por-reintentos/record.md) | F17, amplificación por reintentos | El presupuesto acota los reintentos durante una caída | `verified`; de 11 a 15 reintentos por ejecución, amplificación de 1,0004 |
 | [EXP-039](../../../evidence/phase-2-native/EXP-039-f21-replica-autenticada/record.md) | F21, réplica de una escritura autenticada | La identidad de productor impide escribir una petición capturada | Ningún reenvío con identidad se escribe; sin ella, todos |
 | [EXP-040](../../../evidence/phase-2-native/EXP-040-reinicio-de-consumidor/record.md) | Un consumidor muere sin confirmar | Cada partición se retoma desde lo confirmado | `verified`; unas 300 relecturas; una partición hasta 19,6 s sin consumir |
+| [EXP-041](../../../evidence/phase-2-native/EXP-041-f07-grupo-con-un-nodo-aislado/record.md) | F7 con el arreglo de los latidos | Un nodo aislado del controlador ya no deja al grupo sin latidos | `verified`; ninguna expulsión ni relectura, frente a la expulsión de todo el grupo en EXP-033 |
 | [EXP-050](../../../evidence/phase-2-native/EXP-050-dos-fallos-seguidoras/record.md) | Dos seguidoras a la vez | Con RF 4 y mínimo 2, la partición sigue | `verified`; 6,4 a 7,4 s sin confirmar; después, más ritmo |
 | [EXP-051](../../../evidence/phase-2-native/EXP-051-dos-fallos-lider-y-seguidora/record.md) | La líder y una seguidora a la vez | Otra réplica lidera sin perder confirmadas | `verified`; de 5,9 a 7,5 s sin confirmar; las que vuelven tardan de 5,1 a 7 s en entrar en el ISR (predicho: menos de 5 s) |
 | [EXP-052](../../../evidence/phase-2-native/EXP-052-dos-fallos-controlador-y-lider/record.md) | El controlador y la líder a la vez | Se elige controlador y después líder | `verified`; de 6,9 a 8,4 s sin confirmar; un nodo tardó 12 s en volver |
 
-En las 100 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 040 y 050 a 052), no aparece ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada en el log (I-08). En las 40 con grupo de consumidores (EXP-030 a 035, 038 y 040) tampoco se salta ni se pierde ninguna posición de consumo (I-06), y ninguna partición tiene dos lectores a la vez (I-07). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
+En las 105 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 040, 041 y 050 a 052), no aparece ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada en el log (I-08). En las 45 con grupo de consumidores (EXP-030 a 035, 038, 040 y 041) tampoco se salta ni se pierde ninguna posición de consumo (I-06), y ninguna partición tiene dos lectores a la vez (I-07). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
 
 ## Preparados, sin ejecutar
 
@@ -43,7 +44,6 @@ En las 100 ejecuciones de la campaña con el Checker (EXP-010 a 016, 030 a 038, 
 | [EXP-017](../../../evidence/phase-2-native/EXP-017-sin-esperar-al-isr/record.md) | F15 sin esperar al ISR: el Checker debe detectar la pérdida | Ejecutarlo |
 | [EXP-018](../../../evidence/phase-2-native/EXP-018-f18-entran-y-salen-consumidores/record.md) | F18, entran y salen consumidores | Ejecutarlo |
 | [EXP-019](../../../evidence/phase-2-native/EXP-019-f15-controlador-con-grupos/record.md) | F15, cae el controlador con grupos activos | Ejecutarlo |
-| [EXP-041](../../../evidence/phase-2-native/EXP-041-f07-grupo-con-un-nodo-aislado/record.md) | F7 con el arreglo de los latidos: el grupo no es expulsado | Ejecutarlo |
 
 ## Comparación con el prototipo
 
