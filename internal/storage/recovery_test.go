@@ -352,9 +352,9 @@ func runCrashRounds(t *testing.T, dir string, rounds int, segmentBytes int64) in
 			t.Fatal(err)
 		}
 	}
-	// Cada lote se escribe con un único pwrite, que un SIGKILL no corta: matar
-	// el proceso no deja lotes a medias (los deja un corte de luz, que cubre
-	// TestOpen_BatchCutAtEveryByte_AlwaysTruncatedToPreviousBatch).
+	// Que haya rondas con un lote a medias depende del sistema de archivos: en
+	// algunos, un SIGKILL no corta un pwrite. El corte en cada byte lo cubre
+	// TestOpen_BatchCutAtEveryByte_AlwaysTruncatedToPreviousBatch.
 	t.Logf("%d caídas; %d escrituras confirmadas comprobadas; rondas con un lote a medias truncado: %d",
 		rounds, len(acked), truncatedRounds)
 	return len(acked)

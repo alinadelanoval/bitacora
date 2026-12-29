@@ -80,8 +80,8 @@ Cada garantía vale para una partición y lleva el código con el que aparece en
 ## Modelo de fallos
 
 **Se toleran:** la caída y el reinicio de procesos y nodos, las pausas de un
-proceso, las particiones de red simétricas y asimétricas, y el retraso y la
-pérdida de mensajes. Los nodos fallan por parada: o responden según el
+proceso, las particiones de red, probadas con cortes en los dos sentidos, y el
+retraso y la pérdida de mensajes. Los nodos fallan por parada: o responden según el
 protocolo o no responden.
 
 **No se toleran:** fallos bizantinos (un nodo que miente), la pérdida a la vez

@@ -103,5 +103,6 @@ de gRPC es por conexión y no protege de muchos clientes
   mantuvieron 24 000 escrituras por segundo (EXP-037).
 - **Un nodo aislado del controlador.** Sigue respondiendo con su imagen, que ya
   no está al día: se anuncia como líder de lo que lideraba. No puede confirmar
-  nada, porque su ISR está al otro lado (EXP-035). Las llamadas que reenvía
+  nada con `acks=all`, porque su ISR está al otro lado (EXP-035); con `acks=1`
+  sí responde, y esas escrituras pueden perderse. Las llamadas que reenvía
   esperan hasta 10 s y fallan.

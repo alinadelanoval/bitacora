@@ -96,8 +96,8 @@ de una escritura en disco por lote.
 ## Ante un fallo
 
 - **El proceso muere a mitad de una escritura.** Cada lote se escribe con una
-  sola llamada, que la muerte del proceso no corta: no queda ningún lote a
-  medias.
+  sola llamada. Según el sistema de archivos, la muerte del proceso puede
+  cortarla: ese lote no estaba confirmado, y se trunca al abrir.
 - **La máquina se apaga.** Al abrir, el log recorre el segmento activo lote a
   lote y comprueba longitud, versión, CRC y que los offsets sigan. Trunca en el
   primero que no lo cumpla, de modo que un lote incompleto nunca se entrega
