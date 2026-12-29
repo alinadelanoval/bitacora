@@ -1,0 +1,62 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO",
+    "description": "Escritura y consumo: un tema de 3 particiones con RF=4, 4 escritores con el productor idempotente durante 30 s, un lector probe que relee la cola y anota el high watermark, y tres consumidores en un grupo que confirman cada 500 ms.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 45,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3
+  },
+  "endpoint": "127.0.0.1:27830,127.0.0.1:27831,127.0.0.1:27832,127.0.0.1:27833,127.0.0.1:27834",
+  "commit": "62f3e3a",
+  "started": "2026-12-29T14:53:57.601112405Z",
+  "duration_s": 45.000170313,
+  "writes": {
+    "ok": 46631
+  },
+  "errors": {},
+  "throughput_ok_per_s": 1036.2405225503974,
+  "latency_ok": {
+    "count": 46631,
+    "p50_ms": 2.847,
+    "p95_ms": 3.627,
+    "p99_ms": 4.189,
+    "max_ms": 10283.531
+  },
+  "probe_passes": 76,
+  "probe_errors": 2,
+  "consumer_reads": 46631,
+  "producer_attempts": 36333,
+  "producer_batches": 36322,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 15544,
+      "records": 15544
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 15544,
+      "records": 15544
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 15543,
+      "records": 15543
+    }
+  ]
+}

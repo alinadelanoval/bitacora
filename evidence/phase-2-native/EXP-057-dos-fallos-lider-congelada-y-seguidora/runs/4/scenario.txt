@@ -1,0 +1,10 @@
+# Dos fallos simultáneos de distinto tipo: la líder se congela y una seguidora cae.
+wait 5s
+name old leader
+name f follower
+stop old
+kill f
+wait 20s
+cont old
+restart f
+wait 8s

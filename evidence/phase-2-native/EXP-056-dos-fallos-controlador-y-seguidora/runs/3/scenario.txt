@@ -1,0 +1,11 @@
+# Dos fallos simultáneos: caen el controlador y una seguidora.
+# No se puede ejecutar si el controlador es la líder o esa seguidora: se repite.
+wait 5s
+name c controller
+name f follower
+kill c
+kill f
+wait 15s
+restart c
+restart f
+wait 5s

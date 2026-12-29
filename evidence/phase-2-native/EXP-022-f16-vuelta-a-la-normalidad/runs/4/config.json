@@ -1,0 +1,12 @@
+{
+  "scenario": "/tmp/tmphnhcftnz/sobrecarga.txt",
+  "workload": "tools/loadgen/workloads/w5-rf4.json",
+  "nodes": 5,
+  "duration": 60,
+  "node_args": [
+    "--max-pending-writes",
+    "50"
+  ],
+  "commit": "62f3e3a",
+  "started": "2026-12-29T15:05:43Z"
+}

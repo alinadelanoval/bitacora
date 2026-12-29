@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f00-sin-fallos.txt",
+  "workload": "tools/loadgen/workloads/w9-rendimiento.json",
+  "nodes": 5,
+  "acks": "all",
+  "commit": "62f3e3a",
+  "started": "2026-12-29T15:11:45Z"
+}

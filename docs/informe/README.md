@@ -14,14 +14,15 @@ algo falla.
 
 - **Tolera dos fallos simultáneos.** El clúster tiene cinco nodos y cuatro copias
   de cada partición. Al caer dos nodos a la vez, vuelve a confirmar escrituras en
-  menos de 9 segundos, sin perder ninguna confirmada ([parte 5](5-dos-fallos.md)).
+  menos de 9 segundos, o de 15 si uno se congela en lugar de caer, sin perder
+  ninguna confirmada ([parte 5](5-dos-fallos.md)).
 - **No hay un punto único de fallo.** Los cinco nodos acuerdan los metadatos con
   una implementación propia de Raft. Si cae el que coordina, otro lo sustituye en
   menos de un segundo ([parte 2](2-arquitectura-sin-ray.md)).
 - **No confunde una duda con un rechazo.** Si una respuesta se pierde, el cliente
   sabe que no sabe, y puede reintentar sin duplicar
   ([parte 4](4-extremo-a-extremo.md)).
-- **Está medido.** En 120 ejecuciones, la mayoría con fallos provocados, una
+- **Está medido.** En 150 ejecuciones, la mayoría con fallos provocados, una
   comprobación automática no encontró ninguna escritura confirmada que faltara
   ([anexo A](anexos/a-campana.md)).
 - **Tiene límites conocidos.** Tarda más que el prototipo en recuperarse de una

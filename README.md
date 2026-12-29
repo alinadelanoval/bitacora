@@ -129,7 +129,7 @@ go run ./scripts/experiments/scenario \
 |---|---:|---|---|---|
 | 1. Prototipo con Ray | 15 % | Prototipo funcional, contrato, arquitectura, mapa real de dependencias, pruebas de conformidad y experimento inicial | Implementación con Ray: 1/12/2026 | Cerrada; contrato congelado en `contract-v1.0` ([entrega](docs/phase-1-ray/README.md)) |
 | 2. Rediseño nativo en Go | 50 % | Mismo contrato observable sin Ray como dependencia de ejecución; decisiones justificadas y pruebas | Informe de arquitectura sin Ray: 1/1/2027 | Implementada; supera la suite del contrato en los dos perfiles ([informe](docs/informe/README.md)) |
-| 3. Verificación y defensa | 35 % | Campaña reproducible, comparación Ray/Go, análisis de garantías e informe/defensa | Examen final, según el calendario oficial | Campaña común y comparación hechas ([resultados](docs/informe/anexos/a-campana.md)); cinco experimentos más, con la predicción escrita y sin ejecutar; falta la defensa |
+| 3. Verificación y defensa | 35 % | Campaña reproducible, comparación Ray/Go, análisis de garantías e informe/defensa | Examen final, según el calendario oficial | Campaña y comparación hechas ([resultados](docs/informe/anexos/a-campana.md)); falta la defensa |
 
 Las fechas y la forma de entrega oficiales están en la
 [metodología del proyecto](https://matcom.github.io/distributed-systems-2026/projects/methodology/).

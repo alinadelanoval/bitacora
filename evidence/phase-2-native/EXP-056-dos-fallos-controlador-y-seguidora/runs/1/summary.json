@@ -1,0 +1,66 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO",
+    "description": "Escritura y consumo: un tema de 3 particiones con RF=4, 4 escritores con el productor idempotente durante 30 s, un lector probe que relee la cola y anota el high watermark, y tres consumidores en un grupo que confirman cada 500 ms.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 45,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3
+  },
+  "endpoint": "127.0.0.1:29455,127.0.0.1:29456,127.0.0.1:29457,127.0.0.1:29458,127.0.0.1:29459",
+  "commit": "62f3e3a",
+  "started": "2026-12-29T14:58:09.393352338Z",
+  "duration_s": 45.001336389,
+  "writes": {
+    "indeterminate": 9,
+    "ok": 52406
+  },
+  "errors": {
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = DeadlineExceeded desc = stream terminated by RST_STREAM with error code: CANCEL": 1,
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\"": 8
+  },
+  "throughput_ok_per_s": 1164.5431937174642,
+  "latency_ok": {
+    "count": 52406,
+    "p50_ms": 2.717,
+    "p95_ms": 3.672,
+    "p99_ms": 4.28,
+    "max_ms": 6801.679
+  },
+  "probe_passes": 120,
+  "probe_errors": 12,
+  "consumer_reads": 52408,
+  "producer_attempts": 43413,
+  "producer_batches": 43395,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 17472,
+      "records": 17472
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 17469,
+      "records": 17469
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 17467,
+      "records": 17467
+    }
+  ]
+}

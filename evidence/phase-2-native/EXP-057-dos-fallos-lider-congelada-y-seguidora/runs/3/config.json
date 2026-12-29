@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/dos-fallos-lider-congelada-y-seguidora.txt",
+  "workload": "tools/loadgen/workloads/w6-rf4-grupo.json",
+  "nodes": 5,
+  "duration": 45,
+  "commit": "62f3e3a",
+  "started": "2026-12-29T14:55:31Z"
+}

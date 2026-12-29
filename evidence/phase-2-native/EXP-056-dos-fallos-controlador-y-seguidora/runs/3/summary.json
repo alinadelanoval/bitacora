@@ -1,0 +1,66 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO",
+    "description": "Escritura y consumo: un tema de 3 particiones con RF=4, 4 escritores con el productor idempotente durante 30 s, un lector probe que relee la cola y anota el high watermark, y tres consumidores en un grupo que confirman cada 500 ms.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 45,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3
+  },
+  "endpoint": "127.0.0.1:23754,127.0.0.1:23755,127.0.0.1:23756,127.0.0.1:23757,127.0.0.1:23758",
+  "commit": "62f3e3a",
+  "started": "2026-12-29T14:59:56.172657335Z",
+  "duration_s": 45.003286249,
+  "writes": {
+    "indeterminate": 4,
+    "ok": 52429
+  },
+  "errors": {
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = DeadlineExceeded desc = context deadline exceeded": 1,
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\"": 3
+  },
+  "throughput_ok_per_s": 1165.0038112753377,
+  "latency_ok": {
+    "count": 52429,
+    "p50_ms": 2.761,
+    "p95_ms": 3.778,
+    "p99_ms": 4.727,
+    "max_ms": 6805.803
+  },
+  "probe_passes": 126,
+  "probe_errors": 9,
+  "consumer_reads": 52431,
+  "producer_attempts": 43918,
+  "producer_batches": 43904,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 17478,
+      "records": 17478
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 17476,
+      "records": 17476
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 17477,
+      "records": 17477
+    }
+  ]
+}

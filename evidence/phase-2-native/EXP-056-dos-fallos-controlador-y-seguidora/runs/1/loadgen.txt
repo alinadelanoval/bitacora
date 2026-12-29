@@ -1,0 +1,8 @@
+carga W6-RF4-GRUPO contra 127.0.0.1:29455,127.0.0.1:29456,127.0.0.1:29457,127.0.0.1:29458,127.0.0.1:29459 (acks=all, 4 escritores, commit 62f3e3a)
+escrituras: ok=52406 fail=0 indeterminate=9 en 45.0 s; 1164.5 ok/s
+latencia ok (ms): p50=2.72 p95=3.67 p99=4.28 max=6801.68
+errores: {"presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = DeadlineExceeded desc = stream terminated by RST_STREAM with error code: CANCEL":1,"presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\"":8}
+probe: 120 pasadas, 12 errores
+lectura final p0: 17472 registros en [0, 17472)
+lectura final p1: 17469 registros en [0, 17469)
+lectura final p2: 17467 registros en [0, 17467)

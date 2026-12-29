@@ -1,0 +1,7 @@
+carga W9-RENDIMIENTO contra 127.0.0.1:21875,127.0.0.1:21876,127.0.0.1:21877,127.0.0.1:21878,127.0.0.1:21879 (acks=leader, 12 escritores, commit 62f3e3a)
+escrituras: ok=1719728 fail=0 indeterminate=0 en 30.0 s; 57316.1 ok/s
+latencia ok (ms): p50=2.00 p95=4.65 p99=6.61 max=84.08
+probe: 0 pasadas, 0 errores
+lectura final p0: 573248 registros en [0, 573248)
+lectura final p1: 573248 registros en [0, 573248)
+lectura final p2: 573232 registros en [0, 573232)

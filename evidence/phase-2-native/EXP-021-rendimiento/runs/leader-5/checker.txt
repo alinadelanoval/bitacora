@@ -1,0 +1,9 @@
+historial: evidence/phase-2-native/EXP-021-rendimiento/runs/leader-5/history.ndjson (3427043 entradas)
+I-01  Append-only                            not_evaluable ningún lector relee un offset; lo cubren las pruebas del almacenamiento y de la réplica
+I-02  Orden por partición                    verified      particiones con lectura final completa: 3
+I-03  Durabilidad declarada                  not_evaluable ninguna escritura confirmada con acks=all; acks=leader puede perderse y una escritura indeterminada no obliga
+I-04  Historia única bajo fallo y partición  not_evaluable ninguna escritura confirmada con acks=all
+I-06  Posición de consumo                    not_evaluable ningún miembro retoma una partición con progreso confirmado
+I-07  Propiedad de consumo                   not_evaluable el historial no dice qué miembro usa cada partición
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 3; cada id es una sola escritura
+AI-04 Límite de visibilidad                  not_evaluable el historial no tiene muestras del high watermark

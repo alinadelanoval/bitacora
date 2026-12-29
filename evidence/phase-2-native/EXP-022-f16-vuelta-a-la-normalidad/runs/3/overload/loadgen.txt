@@ -1,0 +1,8 @@
+carga W8-SOBRECARGA contra 127.0.0.1:26188,127.0.0.1:26189,127.0.0.1:26190,127.0.0.1:26191,127.0.0.1:26192 (acks=all, 128 escritores, commit 62f3e3a)
+escrituras: ok=416127 fail=6931 indeterminate=0 en 20.0 s; 20799.4 ok/s
+latencia ok (ms): p50=4.55 p95=9.38 p99=12.68 max=977.10
+errores: {"RESOURCE_EXHAUSTED":6931}
+probe: 57 pasadas, 0 errores
+lectura final p0: 139166 registros en [0, 139166)
+lectura final p1: 138999 registros en [0, 138999)
+lectura final p2: 137962 registros en [0, 137962)

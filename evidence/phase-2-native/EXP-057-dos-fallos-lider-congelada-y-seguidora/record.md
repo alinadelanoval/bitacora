@@ -4,7 +4,7 @@
 - **Issue y requisitos:** BIT-91 (#92); RF-05, RF-06, RNF-01
 - **Propiedades que pone a prueba:** `I-01`–`I-04`, `I-06`–`I-08`; `AI-04`
 - **Escenario (ID) y workload:** dos fallos, `F3` y `F1`, W6-RF4-GRUPO
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `62f3e3a`
 - **Afirmación bajo prueba:** la tolerancia a dos fallos no depende de que los dos nodos fallen de la misma forma: con la líder congelada y una seguidora muerta no se pierde nada confirmado, y el servicio continúa sin que ninguna vuelva.
 
 ## Predicción (escrita antes de ejecutar)
@@ -52,8 +52,46 @@ conexión y uno que la acepta y no contesta.
 
 ## Evidencia
 
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `62f3e3a`, lanzadas en serie desde una carpeta aparte fijada en él; ninguna lleva la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso, con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log` y `metrics/`: el log de cada nodo y su estado en cada paso.
+
+Los historiales (`history.ndjson.gz`) van en el Release `evidencia-EXP-057`, con su huella en `SHA256SUMS`. Máquina: AMD Ryzen 7 255, 16 hilos y 13 GB para WSL2.
+
+**Reloj.** La hora de la máquina saltó hacia atrás, unos 1,3 s, una o dos veces en casi todas las ejecuciones. Huecos, ritmos y latencias se miden con el reloj monotónico y no cambian. La hora de un cerco sale del log del nodo; cuando el salto cae cerca, caben dos valores y se toma el compatible con el momento en que vuelven las escrituras.
+
 ## Resultado
+
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. I-01 a I-04, I-06 a I-08 y AI-04 `verified` | Las ocho `verified` en las cinco | Sí |
+| 2. Los dos nodos, cercados entre 5 y 9 s; sus particiones pasan a la época 2 | Cercados entre 5,38 y 7,28 s. En la ejecución 3, la partición 0 llega a la **época 3** | En parte |
+| 3. La peor partición tarda entre 9 y 16 s; en la mayoría, más de 10 | Entre 10,22 y 14,82 s; más de 10 en las cinco | Sí |
+| 4. El servicio vuelve antes de que despierte la líder, a los 20 s | Sí, como tarde a los 14,82 s | Sí |
+| 5. La lectura se reanuda en menos de 16 s; sin leer, menos del 5 % | Como tarde a los 14,82 s; nada sin leer | Sí |
+| 6. Los tres ISR terminan con cuatro réplicas | Así en las cinco | Sí |
+
+| Ejecución | Cerco (s) | Sin `ok` en las particiones 0 / 1 / 2 (s) | Sin leer la peor partición (s) | Indeterminadas |
+|---|---|---|---|---|
+| 1 | 5,39 | 10,28 / 6,41 / 5,43 | 12,81 | 0 |
+| 2 | 7,28 | 14,82 / 14,82 / 7,51 | 14,82 | 1 |
+| 3 | 5,38 y 5,88 | 10,22 / 6,90 / 5,44 | 12,81 | 0 |
+| 4 | 6,28 | 10,25 / 7,31 / 6,33 | 12,81 | 0 |
+| 5 | 6,28 | 10,28 / 6,79 / 6,30 | 12,81 | 0 |
+
+En la ejecución 2, el nodo congelado era también el controlador: Raft eligió otro a los 0,50 s, y el cerco esperó una sesión entera desde entonces. En ella, el mayor hueco de la partición 2 empieza después del cerco, a los 7,3 s.
 
 ## Hallazgos no previstos
 
+- **El controlador puede nombrar líder a un nodo que ya ha caído.** En la ejecución 3 cercó a la líder a los 5,38 s y nombró a n2, que estaba muerta pero aún no había agotado su plazo. En la revisión siguiente, 0,5 s después, cercó también a n2 y nombró a n3 con la época 3. No se pierde nada: cuesta una época y medio segundo.
+
 ## Conclusión e incertidumbre
+
+- **Conclusión:** la tolerancia a dos fallos no exige que los dos nodos fallen igual. Con la líder congelada y una seguidora muerta no se pierde nada confirmado, y el servicio vuelve sin ninguna de las dos. Tarda más que con dos caídas limpias: de 10,2 a 14,8 s.
+- **Límites:** una sola máquina. Los 10 s de RNF-02 se refieren a la caída de un nodo, no a este caso, que los supera siempre.
+- **Incertidumbre restante:** una sola ejecución con el controlador congelado.
+- **Acciones:** ninguna antes de la entrega.
