@@ -1,0 +1,11 @@
+{"time":"2026-12-29T11:17:07.014387758-04:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-29T11:17:07.038122152-04:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:32155","addr":"127.0.0.1:32160","last_index":0,"pid":39887}
+{"time":"2026-12-29T11:17:07.71904888-04:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n2"}
+{"time":"2026-12-29T11:17:07.722770879-04:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n2"}
+{"time":"2026-12-29T11:17:08.059700688-04:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n2","broker_epoch":5,"incarnation":"cde8c0cfe1e9b4182c86ae6aee5e53ab"}
+{"time":"2026-12-29T11:17:09.062288623-04:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":5}
+{"time":"2026-12-29T11:17:09.173564819-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w9rend","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-29T11:17:09.174130966-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w9rend","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-29T11:17:09.174622237-04:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w9rend","partition":2,"role":"líder","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-29T11:18:13.418486033-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w9rend","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+{"time":"2026-12-29T11:18:13.42411531-04:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w9rend","partition":1,"leader":"n2","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

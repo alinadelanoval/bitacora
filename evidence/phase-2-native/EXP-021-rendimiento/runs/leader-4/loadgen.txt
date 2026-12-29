@@ -1,0 +1,8 @@
+carga W9-RENDIMIENTO contra 127.0.0.1:29146,127.0.0.1:29147,127.0.0.1:29148,127.0.0.1:29149,127.0.0.1:29150 (acks=leader, 12 escritores, commit 62f3e3a)
+escrituras: ok=1730192 fail=16 indeterminate=0 en 30.0 s; 57671.9 ok/s
+latencia ok (ms): p50=1.97 p95=4.54 p99=6.43 max=99.25
+errores: {"ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION":16}
+probe: 0 pasadas, 0 errores
+lectura final p0: 576736 registros en [0, 576736)
+lectura final p1: 576736 registros en [0, 576736)
+lectura final p2: 576720 registros en [0, 576720)

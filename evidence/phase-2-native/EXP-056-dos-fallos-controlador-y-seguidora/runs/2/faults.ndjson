@@ -1,0 +1,9 @@
+{"ts":"2026-12-29T14:59:06.580395691Z","elapsed_ms":0,"step":"wait 5s"}
+{"ts":"2026-12-29T14:59:11.581955676Z","elapsed_ms":5001,"step":"name c controller","nodes":{"controller":"n3"}}
+{"ts":"2026-12-29T14:59:11.584417247Z","elapsed_ms":5004,"step":"name f follower","nodes":{"follower":"n2"}}
+{"ts":"2026-12-29T14:59:11.584495769Z","elapsed_ms":5004,"step":"kill c","nodes":{"c":"n3"}}
+{"ts":"2026-12-29T14:59:11.588117546Z","elapsed_ms":5007,"step":"kill f","nodes":{"f":"n2"}}
+{"ts":"2026-12-29T14:59:11.590119111Z","elapsed_ms":5009,"step":"wait 15s"}
+{"ts":"2026-12-29T14:59:26.590287483Z","elapsed_ms":20009,"step":"restart c","nodes":{"c":"n3"}}
+{"ts":"2026-12-29T14:59:26.592135128Z","elapsed_ms":20011,"step":"restart f","nodes":{"f":"n2"}}
+{"ts":"2026-12-29T14:59:26.592486899Z","elapsed_ms":20012,"step":"wait 5s"}

@@ -1,0 +1,59 @@
+{
+  "workload": {
+    "name": "W9-RENDIMIENTO",
+    "description": "Rendimiento (RNF-03): un tema de 3 particiones con RF=4 y 12 escritores sin reintentos que envían lotes de 16 registros de 1 KiB durante 30 s. Sin lector probe: solo se mide la escritura.",
+    "topic": "w9rend",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 12,
+    "duration_s": 30,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 0,
+    "probe_window": 0,
+    "value_bytes": 1024,
+    "batch_records": 16
+  },
+  "endpoint": "127.0.0.1:20458,127.0.0.1:20459,127.0.0.1:20460,127.0.0.1:20461,127.0.0.1:20462",
+  "commit": "62f3e3a",
+  "started": "2026-12-29T15:16:10.5790605Z",
+  "duration_s": 30.003930331,
+  "writes": {
+    "ok": 1236272
+  },
+  "errors": {},
+  "throughput_ok_per_s": 41203.66853147523,
+  "latency_ok": {
+    "count": 77267,
+    "p50_ms": 3.719,
+    "p95_ms": 6.342,
+    "p99_ms": 8.159,
+    "max_ms": 975.784
+  },
+  "probe_passes": 0,
+  "probe_errors": 0,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 412096,
+      "records": 412096
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 412096,
+      "records": 412096
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 412080,
+      "records": 412080
+    }
+  ]
+}

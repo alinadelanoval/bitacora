@@ -1,0 +1,8 @@
+carga W6-RF4-GRUPO contra 127.0.0.1:25179,127.0.0.1:25180,127.0.0.1:25181,127.0.0.1:25182,127.0.0.1:25183 (acks=all, 4 escritores, commit 62f3e3a)
+escrituras: ok=52897 fail=0 indeterminate=3 en 45.0 s; 1175.4 ok/s
+latencia ok (ms): p50=2.73 p95=3.67 p99=4.17 max=7344.95
+errores: {"presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = write tcp 127.0.0.1:52016-\u003e127.0.0.1:41009: write: broken pipe":3}
+probe: 125 pasadas, 7 errores
+lectura final p0: 17634 registros en [0, 17634)
+lectura final p1: 17632 registros en [0, 17632)
+lectura final p2: 17633 registros en [0, 17633)

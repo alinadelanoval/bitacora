@@ -1,0 +1,26 @@
+{
+  "before": {
+    "ok_per_s": 2694.3,
+    "p99_ms": 2.842,
+    "not_ok": 0
+  },
+  "during": {
+    "ok_per_s": 1101.2,
+    "p99_ms": 8.539,
+    "not_ok": 0
+  },
+  "after": {
+    "ok_per_s": 2697.9,
+    "p99_ms": 2.359,
+    "not_ok": 0
+  },
+  "recovery_s": 0,
+  "overload": {
+    "ok_per_s": 20822.1,
+    "p99_ms": 12.681,
+    "not_ok": 6931,
+    "rejected": 6931,
+    "rejected_p50_ms": 1.059
+  },
+  "rss_peak_mib": 124
+}

@@ -1,0 +1,7 @@
+# F3 y F10: la líder de la partición se congela 20 s y despierta con su época antigua.
+wait 5s
+name old leader
+stop old
+wait 20s
+cont old
+wait 6s

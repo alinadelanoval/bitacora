@@ -11,7 +11,7 @@ Cada experimento provoca un fallo o una carga concretos y comprueba una afirmaci
 
 ## En conjunto
 
-En las 120 ejecuciones de la campaña con el Checker y el código sin cambios (EXP-010 a 019, 030 a 038, 040, 041 y 050 a 052; de EXP-017, solo el control), no aparece ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada en el log (I-08). En las 55 con grupo de consumidores (EXP-018, 019, 030 a 035, 038, 040 y 041) tampoco se salta ni se pierde ninguna posición de consumo (I-06), y ninguna partición tiene dos lectores a la vez (I-07). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
+En las 150 ejecuciones de la campaña con el Checker y el código sin cambios (EXP-010 a 022, 030 a 038, 040, 041, 050 a 052, 056 y 057; de EXP-017, solo el control), no aparece ningún registro alterado (I-01), ningún desorden dentro de la partición (I-02), ninguna escritura confirmada que falte (I-03), ninguna historia doble (I-04) ni ninguna escritura rechazada en el log (I-08). En las 70 con grupo de consumidores (EXP-018 a 020, 056, 057, 030 a 035, 038, 040 y 041) tampoco se salta ni se pierde ninguna posición de consumo (I-06), y ninguna partición tiene dos lectores a la vez (I-07). Lo no predicho y su explicación están en cada registro, en «Hallazgos no previstos».
 
 ## Fallos de un nodo o de la red
 
@@ -24,6 +24,7 @@ En las 120 ejecuciones de la campaña con el Checker y el código sin cambios (E
 | [EXP-014](../../../evidence/phase-2-native/EXP-014-f06-particion-simetrica/record.md) | La red se parte en dos y tres | Solo confirma el lado con mayoría | `verified`; 10,1 s sin confirmar; al reparar, cuatro réplicas sincronizadas en 0,1 s |
 | [EXP-015](../../../evidence/phase-2-native/EXP-015-f15-cae-la-lider/record.md) | Cae la líder | Se elige otra del ISR sin perder confirmadas | `verified`; 5,9 a 8,4 s sin confirmar |
 | [EXP-016](../../../evidence/phase-2-native/EXP-016-f15-cinco-caidas/record.md) | Cinco caídas seguidas de la líder | La líder cambia cinco veces sin perder confirmadas | `verified`; de 5,9 a 8,4 s sin confirmar por caída (predicho: 5–7 s) |
+| [EXP-020](../../../evidence/phase-2-native/EXP-020-f03-lider-congelada/record.md) | La líder se congela 20 s y despierta | El servicio no depende de que despierte | `verified`; se vuelve a escribir a los 7,6 s y a leer a los 12,8 s |
 | [EXP-031](../../../evidence/phase-2-native/EXP-031-f02-cae-y-vuelve-la-lider/record.md) | Cae la líder y vuelve | La que vuelve entra como seguidora, sin perder nada ni disputar el liderazgo | `verified`; de 5,1 a 5,9 s sin confirmar; de 1 a 4 indeterminadas; vuelve al ISR en menos de 2 s |
 | [EXP-032](../../../evidence/phase-2-native/EXP-032-f03-seguidora-pausada/record.md) | Una seguidora se para y vuelve | Sale del ISR por retraso antes del cerco y vuelve sin registrarse | `verified`; sale del ISR a los 3,3 s, pero la carga pasa unos 10 s sin confirmar (predicho: 4,5 s), bloqueada en la partición que lideraba la pausada |
 | [EXP-033](../../../evidence/phase-2-native/EXP-033-f07-sanar-y-reconciliar/record.md) | Se repara la red y la antigua líder se reconcilia | Al sanar descarta lo no confirmado, sin perder ni duplicar | `verified`; trunca 1 o 2 registros. De 12,3 a 12,7 s sin confirmar (predicho: 9,5–11,5 s), y **el grupo entero expulsado** por un defecto del cliente: sus latidos se quedan en el nodo aislado |
@@ -35,11 +36,15 @@ En las 120 ejecuciones de la campaña con el Checker y el código sin cambios (E
 | [EXP-050](../../../evidence/phase-2-native/EXP-050-dos-fallos-seguidoras/record.md) | Dos seguidoras a la vez | Con cuatro réplicas y un mínimo de dos, la partición sigue | `verified`; 6,4 a 7,4 s sin confirmar; después, más ritmo |
 | [EXP-051](../../../evidence/phase-2-native/EXP-051-dos-fallos-lider-y-seguidora/record.md) | La líder y una seguidora a la vez | Otra réplica lidera sin perder confirmadas | `verified`; de 5,9 a 7,5 s sin confirmar; las que vuelven tardan de 5,1 a 7 s en entrar en el ISR (predicho: menos de 5 s) |
 | [EXP-052](../../../evidence/phase-2-native/EXP-052-dos-fallos-controlador-y-lider/record.md) | El controlador y la líder a la vez | Se elige controlador y después líder | `verified`; de 6,9 a 8,4 s sin confirmar; un nodo tardó 12 s en volver |
+| [EXP-056](../../../evidence/phase-2-native/EXP-056-dos-fallos-controlador-y-seguidora/record.md) | El controlador y una seguidora a la vez, con un grupo leyendo | Continúan la escritura, la lectura y el reparto | `verified`; de 6,8 a 8,3 s sin confirmar; el grupo conserva sus particiones |
+| [EXP-057](../../../evidence/phase-2-native/EXP-057-dos-fallos-lider-congelada-y-seguidora/record.md) | La líder se congela y una seguidora muere | No hace falta que los dos nodos fallen igual | `verified`; de 10,2 a 14,8 s sin confirmar en la peor partición; todo vuelve antes de que despierte la líder |
 
 ## Clientes, grupos y carga
 
 | EXP | Qué se provoca | Qué se afirma | Resultado |
 |---|---|---|---|
+| [EXP-021](../../../evidence/phase-2-native/EXP-021-rendimiento/record.md) | Lotes de 16 registros de 1 KiB | Más de 20 000 registros/s con `acks=1`; p99 por debajo de 50 ms con `acks=all` | De 54 000 a 57 700 registros/s con `acks=1`; de 39 200 a 41 300 con `acks=all` y p99 de 8 a 10 ms (predicho: la mitad de ritmo) |
+| [EXP-022](../../../evidence/phase-2-native/EXP-022-f16-vuelta-a-la-normalidad/record.md) | Sobrecarga de 20 s sobre una carga normal | Al terminar, todo vuelve a la normalidad | `verified`; el ritmo se recupera en el primer segundo; 125 MiB entre los cinco nodos |
 | [EXP-030](../../../evidence/phase-2-native/EXP-030-f00-linea-base-con-grupo/record.md) | Sin fallos, con reintento seguro y un grupo | Sin fallos, el grupo lee cada escritura confirmada una vez | `verified`; ~1440 escrituras/s con p99 de 4,3 ms; ninguna relectura |
 | [EXP-034](../../../evidence/phase-2-native/EXP-034-f08-f09-respuestas-perdidas/record.md) | Se pierden las respuestas de la líder | Reintentar tras perder la respuesta no duplica | `verified`; un `DUPLICATE_SEQUENCE` por corte; ninguna indeterminada |
 | [EXP-035](../../../evidence/phase-2-native/EXP-035-f10-f11-cliente-con-la-antigua-lider/record.md) | El cliente solo ve a la antigua líder | Un cliente que solo ve a la antigua líder no confirma nada con ella | `verified`; 12,0 s sin confirmar; el grupo, expulsado, retoma desde lo confirmado |
