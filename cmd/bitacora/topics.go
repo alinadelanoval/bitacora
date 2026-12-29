@@ -27,7 +27,7 @@ import (
 const defaultReplicationFactor = 4
 
 // nodeStatusTimeout es lo que se espera la respuesta de cada nodo en topics
-// describe.
+// describe y en las órdenes de grupo.
 const nodeStatusTimeout = 2 * time.Second
 
 // runTopics ejecuta topics create, list o describe con los flags de args.
@@ -44,11 +44,11 @@ func runTopics(cmd string, args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", "", "dirección host:puerto para clientes (--addr de bitacorad) de cualquier nodo")
 	timeout := fs.Duration("timeout", 10*time.Second, "plazo de la orden")
-	partitions := fs.Int("partitions", 1, "número de particiones")
-	rf := fs.Int("replication-factor", defaultReplicationFactor, "copias de cada partición")
+	partitions := int32Flag(fs, "partitions", 1, 1, "número de particiones")
+	rf := int32Flag(fs, "replication-factor", defaultReplicationFactor, 1, "copias de cada partición")
 	requestID := fs.String("request-id", "", "identificador de la petición; repetirlo hace segura la reejecución")
 	token := tokenFlag(fs)
-	if err := fs.Parse(args); err != nil {
+	if !parseFlags(fs, args, stderr) {
 		return 2
 	}
 	if *addr == "" {
@@ -70,11 +70,10 @@ func runTopics(cmd string, args []string, stdout, stderr io.Writer) int {
 		if id == "" {
 			id = rand.Text()
 		}
-		md, err := c.CreateTopic(ctx, id, topic, int32(*partitions), int32(*rf))
+		md, err := c.CreateTopic(ctx, id, topic, *partitions, *rf)
 		if err != nil {
 			fmt.Fprintf(stderr, "bitacora: %s: %v\n", topic, err)
-			if client.Code(err) == pb.ErrorCode_ERROR_CODE_NONE {
-				// Fallo del canal: el tema puede haberse creado o no.
+			if unknownOutcome(err) {
 				fmt.Fprintf(stderr, "no se sabe si se creó; repite la orden con --request-id %s\n", id)
 			}
 			return 1

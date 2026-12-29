@@ -25,8 +25,9 @@ para clientes (`--addr` de `bitacorad`) de cualquier nodo; el nodo lleva
 - `create` crea el tema con `--partitions` (1 por defecto) y
   `--replication-factor` (4 por defecto: con cinco nodos, quedan dos copias
   tras dos caídas cualesquiera). Envía un `request_id` aleatorio, o el de
-  `--request-id`. Si la respuesta no llega, la orden muestra el identificador
-  y repetirla con el mismo `--request-id` no crea un segundo tema.
+  `--request-id`. Si la respuesta no llega, o el error es
+  `ERROR_CODE_REQUEST_TIMED_OUT`, el tema pudo crearse o no: la orden muestra
+  el identificador y repetirla con el mismo `--request-id` no crea un segundo tema.
 - `list` muestra cada tema con su número de particiones y de réplicas.
 - `describe` muestra, por partición, el líder, la época del líder, las
   réplicas y el ISR, tal como están en los metadatos. Debajo, una fila por
@@ -91,7 +92,9 @@ de estas opciones:
 | `--shift-by N` | N registros después de la actual, o antes si es negativo |
 
 Actúa sobre todas las particiones del tema, o solo sobre la de `--partition`.
-Con `--dry-run` muestra la tabla sin cambiar nada. Una posición fuera de lo que
+Hay que elegir entre `--dry-run`, que muestra la tabla sin cambiar nada, y
+`--execute`, que la muestra y cambia la posición; sin ninguna de las dos, la
+orden no es válida. Así, olvidar una opción no cambia nada. Una posición fuera de lo que
 se puede leer, del primer registro al high watermark, es un error: no se cambia
 por la más cercana.
 
@@ -109,6 +112,10 @@ Con autenticación usa un token del rol `admin`.
 Código de salida: 0 si fue bien, 1 si el nodo no respondió o rechazó la orden
 (el error del contrato se muestra, como `ERROR_CODE_TOPIC_ALREADY_EXISTS`) y 2
 si la orden no es válida.
+
+Una orden con un argumento de más o con un número fuera de rango no es válida y
+no se envía: `--to-earliest 5 --dry-run` da un error en lugar de ignorar
+`--dry-run`.
 
 Las demás órdenes se añaden con sus historias; no se introducen operaciones no
 documentadas.

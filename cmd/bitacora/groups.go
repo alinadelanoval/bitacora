@@ -48,7 +48,7 @@ func runGroupDescribe(args []string, stdout, stderr io.Writer) int {
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del nodo al que preguntar")
 	timeout := fs.Duration("timeout", 10*time.Second, "plazo de la orden")
 	token := tokenFlag(fs)
-	if err := fs.Parse(args); err != nil {
+	if !parseFlags(fs, args, stderr) {
 		return 2
 	}
 	if *addr == "" {
@@ -116,7 +116,8 @@ func groupTopics(desc *controllerv1.DescribeGroupResponse) []string {
 }
 
 // publicMetadata pide los metadatos de los temas a algún nodo disponible, por
-// su dirección para clientes.
+// su dirección para clientes. Cada nodo tiene su plazo: uno detenido, que aún
+// figura como disponible, no agota el de la orden.
 func publicMetadata(ctx context.Context, status *controllerv1.ClusterStatusResponse, token string,
 	topics []string) (*pb.GetMetadataResponse, error) {
 	var lastErr error
@@ -129,7 +130,9 @@ func publicMetadata(ctx context.Context, status *controllerv1.ClusterStatusRespo
 			lastErr = err
 			continue
 		}
-		resp, err := c.Admin.GetMetadata(ctx, &pb.GetMetadataRequest{Topics: topics})
+		nctx, cancel := context.WithTimeout(ctx, nodeStatusTimeout)
+		resp, err := c.Admin.GetMetadata(nctx, &pb.GetMetadataRequest{Topics: topics})
+		cancel()
 		c.Close()
 		if err == nil && resp.GetError() != pb.ErrorCode_ERROR_CODE_NONE {
 			err = errors.New(resp.GetError().String())
@@ -173,6 +176,7 @@ func partitionRows(ctx context.Context, desc *controllerv1.DescribeGroupResponse
 			c.Close()
 		}
 	}()
+	silent := map[string]error{} // líderes que no han contestado: no se les vuelve a preguntar
 	var rows []partitionRow
 	var unknown []string
 	for _, t := range meta.GetTopics() {
@@ -182,7 +186,16 @@ func partitionRows(ctx context.Context, desc *controllerv1.DescribeGroupResponse
 			if off, ok := committed[k]; ok {
 				row.committed = off
 			}
-			hw, err := highWatermark(ctx, conns, addrs[p.GetLeaderId()], token, k.topic, k.partition)
+			addr := addrs[p.GetLeaderId()]
+			hw, err := int64(0), silent[addr]
+			if err == nil {
+				nctx, cancel := context.WithTimeout(ctx, nodeStatusTimeout)
+				hw, err = highWatermark(nctx, conns, addr, token, k.topic, k.partition)
+				if nctx.Err() != nil {
+					silent[addr] = err
+				}
+				cancel()
+			}
 			if err != nil {
 				unknown = append(unknown, fmt.Sprintf("%s-%d: %v", k.topic, k.partition, err))
 			} else {

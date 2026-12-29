@@ -95,7 +95,7 @@ func TestGroupReset_EachTarget_SendsItsOffset(t *testing.T) {
 		t.Run(tc.args, func(t *testing.T) {
 			f := &fakeNode{since: tc.since}
 			startFake(t, f)
-			code, _, errOut := reset(f, append(strings.Fields(tc.args), "--partition", "0")...)
+			code, _, errOut := reset(f, append(strings.Fields(tc.args), "--partition", "0", "--execute")...)
 			if code != 0 || f.got == nil {
 				t.Fatalf("código %d, %s", code, errOut)
 			}
@@ -110,7 +110,7 @@ func TestGroupReset_EachTarget_SendsItsOffset(t *testing.T) {
 func TestGroupReset_AllPartitions_ShowsBeforeAndAfter(t *testing.T) {
 	f := &fakeNode{}
 	startFake(t, f)
-	code, out, errOut := reset(f, "--to-offset", "20")
+	code, out, errOut := reset(f, "--to-offset", "20", "--execute")
 	want := `TEMA     PARTICIÓN  ANTES  DESPUÉS  PRIMERO  HW  POR LEER
 pedidos  0          30     20       10       50  30
 pedidos  1          -      20       10       50  30
@@ -149,7 +149,7 @@ func TestGroupReset_Rejected_ExitOneAndSaysWhy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeNode{code: tc.code}
 			startFake(t, f)
-			code, _, errOut := reset(f, strings.Fields(tc.args)...)
+			code, _, errOut := reset(f, append(strings.Fields(tc.args), "--execute")...)
 			if code != 1 || !strings.Contains(errOut, tc.want) || (f.got != nil) != tc.sent {
 				t.Errorf("código %d, enviada %v, error %q; quiero 1, %v y %q", code, f.got != nil, errOut, tc.sent, tc.want)
 			}
@@ -159,9 +159,9 @@ func TestGroupReset_Rejected_ExitOneAndSaysWhy(t *testing.T) {
 
 func TestGroupReset_InvalidOrder_ExitTwo(t *testing.T) {
 	for _, args := range []string{
-		"", "g --to-earliest --addr x:1", "g --topic t --to-earliest", "g --topic t --addr x:1",
-		"g --topic t --to-earliest --to-latest --addr x:1", "g --topic t --to-earliest=false --addr x:1",
-		"g --topic t --to-offset 3 --shift-by 1 --addr x:1", "g --topic t --to-datetime ayer --addr x:1",
+		"", "g --to-earliest --addr x:1 --execute", "g --topic t --to-earliest --execute", "g --topic t --addr x:1 --execute",
+		"g --topic t --to-earliest --to-latest --addr x:1 --execute", "g --topic t --to-earliest=false --addr x:1 --execute",
+		"g --topic t --to-offset 3 --shift-by 1 --addr x:1 --execute", "g --topic t --to-datetime ayer --addr x:1 --execute",
 	} {
 		var out, errOut bytes.Buffer
 		if code := run(append([]string{"group", "reset"}, strings.Fields(args)...), &out, &errOut); code != 2 || errOut.Len() == 0 {
