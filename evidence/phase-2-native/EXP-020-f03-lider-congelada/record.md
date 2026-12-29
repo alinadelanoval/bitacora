@@ -10,7 +10,8 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-29; el commit que añade este registro.
-- **Aprobación:** pendiente de MaureenSales, en la revisión del PR que añade este registro. No se ejecuta antes.
+- **Aprobación:** MaureenSales, 2026-12-29, en la revisión de #181.
+- **Cambios tras la aprobación:** 2026-12-29, antes de la primera ejecución. Los huecos se miden con `elapsed_us`, que es monotónico, y no restando horas: el reloj de la máquina puede saltar (EXP-041). Las predicciones no cambian.
 - **Requisitos previos:** #171 y el arreglo del consumidor que conserva metadatos sin líder (BIT-71). Sin el primero, la escritura no vuelve hasta que la líder despierta: 20,0 s en tres ensayos.
 - **Ejecuciones previas a la predicción.** Tres con #171: 7,6 s sin escrituras `ok` en las tres particiones, y un hueco de lectura de 12,8 s en la partición 0. No cuentan como repeticiones.
 
@@ -36,7 +37,7 @@ al nodo congelado, que retiene la mitad del plazo de 5 s.
 - **Configuración y semilla:** `config.json`, que guarda el comando.
 - **Workload:** W6-RF4-GRUPO (`tools/loadgen/workloads/w6-rf4-grupo.json`), con `-duration 45`: cuatro escritores idempotentes y tres consumidores en grupo sobre tres particiones.
 - **Disparador y momento del fallo:** `SIGSTOP` a la líder de la partición 0 a los 5 s; `SIGCONT` a los 25 s.
-- **Medida que no da el Checker:** los registros confirmados que el grupo no llegó a leer, y el mayor hueco entre dos lecturas y entre dos escrituras `ok` de cada partición, que salen de `history.ndjson`. El Checker comprueba que no se lea mal, no que se siga leyendo.
+- **Medida que no da el Checker:** los registros confirmados que el grupo no llegó a leer, y el mayor hueco entre dos lecturas y entre dos escrituras `ok` de cada partición, que salen de `history.ndjson`, con `elapsed_us`. El Checker comprueba que no se lea mal, no que se siga leyendo.
 - **Comando de reproducción y limpieza:**
 
   ```sh

@@ -10,7 +10,8 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-29; el commit que añade este registro.
-- **Aprobación:** pendiente de MaureenSales, en la revisión del PR que añade este registro. No se ejecuta antes.
+- **Aprobación:** MaureenSales, 2026-12-29, en la revisión de #181.
+- **Cambios tras la aprobación:** 2026-12-29, antes de la primera ejecución. `overload.py` mide con `elapsed_us`, que es monotónico, y no restando horas: el reloj de la máquina puede saltar (EXP-041), y un salto al final de la sobrecarga falsearía `recovery_s`. Las predicciones no cambian. Las ejecuciones previas se midieron con la hora.
 - **Ejecuciones previas a la predicción.** Con otro guion, tres veces sobre `831680a`: la carga normal pasó de unas 3700 a unas 700 escrituras `ok`/s durante la sobrecarga y volvió a más de 3100 a los 2 s; memoria máxima de 126 MiB. Con `overload.py`, dos veces. Con la máquina libre se recuperó en el primer segundo, con 127 MiB; con otro programa ocupándola, a los 14 s, con 139 MiB. No cuentan como repeticiones.
 
 El límite de escrituras en espera acota la cola de cada nodo: al irse la

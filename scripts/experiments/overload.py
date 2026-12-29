@@ -39,20 +39,36 @@ def node_pids(root: int) -> list[int]:
     return [p for p in descendants(root) if (command_line(p) or [""])[0].endswith("bitacorad")]
 
 
-def writes(path: Path) -> list[tuple[float, str, float]]:
-    """Hora de la respuesta, resultado y latencia en ms de cada escritura."""
+def writes(path: Path) -> list[tuple[float, str, float, float]]:
+    """Segundo de la carga en que llegó la respuesta, resultado, latencia en ms y hora.
+
+    El segundo sale de elapsed_us, que es monotónico. La hora puede saltar a mitad
+    de una ejecución (EXP-041) y solo sirve para situar una carga en la otra.
+    """
     out = []
     with path.open() as f:
         for line in f:
             e = json.loads(line)
             if e["op"] == "produce":
-                out.append((datetime.fromisoformat(e["ts"]).timestamp(), e["result"], e["latency_us"] / 1000))
+                hour = datetime.fromisoformat(e["ts"]).timestamp()
+                out.append((e["elapsed_us"] / 1e6, e["result"], e["latency_us"] / 1000, hour))
     return out
 
 
-def summarize(rows: list[tuple[float, str, float]], start: float, end: float) -> dict:
+def same_clock(rows: list, more: list) -> list:
+    """Las escrituras de more, en los segundos de rows.
+
+    Las dos cargas comparten reloj, así que la escritura de rows con la hora más
+    cercana a la primera de more ocurrió a la vez, haya saltado el reloj o no.
+    """
+    first = min(more)
+    shift = min(rows, key=lambda r: abs(r[3] - first[3]))[0] - first[0]
+    return [(r[0] + shift, *r[1:]) for r in more]
+
+
+def summarize(rows: list[tuple[float, str, float, float]], start: float, end: float) -> dict:
     inside = [r for r in rows if start <= r[0] < end]
-    lat = sorted(ms for _, result, ms in inside if result == "ok")
+    lat = sorted(ms for _, result, ms, _ in inside if result == "ok")
     return {
         "ok_per_s": round(len(lat) / (end - start), 1),
         "p99_ms": lat[int(0.99 * len(lat))] if lat else None,
@@ -61,7 +77,8 @@ def summarize(rows: list[tuple[float, str, float]], start: float, end: float) ->
 
 
 def measure(normal: Path, extra: Path) -> dict:
-    rows, more = writes(normal), writes(extra)
+    rows = writes(normal)
+    more = same_clock(rows, writes(extra))
     first, last = min(r[0] for r in more), max(r[0] for r in more)
     before = summarize(rows, min(r[0] for r in rows) + 2, first)
     # Segundos enteros desde el final de la sobrecarga hasta el primero con al
@@ -69,7 +86,7 @@ def measure(normal: Path, extra: Path) -> dict:
     recovery = next(
         (s for s in range(20) if summarize(rows, last + s, last + s + 1)["ok_per_s"] >= 0.8 * before["ok_per_s"]), None
     )
-    rejected = sorted(ms for _, result, ms in more if result == "fail")
+    rejected = sorted(ms for _, result, ms, _ in more if result == "fail")
     return {
         "before": before,
         "during": summarize(rows, first, last),

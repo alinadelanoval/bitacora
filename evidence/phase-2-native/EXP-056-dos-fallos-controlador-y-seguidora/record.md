@@ -10,7 +10,8 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-29; el commit que añade este registro.
-- **Aprobación:** pendiente de MaureenSales, en la revisión del PR que añade este registro. No se ejecuta antes.
+- **Aprobación:** MaureenSales, 2026-12-29, en la revisión de #181.
+- **Cambios tras la aprobación:** 2026-12-29, antes de la primera ejecución. Los huecos se miden con `elapsed_us`, que es monotónico, y no restando horas: el reloj de la máquina puede saltar (EXP-041). Las predicciones no cambian.
 - **Requisito previo:** el arreglo del consumidor que conserva metadatos sin líder (BIT-71).
 - **Ejecuciones previas a la predicción.** Cuatro válidas; no cuentan como repeticiones.
   - **Sin el arreglo, una:** la escritura se detuvo 7,4 s, pero un consumidor dejó de leer su partición y no volvió: leyó 2162 de 21 549 registros. Había pedido los metadatos en los 21 ms que pasan entre cercar a la líder y nombrar a otra.
@@ -38,7 +39,7 @@ completa, así que cerca a los dos nodos unos 6 s después de empezar.
 - **Workload:** W6-RF4-GRUPO (`tools/loadgen/workloads/w6-rf4-grupo.json`), con `-duration 45`: cuatro escritores idempotentes y tres consumidores en grupo sobre tres particiones.
 - **Disparador y momento del fallo:** `kill` del controlador y de la primera seguidora de la partición 0 a los 5 s; `restart` de los dos a los 20 s.
 - **Ejecuciones que se descartan:** si el controlador es la líder de la partición 0, que es EXP-052, o es esa misma seguidora, que es un solo fallo. Se anotan y se repiten.
-- **Medida que no da el Checker:** los registros confirmados que el grupo no llegó a leer, y el mayor hueco entre dos lecturas y entre dos escrituras `ok` de cada partición, que salen de `history.ndjson`. El Checker comprueba que no se lea mal, no que se siga leyendo.
+- **Medida que no da el Checker:** los registros confirmados que el grupo no llegó a leer, y el mayor hueco entre dos lecturas y entre dos escrituras `ok` de cada partición, que salen de `history.ndjson`, con `elapsed_us`. El Checker comprueba que no se lea mal, no que se siga leyendo.
 - **Comando de reproducción y limpieza:**
 
   ```sh
