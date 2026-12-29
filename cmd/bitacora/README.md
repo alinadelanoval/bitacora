@@ -66,6 +66,46 @@ pedidos  1          m2       -           8   8
 época del grupo: 5 · respondió: n2 (imagen hasta el índice 40)
 ```
 
+```sh
+bitacora group reset facturacion --topic pedidos --to-earliest --dry-run --addr 127.0.0.1:7101
+```
+
+```text
+TEMA     PARTICIÓN  ANTES  DESPUÉS  PRIMERO  HW  POR LEER
+pedidos  0          15     0        0        15  15
+pedidos  1          6      0        0        8   8
+
+--dry-run: la posición de facturacion no ha cambiado
+```
+
+`group reset` cambia desde dónde volverá a leer un grupo, para procesar otra
+vez lo ya leído o saltarse un tramo (RF-08). No modifica el log. Lleva una sola
+de estas opciones:
+
+| Opción | Posición nueva |
+|---|---|
+| `--to-earliest` | El primer registro que conserva la partición |
+| `--to-latest` | El high watermark: solo lo que llegue después |
+| `--to-offset N` | Ese offset |
+| `--to-datetime 2026-12-29T10:00:00Z` | El primer registro desde esa fecha (RFC 3339); si no hay ninguno, el high watermark |
+| `--shift-by N` | N registros después de la actual, o antes si es negativo |
+
+Actúa sobre todas las particiones del tema, o solo sobre la de `--partition`.
+Con `--dry-run` muestra la tabla sin cambiar nada. Una posición fuera de lo que
+se puede leer, del primer registro al high watermark, es un error: no se cambia
+por la más cercana.
+
+El grupo no puede tener consumidores activos
+(`ERROR_CODE_GROUP_NOT_EMPTY`): seguirían leyendo desde su posición y su
+siguiente confirmación desharía el cambio. Un consumidor detenido sin salir del
+grupo cuenta como activo hasta que vence su sesión.
+
+La posición actual se pide al nodo de `--addr`, en su puerto interno, y el
+cambio se envía al servicio público `Admin` por la dirección para clientes que
+anuncia el clúster. Ese nodo puede ir algo atrasado: si el consumidor acaba de
+salir, conviene comprobar antes con `--dry-run` que ya no figura como activo.
+Con autenticación usa un token del rol `admin`.
+
 Código de salida: 0 si fue bien, 1 si el nodo no respondió o rechazó la orden
 (el error del contrato se muestra, como `ERROR_CODE_TOPIC_ALREADY_EXISTS`) y 2
 si la orden no es válida.
