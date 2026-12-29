@@ -30,7 +30,7 @@ func readRange(ctx context.Context, rt *router, part int32, reader string, from,
 				off = r.Offset
 			}
 			out = append(out, history.Entry{Op: history.OpRead, TS: now(), Topic: rt.topic, Partition: part,
-				Reader: reader, Offset: history.Int64(r.Offset), Value: string(r.Value)})
+				Reader: reader, Offset: history.Int64(r.Offset), Value: rt.value(r.Value)})
 			off++
 		}
 	}

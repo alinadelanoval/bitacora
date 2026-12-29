@@ -39,11 +39,14 @@ type router struct {
 	leaders map[int32]string          // dirección de la líder de cada partición de topic
 	epochs  map[int32]int32           // época de esa líder, según los metadatos
 	topic   string
+
+	// value da el valor que se anota de un registro leído.
+	value func([]byte) string
 }
 
 // newRouter devuelve un router que descubre el clúster desde seeds.
 func newRouter(seeds []string, topic string, opts ...grpc.DialOption) *router {
-	return &router{seeds: seeds, topic: topic, opts: opts,
+	return &router{seeds: seeds, topic: topic, opts: opts, value: func(v []byte) string { return string(v) },
 		clients: map[string]*client.Client{}, leaders: map[int32]string{}, epochs: map[int32]int32{}}
 }
 
