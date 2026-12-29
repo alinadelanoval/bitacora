@@ -177,6 +177,24 @@ func TestWriteLimiter_LogsTheStartAndTheEndOfEachOverload(t *testing.T) {
 	logged(2, 1)
 }
 
+// Con un máximo de 1, el fin también se anota: la siguiente escritura
+// admitida ocupa el único hueco.
+func TestWriteLimiter_MaxOfOne_LogsTheEnd(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := context.WithValue(context.Background(), loggerKey{}, slog.New(slog.NewTextHandler(&buf, nil)))
+	l := writeLimiter{max: 1}
+	if !l.acquire(ctx) || l.acquire(ctx) {
+		t.Fatal("con un máximo de 1 debía caber una escritura y solo una")
+	}
+	l.release()
+	if !l.acquire(ctx) {
+		t.Fatal("no cabe tras soltar")
+	}
+	if n := strings.Count(buf.String(), "fin de la sobrecarga"); n != 1 {
+		t.Fatalf("%d fines anotados, se esperaba 1:\n%s", n, buf.String())
+	}
+}
+
 // Cada rechazo por sobrecarga queda en Debug, no en Warn: en una sobrecarga
 // son miles.
 func TestLogging_OverloadRejection_LoggedAtDebug(t *testing.T) {

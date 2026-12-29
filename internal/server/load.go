@@ -49,8 +49,9 @@ func (l *writeLimiter) release() { l.pending.Add(-1) }
 
 // resumeAt es la ocupación con la que se da por terminada una sobrecarga: el
 // 80 % del máximo. Con un solo umbral, un nodo que trabaja en el límite
-// anotaría un comienzo y un fin por cada hueco que se libera.
-func (l *writeLimiter) resumeAt() int64 { return l.max * 4 / 5 }
+// anotaría un comienzo y un fin por cada hueco que se libera. Es al menos 1:
+// se compara con la ocupación después de admitir una escritura, que nunca es 0.
+func (l *writeLimiter) resumeAt() int64 { return max(1, l.max*4/5) }
 
 // errOverloaded es la respuesta a una escritura que no cabe: el estado gRPC
 // RESOURCE_EXHAUSTED, que dice que no se ha escrito nada (contrato,
