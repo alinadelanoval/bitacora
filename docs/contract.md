@@ -33,29 +33,29 @@ especifica la semántica de sus operaciones.
   `contracttest/`, sin relajar ninguna prueba.
 - **Cambios:** desde la congelación, cualquier cambio requiere un ADR que
   justifique el motivo, el efecto en los clientes y las pruebas afectadas.
-- **1.1 (propuesta,
+- **1.1 (aceptada,
   [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md)):** `GetMetadataResponse`
   anuncia los nodos disponibles con su dirección para clientes, para llegar al
   líder de cada partición. Es un campo nuevo: los clientes 1.0 lo ignoran.
-- **1.2 (propuesta,
+- **1.2 (aceptada,
   [ADR-017](decisions/ADR-017-epoca-de-lider-en-produce-y-fetch.md)):**
   `FetchRequest` gana `leader_epoch`, y `Produce` y `Fetch` aplican la regla
   de «Época de líder». Es un campo nuevo: un cliente 1.0 no lo envía y no se
   comprueba.
-- **Aclaración propuesta:** un nodo sobrecargado responde a `Produce` el
+- **Aclaración aceptada:** un nodo sobrecargado responde a `Produce` el
   estado gRPC `RESOURCE_EXHAUSTED` sin escribir (ver «Errores»). No añade
   ningún código a la lista ni cambia la API.
-- **Aclaración propuesta:** consultar las posiciones de una partición
+- **Aclaración aceptada:** consultar las posiciones de una partición
   (`ListOffsets`) es también del rol `admin`, porque no entrega registros; la
   herramienta de administración lo usa para mostrar el retraso de un grupo.
   Leer los registros sigue siendo solo del rol `consumer`. No cambia la API.
-- **Aclaración propuesta
+- **Aclaración aceptada
   ([ADR-019](decisions/ADR-019-productor-idempotente.md)):** la regla de
   «Identidad de productor»: qué lotes con identidad son reintentos
   (`DUPLICATE_SEQUENCE`) y cuáles están fuera de orden
   (`OUT_OF_ORDER_SEQUENCE`). Concreta los códigos y el formato de lote de la
   1.0; no cambia la API.
-- **Aclaración propuesta
+- **Aclaración aceptada
   ([ADR-011](decisions/ADR-011-creacion-de-temas-asincrona-en-los-lideres.md)):**
   crear un tema es asíncrono en los líderes. Justo después de `CreateTopic`,
   una partición puede responder `UNKNOWN_TOPIC_OR_PARTITION` o `NOT_LEADER`
