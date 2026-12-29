@@ -77,3 +77,33 @@ func TestConsumer_PollWithoutDeadlineAndSilentNode_ReadsThroughTheNext(t *testin
 	}
 	t.Fatal("no leyó nada: el nodo callado detuvo la lectura")
 }
+
+// Si los metadatos se piden justo cuando la partición no tiene líder, el
+// consumidor vuelve a pedirlos y sigue leyendo en cuanto hay otra: no conserva
+// esa respuesta hasta que caduca.
+func TestConsumer_MetadataWithoutLeader_ReadsOnceThereIsOne(t *testing.T) {
+	t.Parallel()
+	fc := newFakeCluster(t, 2, true)
+	fc.topic("t", 0)
+	fc.write("t", 0, "a")
+	fc.setLeader("t", 0, 9) // un nodo que no se anuncia: líder sin dirección
+	c, err := NewConsumer(ConsumerConfig{Seeds: []string{fc.nodes[0].addr}, MaxWait: 20 * time.Millisecond,
+		RetryBackoff: 5 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	c.Assign(TopicPartition{"t", 0})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if recs, err := c.Poll(ctx); len(recs) != 0 || err != nil {
+		t.Fatalf("sin líder: %v, %v; se esperaba una lectura vacía", recs, err)
+	}
+	fc.setLeader("t", 0, 1)
+	for ctx.Err() == nil {
+		if recs, _ := c.Poll(ctx); len(recs) > 0 {
+			return
+		}
+	}
+	t.Fatal("no volvió a leer: conserva los metadatos sin líder")
+}
