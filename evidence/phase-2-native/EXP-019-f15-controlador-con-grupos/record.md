@@ -10,7 +10,8 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-27; el commit que añade este registro.
-- **Aprobación:** pendiente de MaureenSales, en la revisión del PR que añade este registro. No se ejecuta antes.
+- **Aprobación:** MaureenSales, 2026-12-27, en la revisión de #159.
+- **Cambios tras la aprobación:** 2026-12-28, antes de la primera ejecución. Se declara qué cliente se usa: los latidos ya no dedican todo su plazo a un nodo que no contesta (#165). Las cinco ejecuciones usan el mismo commit, que incluye ese cambio y se anota en «Commit / versión». Las predicciones no cambian.
 
 El coordinador de los grupos vive en el controlador, y su estado está en el log
 de metadatos, que replican los cinco nodos. El controlador nuevo concede a cada
