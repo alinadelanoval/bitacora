@@ -28,6 +28,8 @@ antes del fallo llegara el último latido.
 - **Entorno, versiones y nodos:** una máquina, cinco procesos `bitacorad` en
   `127.0.0.1`, Go 1.26.10, sin `-race`; las condiciones comunes de
   [`evidence/README.md`](../../README.md#condiciones-comunes).
+- **Máquina:** Intel Core i7-9750H, 12 hilos, 7,5 GiB de memoria, Linux. Dato
+  añadido el 2026-12-29; la predicción y los resultados no cambian.
 - **Configuración y semilla:** `config.json`, que guarda el comando.
 - **Workload:** W5-RF4 (`tools/loadgen/workloads/w5-rf4.json`), con
   `-duration 40` para que la carga dure más que el escenario.

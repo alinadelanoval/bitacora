@@ -17,6 +17,8 @@ Resultado esperado, con su justificación. Se versiona antes de la ejecución.
 
 ## Configuración y procedimiento
 
+- **Máquina:** procesador, hilos, memoria y sistema. También la de los ensayos
+  previos, si es otra.
 - **Entorno, versiones y nodos:**
 - **Configuración y semilla:** `config.yaml`
 - **Workload (operaciones, volumen, concurrencia, duración):**

@@ -105,13 +105,17 @@ Cada experimento entra por un pull request que revisa la otra integrante:
   de la comparación con la predicción. Para confirmarlo hace falta otro
   experimento.
 - Un registro cerrado no se reescribe: al repetir el experimento se crea otro
-  `EXP-NNN`. Un resultado que muestra un fallo también es evidencia.
+  `EXP-NNN`. Un resultado que muestra un fallo también es evidencia. Un dato que
+  faltaba se puede añadir con su fecha, sin cambiar la predicción ni los
+  resultados.
 - Los scripts reutilizables viven en [`scripts/`](../scripts/README.md); aquí se
   conserva lo que produjo cada ejecución.
 - Los historiales de más de 1 MB no se guardan en Git: van comprimidos
   (`history.ndjson.gz`) en un Release por experimento, `evidencia-EXP-NNN`, y
   `SHA256SUMS`, junto al registro, guarda la huella de cada uno. Los datos
-  locales van en `evidence/local/`, que Git ignora.
+  locales van en `evidence/local/`, que Git ignora. La norma es del 2026-12-27:
+  EXP-001 a 003, 010, 011, 012, 015 y 050 son anteriores y conservan sus
+  historiales en Git.
 - Las propiedades se citan por su ID (`I-xx`, `AI-xx`) de
   [`docs/requirements.md`](../docs/requirements.md#invariantes-del-problema) y
   [`docs/architecture.md`](../docs/architecture.md#propiedades-de-arquitectura).

@@ -29,6 +29,8 @@ nodo y a cada miembro un plazo de sesión completo antes de expulsarlo.
   `127.0.0.1`, Go 1.26.10, sin `-race`; las condiciones comunes de
   [`evidence/README.md`](../../README.md#condiciones-comunes), con la carga que
   se indica.
+- **Máquina:** Intel Core i7-9750H, 12 hilos, 7,5 GiB de memoria, Linux. Dato
+  añadido el 2026-12-29; la predicción y los resultados no cambian.
 - **Configuración y semilla:** `config.json`, que guarda el comando.
 - **Workload:** W6-RF4-GRUPO (`tools/loadgen/workloads/w6-rf4-grupo.json`), con `-duration 45`: cuatro escritores idempotentes y tres consumidores en grupo.
 - **Disparador y momento del fallo:** a los 5 s, `kill` del controlador; 12 s después, `restart`.

@@ -34,6 +34,8 @@ momento le falta lo escrito durante la última ida y vuelta.
   `127.0.0.1`, Go 1.26.10, sin `-race`; las condiciones comunes de
   [`evidence/README.md`](../../README.md#condiciones-comunes), con la carga que
   se indica.
+- **Máquina:** Intel Core i7-9750H, 12 hilos, 7,5 GiB de memoria, Linux. Dato
+  añadido el 2026-12-29; la predicción y los resultados no cambian.
 - **Configuración y semilla:** `config.json`, que guarda el comando.
 - **Workload:** W5-RF4 (`tools/loadgen/workloads/w5-rf4.json`), con `-duration 45`.
 - **Disparador y momento del fallo:** a los 5 s se retrasan las dos seguidoras; a los 10 s, `kill` de la líder, que no vuelve.

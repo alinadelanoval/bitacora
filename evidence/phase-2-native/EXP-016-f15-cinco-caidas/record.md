@@ -10,6 +10,7 @@
 ## Predicción (escrita antes de ejecutar)
 
 - **Fecha y commit de la predicción:** 2026-12-22; el commit que añade este registro.
+- **Aprobación:** MaureenSales, 2026-12-23, en la revisión de #123, antes de ejecutar. Dato añadido el 2026-12-29.
 - **Requisitos previos:** Se ejecuta sobre un commit que incluya la época en `Produce` y `Fetch`, la readmisión en el ISR y el truncamiento por época de una réplica que vuelve. Con el código actual, una réplica que vuelve no se trunca ni entra de nuevo en el ISR: en ese caso el experimento no se ejecuta, porque el resultado no diría nada sobre el diseño que se defiende. Sin la readmisión, el ISR pierde una réplica en cada caída y, tras la tercera, queda solo la líder: la partición rechaza las escrituras con `NOT_ENOUGH_REPLICAS`.
 
 Los plazos de las predicciones salen de la configuración: cada nodo late cada
@@ -29,6 +30,8 @@ antes del fallo llegara el último latido.
 - **Entorno, versiones y nodos:** una máquina, cinco procesos `bitacorad` en
   `127.0.0.1`, Go 1.26.10, sin `-race`; las condiciones comunes de
   [`evidence/README.md`](../../README.md#condiciones-comunes).
+- **Máquina:** Intel Core i7-9750H, 12 hilos, 7,5 GiB de memoria, Linux. Dato
+  añadido el 2026-12-29; la predicción y los resultados no cambian.
 - **Configuración y semilla:** `config.json`, que guarda el comando.
 - **Workload:** W5-RF4 (`tools/loadgen/workloads/w5-rf4.json`), con
   `-duration 90` para que la carga dure más que el escenario.

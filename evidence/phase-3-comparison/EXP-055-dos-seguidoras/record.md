@@ -20,6 +20,8 @@
 ## Configuración y procedimiento
 
 - **Entorno:** una máquina, las dos versiones ejecutadas una detrás de otra, en las condiciones de la comparación de [`evidence/README.md`](../../README.md#condiciones-comunes): carga W5 (`tools/loadgen/workloads/w5.json`, factor de replicación 3, `acks=all`, 4 escritores sin reintentos, plazo de 5 s), sin `fsync` por lote.
+- **Máquina:** Intel Core i7-9750H, 12 hilos, 7,5 GiB de memoria, Linux. Dato
+  añadido el 2026-12-29; la predicción y los resultados no cambian.
 - **Tres configuraciones, cinco repeticiones de cada una:**
   - `ray-N`: el prototipo, tres réplicas en un nodo Ray local, con `scripts/experiments/leader_loss.py`;
   - `go3-N`: la versión Go con tres procesos `bitacorad`, la misma topología;

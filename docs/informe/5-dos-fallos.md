@@ -6,6 +6,10 @@ ninguna confirmada.
 
 ## Por qué se cubre cualquier par de componentes
 
+Cada nodo aloja un solo proceso, `bitacorad`. Por eso perder dos procesos, dos
+nodos, o un proceso y otro nodo, es siempre el mismo caso: faltan dos de los
+cinco.
+
 Cada nodo es un voto de Raft y, en cuatro de los cinco, una réplica de la
 partición. Al caer dos se cumple siempre lo mismo:
 
@@ -66,23 +70,28 @@ que le faltan. `n1` vuelve como seguidora, aunque antes fuera la líder:
 
 ## Cómo se comprueba
 
-Cada escenario arranca cinco procesos y los somete durante 30 s a cuatro
-escritores simultáneos, sobre una partición con cuatro réplicas. A los 5 s, dos
-procesos se matan a la vez. Dos herramientas del proyecto hacen la comprobación:
+Cada escenario arranca cinco procesos, los somete a cuatro escritores
+simultáneos sobre particiones con cuatro réplicas y, a los 5 s, provoca los dos
+fallos a la vez. Dos herramientas del proyecto hacen la comprobación:
 el generador de carga (LoadGen) anota la respuesta a cada escritura y, al final,
 lee el log entero; el verificador (Checker) compara las dos cosas.
 
 ```sh
 go run ./scripts/experiments/scenario \
   -scenario scripts/experiments/scenarios/dos-fallos-controlador-y-lider.txt \
-  -workload tools/loadgen/workloads/w5-rf4.json -out <carpeta>
+  -workload tools/loadgen/workloads/w5-rf4.json -duration 45 -out <carpeta>
 ```
 
-| Escenario | Archivo en `scripts/experiments/scenarios/` |
-|---|---|
-| Dos seguidoras | `dos-fallos-seguidoras.txt` |
-| La líder y una seguidora | `dos-fallos-lider-y-seguidora.txt` |
-| El controlador y la líder | `dos-fallos-controlador-y-lider.txt` |
+| Escenario | Archivo en `scripts/experiments/scenarios/` | Carga y duración |
+|---|---|---|
+| Dos seguidoras | `dos-fallos-seguidoras.txt` | `w5-rf4.json`, `-duration 40` |
+| La líder y una seguidora | `dos-fallos-lider-y-seguidora.txt` | `w5-rf4.json`, `-duration 45` |
+| El controlador y la líder | `dos-fallos-controlador-y-lider.txt` | `w5-rf4.json`, `-duration 45` |
+| El controlador y una seguidora | `dos-fallos-controlador-y-seguidora.txt` | `w6-rf4-grupo.json`, `-duration 45` |
+| La líder congelada y una seguidora muerta | `dos-fallos-lider-congelada-y-seguidora.txt` | `w6-rf4-grupo.json`, `-duration 45` |
+
+`w5-rf4.json` escribe en una partición. `w6-rf4-grupo.json` escribe en tres y
+añade un grupo de tres consumidores que las lee.
 
 Una ejecución demuestra la tolerancia si se cumplen las dos cosas: el Checker no
 encuentra ninguna escritura confirmada que falte o esté dos veces, y las
