@@ -74,7 +74,10 @@ type metadataCache struct {
 	topics   map[string]*topicMeta
 	known    []string // direcciones de nodos anunciadas, para preguntar además de las semillas
 	answered string   // último nodo que atendió una llamada de anyTargets
-	fetches  int      // llamadas a GetMetadata; lo usan las pruebas
+	// metaFrom es el último nodo que dio metadatos. Va aparte de answered: un nodo
+	// aislado puede dar metadatos y retener los latidos.
+	metaFrom string
+	fetches  int // llamadas a GetMetadata; lo usan las pruebas
 }
 
 func newMetadataCache(seeds []string, c *conns, maxAge time.Duration) *metadataCache {
@@ -139,14 +142,18 @@ func (m *metadataCache) targets() []string {
 // anyTargets es targets con el último nodo que respondió en primer lugar: si
 // el primero de la lista no contesta, solo se le espera una vez.
 func (m *metadataCache) anyTargets() []string {
-	out := m.targets()
 	m.mu.Lock()
 	last := m.answered
 	m.mu.Unlock()
-	if i := slices.Index(out, last); i > 0 {
-		out = slices.Concat([]string{last}, out[:i], out[i+1:])
+	return startingAt(m.targets(), last)
+}
+
+// startingAt es targets con addr en primer lugar, si está.
+func startingAt(targets []string, addr string) []string {
+	if i := slices.Index(targets, addr); i > 0 {
+		return slices.Concat([]string{addr}, targets[:i], targets[i+1:])
 	}
-	return out
+	return targets
 }
 
 // answeredBy anota el nodo que atendió una llamada de anyTargets.
@@ -167,23 +174,34 @@ func nodeContext(ctx context.Context, last bool) (context.Context, context.Cance
 	return context.WithCancel(ctx)
 }
 
-// refresh pide los metadatos del tema a los nodos conocidos y, si ninguno
-// responde, a las semillas, en ese orden, y se queda con la primera
-// respuesta.
+// metadataTimeout limita una petición de metadatos entera, contando todos los
+// nodos. Hace falta aunque quien llama no ponga plazo, como Poll: sin él, un
+// nodo que no contesta detendría la lectura sin fin.
+const metadataTimeout = 5 * time.Second
+
+// refresh pide los metadatos del tema al último nodo que los dio, a los nodos
+// conocidos y a las semillas, en ese orden, y se queda con la primera
+// respuesta. Mientras quedan otros, cada nodo tiene como mucho la mitad del
+// plazo que queda (nodeContext).
 func (m *metadataCache) refresh(ctx context.Context, topic string) (*topicMeta, error) {
 	m.mu.Lock()
 	m.fetches++
-	targets := slices.Concat(m.known, m.seeds)
+	last := m.metaFrom
 	m.mu.Unlock()
+	targets := startingAt(m.targets(), last)
+	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
+	defer cancel()
 
 	var lastErr error
-	for _, addr := range slices.Compact(targets) {
+	for i, addr := range targets {
 		conn, err := m.conns.get(addr)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		resp, err := pb.NewAdminClient(conn).GetMetadata(ctx, &pb.GetMetadataRequest{Topics: []string{topic}})
+		nctx, cancelNode := nodeContext(ctx, i == len(targets)-1)
+		resp, err := pb.NewAdminClient(conn).GetMetadata(nctx, &pb.GetMetadataRequest{Topics: []string{topic}})
+		cancelNode()
 		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
@@ -191,6 +209,9 @@ func (m *metadataCache) refresh(ctx context.Context, topic string) (*topicMeta, 
 			}
 			continue
 		}
+		m.mu.Lock()
+		m.metaFrom = addr
+		m.mu.Unlock()
 		if err := check("GetMetadata", resp.GetError()); err != nil {
 			return nil, err // el nodo respondió: el tema no existe (o no todavía)
 		}
