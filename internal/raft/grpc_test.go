@@ -27,6 +27,21 @@ type grpcNode struct {
 // 127.0.0.1, cada uno con su puerto, y los detiene al acabar la prueba.
 func startGRPCCluster(t *testing.T, size int) map[NodeID]*grpcNode {
 	t.Helper()
+	return startGRPCClusterWith(t, size, testConfig)
+}
+
+// defaultTimeouts es la configuración con los plazos por defecto. Los de
+// testConfig, cinco veces más cortos, no bastan para enviar 1 MiB en una
+// máquina lenta.
+func defaultTimeouts(id NodeID, peers []NodeID, dir string) Config {
+	cfg := DefaultConfig(id, peers, dir)
+	cfg.Logger = discardLogger
+	return cfg
+}
+
+// startGRPCClusterWith hace lo mismo con la configuración que da config.
+func startGRPCClusterWith(t *testing.T, size int, config func(NodeID, []NodeID, string) Config) map[NodeID]*grpcNode {
+	t.Helper()
 	ids := make([]NodeID, size)
 	lis := make(map[NodeID]net.Listener, size)
 	addrs := make(map[NodeID]string, size)
@@ -53,7 +68,7 @@ func startGRPCCluster(t *testing.T, size int) map[NodeID]*grpcNode {
 			t.Fatal(err)
 		}
 		fsm := &recordFSM{node: id}
-		node, err := NewNode(testConfig(id, peerIDs, t.TempDir()), fsm, trans, NewStateStore(t.TempDir()))
+		node, err := NewNode(config(id, peerIDs, t.TempDir()), fsm, trans, NewStateStore(t.TempDir()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,7 +268,7 @@ func grpcTestDialOptions() []grpc.DialOption {
 // grandes no pueden viajar juntas: el seguidor recibiría siempre el mismo
 // envío imposible.
 func TestGRPC_FollowerMissedLargeEntries_CatchesUp(t *testing.T) {
-	nodes := startGRPCCluster(t, 3)
+	nodes := startGRPCClusterWith(t, 3, defaultTimeouts)
 	leader := waitGRPCLeader(t, nodes)
 	var behind *grpcNode
 	for id, n := range nodes {
@@ -284,7 +299,7 @@ func TestGRPC_FollowerMissedLargeEntries_CatchesUp(t *testing.T) {
 // Un comando que no cabe en un mensaje se rechaza antes de llegar al log: si
 // llegara, ningún seguidor podría recibirlo y el líder perdería su mayoría.
 func TestGRPC_CommandTooLarge_RejectedAndLeaderKept(t *testing.T) {
-	nodes := startGRPCCluster(t, 3)
+	nodes := startGRPCClusterWith(t, 3, defaultTimeouts)
 	leader := nodes[waitGRPCLeader(t, nodes)].node
 	term := leader.Status().Term
 	max := leader.cfg.MaxAppendBytes - entryOverhead
