@@ -58,13 +58,25 @@ type Client struct {
 // Dial abre una conexión sin TLS (el contrato deja TLS fuera de alcance).
 // opts se añaden a la conexión; con autenticación, WithToken(token).
 func Dial(target string, opts ...grpc.DialOption) (*Client, error) {
-	conn, err := grpc.NewClient(target, append([]grpc.DialOption{
-		grpc.WithTransportCredentials(insecure.NewCredentials())}, opts...)...)
+	conn, err := newConn(target, opts)
 	if err != nil {
 		return nil, err
 	}
 	return &Client{conn: conn, Log: pb.NewLogClient(conn), Groups: pb.NewGroupsClient(conn),
 		Admin: pb.NewAdminClient(conn)}, nil
+}
+
+// newConn abre toda conexión del cliente con un nodo. Los reintentos los
+// deciden el productor y el consumidor, que distinguen una escritura rechazada
+// de una de resultado desconocido y los limitan con un presupuesto; gRPC no
+// debe repetir una petición por una configuración de servicio, venga de las
+// opciones o del DNS.
+func newConn(target string, opts []grpc.DialOption) (*grpc.ClientConn, error) {
+	return grpc.NewClient(target, append([]grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDisableRetry(),
+		grpc.WithDisableServiceConfig(),
+	}, opts...)...)
 }
 
 // Close cierra la conexión.

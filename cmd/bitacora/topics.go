@@ -218,7 +218,7 @@ func replicaRows(ctx context.Context, md *pb.GetMetadataResponse, token string) 
 // nodeStatus llama a Node.Status en addr.
 func nodeStatus(ctx context.Context, addr, token string, topics []string) (*controllerv1.NodeStatusResponse, error) {
 	conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
-		client.WithToken(token))
+		grpc.WithDisableRetry(), grpc.WithDisableServiceConfig(), client.WithToken(token))
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 )
@@ -32,8 +31,7 @@ func (c *conns) get(addr string) (*grpc.ClientConn, error) {
 	if conn, ok := c.byAd[addr]; ok {
 		return conn, nil
 	}
-	conn, err := grpc.NewClient(addr, append([]grpc.DialOption{
-		grpc.WithTransportCredentials(insecure.NewCredentials())}, c.opts...)...)
+	conn, err := newConn(addr, c.opts)
 	if err != nil {
 		return nil, err
 	}
