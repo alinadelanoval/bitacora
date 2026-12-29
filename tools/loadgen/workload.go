@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/tools/history"
@@ -24,6 +25,12 @@ type Workload struct {
 	TimeoutMs         int32  `json:"timeout_ms"`
 	ProbeIntervalMs   int    `json:"probe_interval_ms"` // 0: sin lector probe
 	ProbeWindow       int64  `json:"probe_window"`      // offsets ya leídos que cada pasada vuelve a leer
+	// ValueBytes es el tamaño del valor de cada registro: el id completado con
+	// relleno; 0, solo el id.
+	ValueBytes int `json:"value_bytes,omitempty"`
+	// BatchRecords son los registros que cada escritor envía en cada petición,
+	// en un solo lote; 0 o 1, uno.
+	BatchRecords int `json:"batch_records,omitempty"`
 	// Idempotent: los escritores publican con el productor idempotente de
 	// pkg/client, que reintenta un lote de resultado desconocido con la misma
 	// secuencia. Sin él, nadie reintenta.
@@ -69,6 +76,10 @@ func (w Workload) Validate() error {
 		return fmt.Errorf("hace falta duration_s o max_writes")
 	case w.TimeoutMs <= 0:
 		return fmt.Errorf("timeout_ms debe ser positivo")
+	case w.ValueBytes < 0 || w.BatchRecords < 0:
+		return fmt.Errorf("value_bytes y batch_records no pueden ser negativos")
+	case w.BatchRecords > 1 && w.Idempotent:
+		return fmt.Errorf("batch_records no se combina con idempotent: ese productor forma sus propios lotes")
 	case w.ProbeIntervalMs < 0 || (w.ProbeIntervalMs > 0 && w.ProbeWindow < 1):
 		return fmt.Errorf("probe_interval_ms necesita probe_window positivo")
 	case w.Consumers < 0:
@@ -84,6 +95,24 @@ func (w Workload) Validate() error {
 		return err
 	}
 	return nil
+}
+
+// padding completa el valor de un registro. No aparece en ningún id.
+const padding = "."
+
+// value es el valor del registro id, con ValueBytes bytes si el id cabe.
+func (w Workload) value(id string) []byte {
+	return []byte(id + strings.Repeat(padding, max(0, w.ValueBytes-len(id))))
+}
+
+// readValue es lo que se anota de un valor leído: el id si el relleno está
+// completo, y si no, el valor tal cual, para que el Checker vea la diferencia.
+func (w Workload) readValue(v []byte) string {
+	id := strings.TrimRight(string(v), padding)
+	if string(w.value(id)) == string(v) {
+		return id
+	}
+	return string(v)
 }
 
 func acksProto(acks string) (pb.Acks, error) {

@@ -1,0 +1,16 @@
+{
+  "name": "W9-RENDIMIENTO",
+  "description": "Rendimiento (RNF-03): un tema de 3 particiones con RF=4 y 12 escritores sin reintentos que envían lotes de 16 registros de 1 KiB durante 30 s. Sin lector probe: solo se mide la escritura.",
+  "topic": "w9rend",
+  "partitions": 3,
+  "replication_factor": 4,
+  "acks": "leader",
+  "concurrency": 12,
+  "duration_s": 30,
+  "max_writes": 0,
+  "timeout_ms": 5000,
+  "probe_interval_ms": 0,
+  "probe_window": 0,
+  "value_bytes": 1024,
+  "batch_records": 16
+}

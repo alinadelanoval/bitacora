@@ -23,6 +23,7 @@ type recorder struct {
 	group  string
 	member string
 	start  time.Time
+	value  func([]byte) string // el valor que se anota de un registro leído
 
 	mu  sync.Mutex
 	err error // el primer error de escritura del historial
@@ -65,7 +66,7 @@ func (r *recorder) Committed(offsets map[client.TopicPartition]int64, epoch int3
 
 func (r *recorder) read(rec client.ConsumerRecord) {
 	r.write(history.Entry{Op: history.OpRead, Partition: rec.Partition, Reader: r.member,
-		Offset: history.Int64(rec.Offset), Value: string(rec.Value)})
+		Offset: history.Int64(rec.Offset), Value: r.value(rec.Value)})
 }
 
 // stay es cuánto permanece en el grupo el miembro i, de n, en su estancia
@@ -113,7 +114,7 @@ func consume(ctx context.Context, rt *router, w Workload, member string, crashEv
 	start time.Time, out *history.Writer) (reads, crashes int, err error) {
 	id := member
 	for {
-		rec := &recorder{out: out, topic: w.Topic, group: w.group(), member: id, start: start}
+		rec := &recorder{out: out, topic: w.Topic, group: w.group(), member: id, start: start, value: rt.value}
 		g, err := client.NewGroupConsumer(client.GroupConsumerConfig{
 			ConsumerConfig: client.ConsumerConfig{Seeds: rt.seeds, MaxWait: 200 * time.Millisecond, DialOptions: rt.opts},
 			Group:          w.group(), Topics: []string{w.Topic}, MemberID: id, OffsetReset: client.ResetEarliest,

@@ -106,6 +106,17 @@ Tres cargas más para los fallos que no cubren W5 y W6:
   da por vencida la sesión, y quien las recibe retoma desde lo último
   confirmado (I-06). El resumen cuenta las caídas en `consumer_crashes`.
 
+- **`W9-RENDIMIENTO`** ([`workloads/w9-rendimiento.json`](workloads/w9-rendimiento.json)):
+  12 escritores que envían lotes de 16 registros de 1 KiB a 3 particiones con
+  RF=4, para medir RNF-03. `-acks` elige el nivel de confirmación. No tiene
+  lector `probe`, así que I-01 y AI-04 quedan `not_evaluable`.
+
+`value_bytes` completa cada valor con relleno hasta ese tamaño; en el historial
+se anota solo el `id`, o el valor tal cual si el relleno no llegó entero.
+`batch_records` es el número de registros de cada petición. Todos comparten su
+resultado y su latencia: el ritmo del resumen cuenta registros, y los
+percentiles, peticiones.
+
 Con escritores idempotentes, el resumen incluye `producer_attempts` (llamadas a
 `Produce`, reintentos incluidos) y `producer_batches` (lotes distintos). Su
 cociente es la amplificación por reintentos (F17).

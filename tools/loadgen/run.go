@@ -129,6 +129,7 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 	if err != nil {
 		return nil, err
 	}
+	r.value = w.readValue
 	if opt.CreateTopic {
 		err := r.createTopic(ctx, "loadgen-"+w.Topic, w.Partitions, w.ReplicationFactor)
 		if err != nil {
@@ -151,12 +152,15 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 	}
 	start := time.Now()
 
-	// send escribe un registro y devuelve su offset y su resultado. Sin
+	// send escribe un lote y devuelve el offset del primero y su resultado. Sin
 	// idempotencia, una sola petición; con ella, el productor de pkg/client,
 	// que reintenta lo que no sabe si se escribió con la misma secuencia.
-	send := func(callCtx context.Context, part int32, id string, t0 time.Time) (int64, string, string) {
-		off, err := r.produce(callCtx, part, acks, w.TimeoutMs,
-			[]record.Record{{TimestampMs: t0.UnixMilli(), Key: []byte(id), Value: []byte(id)}})
+	send := func(callCtx context.Context, part int32, ids []string, t0 time.Time) (int64, string, string) {
+		recs := make([]record.Record, len(ids))
+		for i, id := range ids {
+			recs[i] = record.Record{TimestampMs: t0.UnixMilli(), Key: []byte(id), Value: w.value(id)}
+		}
+		off, err := r.produce(callCtx, part, acks, w.TimeoutMs, recs)
 		result, reason := classify(err)
 		return off, result, reason
 	}
@@ -170,8 +174,9 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 		}
 		defer p.Close()
 		defer func() { sum.ProducerAttempts, sum.ProducerBatches = p.Attempts(), p.Batches() }()
-		send = func(callCtx context.Context, part int32, id string, t0 time.Time) (int64, string, string) {
-			d := p.Produce(callCtx, client.Message{Topic: w.Topic, Partition: &part, Key: []byte(id), Value: []byte(id),
+		send = func(callCtx context.Context, part int32, ids []string, t0 time.Time) (int64, string, string) {
+			id := ids[0] // Validate no admite lotes con el productor idempotente
+			d := p.Produce(callCtx, client.Message{Topic: w.Topic, Partition: &part, Key: []byte(id), Value: w.value(id),
 				TimestampMs: t0.UnixMilli()})
 			switch {
 			case d.Err == nil:
@@ -183,14 +188,22 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 		}
 	}
 
+	batch := int64(max(1, w.BatchRecords))
 	writer := func() {
 		for loadCtx.Err() == nil {
-			n := next.Add(1)
-			if w.MaxWrites > 0 && n > int64(w.MaxWrites) {
+			b := next.Add(1) - 1 // lotes repartidos hasta ahora
+			first, last := b*batch+1, (b+1)*batch
+			if w.MaxWrites > 0 {
+				last = min(last, int64(w.MaxWrites))
+			}
+			if first > last {
 				return
 			}
-			id := fmt.Sprintf("w-%07d", n)
-			part := int32((n - 1) % int64(w.Partitions))
+			ids := make([]string, 0, batch)
+			for n := first; n <= last; n++ {
+				ids = append(ids, fmt.Sprintf("w-%07d", n))
+			}
+			part := int32(b % int64(w.Partitions))
 			// El plazo del canal deja margen sobre timeout_ms: así el
 			// servidor responde REQUEST_TIMED_OUT antes de que el cliente corte.
 			callTimeout := time.Duration(w.TimeoutMs)*time.Millisecond + 2*time.Second
@@ -199,25 +212,32 @@ func Run(ctx context.Context, r *router, endpoint string, w Workload, opt Option
 			}
 			callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 			t0 := time.Now()
-			off, result, reason := send(callCtx, part, id, t0)
+			off, result, reason := send(callCtx, part, ids, t0)
 			lat := time.Since(t0)
 			cancel()
 			if result != history.ResultOK || acks == pb.Acks_ACKS_NONE {
 				off = -1
 			}
-			e := history.Entry{Op: history.OpProduce, TS: now(), Topic: w.Topic, Partition: part, ID: id, Key: id,
-				Acks: w.Acks, Result: result, Error: reason, Offset: history.Int64(off), LatencyUs: lat.Microseconds(),
-				ElapsedUs: time.Since(start).Microseconds()}
-			if err := out.Write(e); err != nil {
-				writeErr.CompareAndSwap(nil, &err)
-				return
+			// Todos los registros de un lote comparten resultado y latencia.
+			for i, id := range ids {
+				o := off
+				if o >= 0 {
+					o += int64(i)
+				}
+				e := history.Entry{Op: history.OpProduce, TS: now(), Topic: w.Topic, Partition: part, ID: id, Key: id,
+					Acks: w.Acks, Result: result, Error: reason, Offset: history.Int64(o), LatencyUs: lat.Microseconds(),
+					ElapsedUs: time.Since(start).Microseconds()}
+				if err := out.Write(e); err != nil {
+					writeErr.CompareAndSwap(nil, &err)
+					return
+				}
 			}
 			mu.Lock()
-			sum.Writes[result]++
+			sum.Writes[result] += len(ids)
 			if result == history.ResultOK {
 				okLat = append(okLat, lat)
 			} else {
-				sum.Errors[errorKey(reason)]++
+				sum.Errors[errorKey(reason)] += len(ids)
 			}
 			mu.Unlock()
 			if result != history.ResultOK {

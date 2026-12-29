@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
+	"github.com/alinadelanoval/bitacora/internal/record"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 	"github.com/alinadelanoval/bitacora/tools/history"
 )
@@ -134,7 +135,7 @@ func testWorkload(maxWrites int) Workload {
 }
 
 // runLoad ejecuta la carga contra f y devuelve el resumen y el historial.
-func runLoad(t *testing.T, f *fakeLog, w Workload) (*Summary, string, []history.Entry) {
+func runLoad(t *testing.T, f fake, w Workload) (*Summary, string, []history.Entry) {
 	t.Helper()
 	addr := serve(t, f)
 	r := newRouter([]string{addr}, w.Topic)
@@ -183,6 +184,74 @@ func count(es []history.Entry, op, result string) int {
 		}
 	}
 	return n
+}
+
+// batchLog acepta lotes de varios registros: guarda cada uno en su offset.
+type batchLog struct {
+	fakeLog
+	sizes []int // registros de cada petición
+	bytes []int // tamaño del valor de cada registro
+}
+
+func (f *batchLog) Produce(_ context.Context, r *pb.ProduceRequest) (*pb.ProduceResponse, error) {
+	_, recs, err := record.Decode(r.RecordBatch)
+	if err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	base := int64(len(f.batches))
+	f.sizes = append(f.sizes, len(recs))
+	for _, rec := range recs {
+		f.bytes = append(f.bytes, len(rec.Value))
+		one, err := record.Encode([]record.Record{rec}, record.NoProducer)
+		if err != nil {
+			return nil, err
+		}
+		f.appendLocked(one)
+	}
+	return &pb.ProduceResponse{BaseOffset: base}, nil
+}
+
+func TestRun_BatchesOfPaddedRecords_EachRecordKeepsItsOffset(t *testing.T) {
+	w := testWorkload(100)
+	w.ValueBytes, w.BatchRecords = 1024, 16
+	f := &batchLog{}
+	sum, path, _ := runLoad(t, f, w)
+	if sum.Writes[history.ResultOK] != 100 || sum.FinalRead[0].Records != 100 {
+		t.Fatalf("escrituras ok %v, lectura final %+v; quiero 100", sum.Writes, sum.FinalRead)
+	}
+	if len(f.sizes) != 7 { // 6 de 16 y uno de 4
+		t.Errorf("lotes %v; quiero 7", f.sizes)
+	}
+	for _, n := range f.bytes {
+		if n != 1024 {
+			t.Fatalf("valor de %d bytes; quiero 1024", n)
+		}
+	}
+	// El Checker compara el offset de cada escritura con lo que hay en él.
+	if code, out := checker(t, path); code != 0 {
+		t.Errorf("checker = %d:\n%s", code, out)
+	}
+}
+
+func TestReadValue_DamagedPadding_IsNotTheID(t *testing.T) {
+	w := Workload{ValueBytes: 16}
+	full := w.value("w-0000001")
+	if got := w.readValue(full); got != "w-0000001" {
+		t.Errorf("valor completo: %q", got)
+	}
+	if got := w.readValue(full[:12]); got != string(full[:12]) {
+		t.Errorf("valor cortado: %q; quiero el valor tal cual", got)
+	}
+}
+
+func TestValidate_BatchesWithIdempotentProducer_Rejected(t *testing.T) {
+	w := testWorkload(1)
+	w.BatchRecords, w.Idempotent = 2, true
+	if err := w.Validate(); err == nil {
+		t.Error("Validate = nil; quiero un error")
+	}
 }
 
 func TestRun_HealthyServer_CheckerVerifiesAll(t *testing.T) {
