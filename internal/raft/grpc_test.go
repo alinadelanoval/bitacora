@@ -248,3 +248,53 @@ func TestEntriesProto_RoundTrip_KeepsEntries(t *testing.T) {
 func grpcTestDialOptions() []grpc.DialOption {
 	return []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 }
+
+// El transporte rechaza un mensaje mayor que su límite, así que 64 entradas
+// grandes no pueden viajar juntas: el seguidor recibiría siempre el mismo
+// envío imposible.
+func TestGRPC_FollowerMissedLargeEntries_CatchesUp(t *testing.T) {
+	nodes := startGRPCCluster(t, 3)
+	leader := waitGRPCLeader(t, nodes)
+	var behind *grpcNode
+	for id, n := range nodes {
+		if id != leader {
+			behind = n
+		}
+	}
+	behind.srv.Stop()
+	const count = 64
+	cmd := make([]byte, 100<<10) // 64 × 100 KiB son 6,4 MiB; gRPC admite 4
+	for i := range count {
+		if _, err := nodes[leader].node.Propose(t.Context(), cmd); err != nil {
+			t.Fatalf("Propose %d: %v", i, err)
+		}
+	}
+	lis, err := net.Listen("tcp", behind.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	behind.srv = grpc.NewServer()
+	NewGRPCServer(behind.node, behind.node).Register(behind.srv)
+	go behind.srv.Serve(lis)
+	waitFor(t, 10*time.Second, "el nodo que vuelve aplica las 64 entradas", func() bool {
+		return len(behind.fsm.commands()) == count
+	})
+}
+
+// Un comando que no cabe en un mensaje se rechaza antes de llegar al log: si
+// llegara, ningún seguidor podría recibirlo y el líder perdería su mayoría.
+func TestGRPC_CommandTooLarge_RejectedAndLeaderKept(t *testing.T) {
+	nodes := startGRPCCluster(t, 3)
+	leader := nodes[waitGRPCLeader(t, nodes)].node
+	term := leader.Status().Term
+	max := leader.cfg.MaxAppendBytes - entryOverhead
+	if _, err := leader.Propose(t.Context(), make([]byte, max+1)); !errors.Is(err, ErrCommandTooLarge) {
+		t.Fatalf("Propose de %d bytes: %v; quiero ErrCommandTooLarge", max+1, err)
+	}
+	if _, err := leader.Propose(t.Context(), make([]byte, max)); err != nil {
+		t.Fatalf("Propose de %d bytes: %v", max, err)
+	}
+	if st := leader.Status(); st.Role != Leader || st.Term != term {
+		t.Errorf("papel %s en el término %d; quiero líder en el %d", st.Role, st.Term, term)
+	}
+}

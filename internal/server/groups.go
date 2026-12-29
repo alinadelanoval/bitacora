@@ -134,7 +134,7 @@ func groupError(err error) (pb.ErrorCode, error) {
 		return pb.ErrorCode_ERROR_CODE_NONE, nil
 	case errors.As(err, &nc):
 		return pb.ErrorCode_ERROR_CODE_NOT_CONTROLLER, nil
-	case errors.Is(err, coordinator.ErrInvalidRequest):
+	case errors.Is(err, coordinator.ErrInvalidRequest), errors.Is(err, metadata.ErrCommandTooLarge):
 		return pb.ErrorCode_ERROR_CODE_INVALID_REQUEST, nil
 	case errors.Is(err, coordinator.ErrGroupNotEmpty):
 		return pb.ErrorCode_ERROR_CODE_GROUP_NOT_EMPTY, nil

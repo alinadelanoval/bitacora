@@ -54,6 +54,26 @@ func acceptEntries(l logStore, commitIndex uint64, req AppendEntriesRequest) (ne
 	return newCommit, true, nil
 }
 
+// entryOverhead acota lo que ocupa una entrada en el mensaje además de su
+// comando: índice, término, tipo y las longitudes que añade Protobuf.
+const entryOverhead = 48
+
+// entrySize acota lo que ocupa e en un AppendEntries.
+func entrySize(e Entry) int { return len(e.Command) + entryOverhead }
+
+// fitEntries devuelve las primeras entradas de entries que caben en maxBytes.
+// La primera se incluye siempre: sin ella, el seguidor no avanzaría.
+func fitEntries(entries []Entry, maxBytes int) []Entry {
+	size := 0
+	for i, e := range entries {
+		size += entrySize(e)
+		if i > 0 && size > maxBytes {
+			return entries[:i]
+		}
+	}
+	return entries
+}
+
 // nextAfterReject devuelve el índice desde el que el líder reintenta con un
 // seguidor que rechazó un envío que empezaba en next. lastLog es el último
 // índice del log del seguidor, que viene en el rechazo.

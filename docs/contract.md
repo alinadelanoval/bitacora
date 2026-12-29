@@ -126,7 +126,7 @@ implementadas.
 | `CommitOffsets` | Miembro y época de miembro vigentes; particiones asignadas al miembro | Por partición, el mayor entre el offset confirmado y el pedido | `UNKNOWN_MEMBER`, `ILLEGAL_GENERATION`, `INVALID_REQUEST` | Sí | En `FetchCommittedOffsets` |
 | `FetchCommittedOffsets` | — | Offset confirmado por partición; las particiones sin commit no aparecen | `INVALID_REQUEST` | Sí | — |
 | `GetMetadata` | — | Líder, época, réplicas e ISR por partición; nodos disponibles con su dirección (vacío si un solo endpoint atiende todas las particiones) | `UNKNOWN_TOPIC_OR_PARTITION` | Sí | — |
-| `CreateTopic` | Nombre válido (ver «Nombres»); `partitions ≥ 1`; factor de replicación válido | Metadatos del tema | `TOPIC_ALREADY_EXISTS`, `INVALID_REPLICATION_FACTOR`, `INVALID_REQUEST` | Sí, con el mismo `request_id` | En `GetMetadata`; cada partición, en cuanto su líder la abre (ver nota) |
+| `CreateTopic` | Nombre válido (ver «Nombres»); `partitions` entre 1 y 1000 ([ADR-008](decisions/ADR-008-creacion-de-temas.md)); factor de replicación válido | Metadatos del tema | `TOPIC_ALREADY_EXISTS`, `INVALID_REPLICATION_FACTOR`, `INVALID_REQUEST` | Sí, con el mismo `request_id` | En `GetMetadata`; cada partición, en cuanto su líder la abre (ver nota) |
 | `InitProducerId` | Perfil completo | Identidad y época del productor | — | Sí, con el mismo `request_id` | — |
 | `ResetGroupOffsets` | Grupo vacío | Nuevas posiciones de lectura | `GROUP_NOT_EMPTY`, `INVALID_REQUEST` | Sí, con el mismo `request_id` y posiciones | En `FetchCommittedOffsets` |
 

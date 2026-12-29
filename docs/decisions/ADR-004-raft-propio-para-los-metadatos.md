@@ -39,12 +39,16 @@ entradas: el grupo de metadatos le entrega comandos y aplica los confirmados.
   término de una entrada, leer un tramo, añadir y truncar un sufijo); de
   momento, una implementación en memoria.
 - **Replicación:** el latido es un `AppendEntries` sin entradas. El líder
-  envía en cada latido y en cuanto recibe una propuesta, hasta 64 entradas por
-  mensaje, con un solo envío sin responder por seguidor; las entradas que
+  envía en cada latido y en cuanto recibe una propuesta, hasta 64 entradas y
+  1 MiB por mensaje, con un solo envío sin responder por seguidor; las entradas que
   llegan mientras tanto van en el siguiente. `nextIndex` y `matchIndex` los
   lleva la goroutine que posee el estado. Un rechazo incluye el último índice
   del seguidor, y el líder reintenta desde ahí sin esperar al siguiente
   latido.
+- **Tamaño de los envíos:** gRPC rechaza un mensaje de más de 4 MiB, y un
+  seguidor que rechaza un envío lo recibe igual en el siguiente. El líder
+  corta cada envío en 1 MiB, y `Propose` rechaza con `ErrCommandTooLarge`,
+  sin escribirlo, un comando que no cabe.
 - **Confirmación:** un índice se confirma si una mayoría lo tiene y su entrada
   es del término actual. Cada líder añade una entrada vacía al empezar su
   término, de modo que las entradas heredadas se confirman sin esperar a una

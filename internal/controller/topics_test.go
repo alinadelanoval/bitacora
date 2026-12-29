@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,10 +153,13 @@ func TestControllerCreateTopic_InvalidNameOrPartitions_InvalidRequest(t *testing
 	for _, tc := range []struct {
 		topic      string
 		partitions int32
-	}{{"a/../b", 1}, {"..", 1}, {".", 1}, {"", 1}, {"tema con espacios", 1}, {long, 1}, {"ok", 0}} {
+	}{{"a/../b", 1}, {"..", 1}, {".", 1}, {"", 1}, {"tema con espacios", 1}, {long, 1}, {"ok", 0}, {"ok", partitionsMax + 1}} {
 		if _, _, err := c.c.CreateTopic(t.Context(), "r", tc.topic, tc.partitions, 1); !errors.Is(err, ErrInvalidRequest) {
 			t.Errorf("%q, %d particiones: %v; quiero ErrInvalidRequest", tc.topic, tc.partitions, err)
 		}
+	}
+	if _, _, err := c.c.CreateTopic(t.Context(), strings.Repeat("r", 1<<20), "ok", 1, 1); !errors.Is(err, ErrInvalidRequest) {
+		t.Errorf("request_id de 1 MiB: %v; quiero ErrInvalidRequest", err)
 	}
 }
 

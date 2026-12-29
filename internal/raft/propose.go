@@ -32,6 +32,11 @@ func (e *NotLeaderError) Error() string {
 // más podría aplicarlo dos veces.
 var ErrResultUnknown = errors.New("raft: resultado desconocido")
 
+// ErrCommandTooLarge indica que el comando ocupa más de lo que cabe en un
+// mensaje entre nodos. No se ha añadido a ningún log, y repetirlo daría lo
+// mismo.
+var ErrCommandTooLarge = errors.New("raft: comando demasiado grande")
+
 // LeaderChange es un aviso de cambio de liderazgo.
 type LeaderChange struct {
 	Term     uint64
@@ -55,6 +60,7 @@ type proposeAccepted struct {
 // Devuelve el índice que ocupó y lo que devolvió la FSM. Es seguro llamarlo
 // desde varias goroutines.
 //
+// Un comando que no cabe en MaxAppendBytes se rechaza con ErrCommandTooLarge.
 // Si el nodo no es el líder devuelve *NotLeaderError, y el comando no se ha
 // añadido a ningún log. Si el nodo deja de ser líder o se detiene, o vence
 // ctx, después de añadir el comando y antes de aplicarlo, devuelve
@@ -67,6 +73,9 @@ func (n *Node) Propose(ctx context.Context, cmd []byte) (Result, error) {
 		// en el buzón de un nodo ya detenido.
 		return Result{}, ErrStopped
 	default:
+	}
+	if size := entrySize(Entry{Command: cmd}); size > n.cfg.MaxAppendBytes {
+		return Result{}, fmt.Errorf("%w: %d bytes, con un máximo de %d", ErrCommandTooLarge, size, n.cfg.MaxAppendBytes)
 	}
 	m := inboxMsg{req: proposeRequest{cmd: cmd}, resp: make(chan inboxResp, 1)}
 	select {

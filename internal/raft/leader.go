@@ -109,7 +109,7 @@ func (n *Node) replicateAll() {
 }
 
 // sendAppend envía a peer, si no tiene un envío sin responder, las entradas
-// desde su nextIndex (hasta MaxAppendEntries) y el índice confirmado del
+// desde su nextIndex (hasta MaxAppendEntries y MaxAppendBytes) y el índice confirmado del
 // líder. La respuesta llega por n.lead.results.
 func (n *Node) sendAppend(peer NodeID) {
 	p := n.lead.progress[peer]
@@ -127,7 +127,7 @@ func (n *Node) sendAppend(peer NodeID) {
 		LeaderCommit: n.commitIndex,
 	}
 	if hi := min(last, prev+uint64(n.cfg.MaxAppendEntries)); hi > prev {
-		req.Entries = n.raftLog.Entries(prev+1, hi)
+		req.Entries = fitEntries(n.raftLog.Entries(prev+1, hi), n.cfg.MaxAppendBytes)
 	}
 	p.inflight = true
 	ctx, results := n.lead.ctx, n.lead.results

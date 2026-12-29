@@ -135,3 +135,26 @@ func TestNextAfterReject_UsesFollowerLastLog(t *testing.T) {
 		}
 	}
 }
+
+func TestFitEntries_SizeLimit_KeepsPrefixAndAlwaysOne(t *testing.T) {
+	e := func(n int) Entry { return Entry{Command: make([]byte, n-entryOverhead)} }
+	for _, tc := range []struct {
+		name  string
+		sizes []int
+		max   int
+		want  int
+	}{
+		{"sin entradas", nil, 100, 0},
+		{"caben justas", []int{50, 50}, 100, 2},
+		{"la tercera no cabe", []int{50, 50, 50}, 100, 2},
+		{"la primera ya no cabe", []int{200, 50}, 100, 1},
+	} {
+		var in []Entry
+		for _, s := range tc.sizes {
+			in = append(in, e(s))
+		}
+		if got := len(fitEntries(in, tc.max)); got != tc.want {
+			t.Errorf("%s: %d entradas; quiero %d", tc.name, got, tc.want)
+		}
+	}
+}

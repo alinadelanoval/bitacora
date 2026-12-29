@@ -30,6 +30,9 @@ func TestGroupError_DomainErrorsAreCodes_UnknownResultIsUnavailable(t *testing.T
 			t.Errorf("groupError(%v) = %v, %v; se esperaba %v", err, got, gerr, want)
 		}
 	}
+	if got, gerr := groupError(metadata.ErrCommandTooLarge); got != pb.ErrorCode_ERROR_CODE_INVALID_REQUEST || gerr != nil {
+		t.Errorf("groupError(%v) = %v, %v; se esperaba INVALID_REQUEST", metadata.ErrCommandTooLarge, got, gerr)
+	}
 	for _, err := range []error{metadata.ErrResultUnknown, errors.New("disco")} {
 		if _, gerr := groupError(err); status.Code(gerr) != codes.Unavailable {
 			t.Errorf("groupError(%v) = %v; se esperaba UNAVAILABLE", err, gerr)

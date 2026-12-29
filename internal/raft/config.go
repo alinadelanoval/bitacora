@@ -2,6 +2,7 @@ package raft
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 )
@@ -26,6 +27,12 @@ type Config struct {
 	// MaxAppendEntries es el número máximo de entradas por AppendEntries. Un
 	// seguidor muy atrasado se pone al día en varios envíos seguidos.
 	MaxAppendEntries int
+	// MaxAppendBytes es el tamaño máximo de las entradas de un AppendEntries, y
+	// también el de una sola entrada: Propose rechaza un comando que no cabe.
+	// Debe quedar por debajo del mensaje más grande que admite el Transport; si
+	// no, un seguidor atrasado rechazaría siempre el mismo envío y no se
+	// pondría al día nunca.
+	MaxAppendBytes int
 	// PreVote activa la ronda de pre-voto antes de cada elección. Sin ella, un
 	// nodo que vuelve tras quedar aislado fuerza una elección con su término
 	// inflado aunque el líder siga funcionando.
@@ -37,7 +44,8 @@ type Config struct {
 
 // DefaultConfig devuelve la configuración por defecto para el nodo id: plazo de
 // elección en [500 ms, 1000 ms), latido cada 50 ms, 100 ms por mensaje, hasta
-// 64 entradas por mensaje y pre-voto activado.
+// 64 entradas y 1 MiB por mensaje (gRPC admite 4 MiB por defecto) y pre-voto
+// activado.
 func DefaultConfig(id NodeID, peers []NodeID, dir string) Config {
 	return Config{
 		ID:                id,
@@ -47,6 +55,7 @@ func DefaultConfig(id NodeID, peers []NodeID, dir string) Config {
 		HeartbeatInterval: 50 * time.Millisecond,
 		RPCTimeout:        100 * time.Millisecond,
 		MaxAppendEntries:  64,
+		MaxAppendBytes:    1 << 20,
 		PreVote:           true,
 	}
 }
@@ -62,6 +71,8 @@ func (c Config) validate() error {
 		return errors.New("raft: los plazos deben ser positivos")
 	case c.MaxAppendEntries <= 0:
 		return errors.New("raft: MaxAppendEntries debe ser positivo")
+	case c.MaxAppendBytes <= entryOverhead:
+		return fmt.Errorf("raft: MaxAppendBytes debe ser mayor que %d", entryOverhead)
 	case c.HeartbeatInterval >= c.ElectionTimeout:
 		return errors.New("raft: HeartbeatInterval debe ser menor que ElectionTimeout")
 	}
