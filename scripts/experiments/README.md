@@ -87,6 +87,20 @@ todo JSON de protobuf, los enteros de 64 bits van entre comillas. Las de los
 pasos se toman en segundo plano a la vez en todos los nodos: un nodo pausado no
 retrasa el escenario.
 
+## `overload.py` (EXP-022)
+
+Mide la vuelta a la normalidad tras una sobrecarga: ejecuta `scenario` con
+W5-RF4 durante 60 s y, a los 15 s, le suma W8-SOBRECARGA durante 20 s.
+
+```sh
+python scripts/experiments/overload.py --out evidence/local/f16-1
+```
+
+La carpeta de salida es la de `scenario`, con `overload/` añadida:
+`result.json` compara la carga normal antes, durante y después, y da los
+segundos que tarda en recuperar el 80 % de su ritmo (`recovery_s`, `null` si no
+lo recupera en 20 s); `resources.json`, la memoria y la CPU de los cinco nodos.
+
 ## `leader_loss.py` (EXP-001 a EXP-003)
 
 Una ejecución por llamada, con una carpeta de datos nueva y un nodo Ray propio:
