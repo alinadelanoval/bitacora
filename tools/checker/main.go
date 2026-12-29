@@ -1,4 +1,4 @@
-// Command checker verifica las invariantes I-01, I-02, I-03, I-04 e I-08 sobre
+// Command checker verifica las invariantes I-01 a I-04, I-06 a I-08 y AI-04 sobre
 // el historial de una ejecución (tools/checker/README.md).
 //
 //	checker -history history.ndjson [-json checker.json]

@@ -37,7 +37,8 @@ func byShare(entries []history.Entry) (map[share][]history.Entry, []share) {
 }
 
 // checkI06: el primer registro que lee un miembro tras recibir una partición es
-// el siguiente al progreso confirmado del grupo.
+// el siguiente al progreso confirmado del grupo; después lee seguido, sin
+// saltarse ninguno ni volver atrás, y no confirma más allá de lo que ha leído.
 //
 // Ese progreso es un valor exacto o un rango: una confirmación indeterminada, o
 // que aún estaba en curso, pudo tener efecto o no.
@@ -47,6 +48,7 @@ func checkI06(entries []history.Entry) Property {
 	resumed, first := 0, 0
 	for _, k := range keys {
 		es := m[k]
+		p.Anomalies = append(p.Anomalies, outOfOrder(k, es)...)
 		for i, a := range es {
 			if a.Op != history.OpAcquire {
 				continue
@@ -79,7 +81,7 @@ func checkI06(entries []history.Entry) Property {
 				Detail: fmt.Sprintf("empezó a leer en %d; el progreso del grupo era %s", *r.Offset, want)})
 		}
 	}
-	if resumed == 0 {
+	if resumed == 0 && len(p.Anomalies) == 0 {
 		p.Status, p.Detail = NotEvaluable, "ningún miembro retoma una partición con progreso confirmado"
 		return p
 	}
@@ -87,6 +89,45 @@ func checkI06(entries []history.Entry) Property {
 	p.Status = status(p.Anomalies)
 	p.Detail = fmt.Sprintf("%d reanudaciones desde un progreso confirmado; %d primeras lecturas sin él", resumed, first)
 	return p
+}
+
+// outOfOrder devuelve en qué se aparta un miembro de leer seguido mientras tiene
+// una partición: una lectura que no es la siguiente a la anterior, o un progreso
+// confirmado por delante de lo leído, desde el que otro miembro no leería nunca
+// lo que falta. Al recibirla otra vez se empieza de nuevo, porque entre medias
+// pudo tenerla otro; antes de su primera lectura no hay con qué comparar.
+func outOfOrder(k share, es []history.Entry) []Anomaly {
+	var out []Anomaly
+	last := map[string]history.Entry{} // miembro → su última lectura desde que recibió la partición
+	for _, e := range es {
+		if e.Op == history.OpAcquire {
+			delete(last, e.Member)
+			continue
+		}
+		prev, read := last[e.Member]
+		if e.Op == history.OpRead {
+			last[e.Member] = e
+		}
+		if !read || e.Offset == nil || *e.Offset == *prev.Offset+1 {
+			continue
+		}
+		ahead := *e.Offset > *prev.Offset+1
+		a := Anomaly{Topic: k.topic, Partition: k.partition, Offset: e.Offset,
+			IDs: []string{k.group, e.Member}, Lines: []int{prev.Line, e.Line}}
+		switch {
+		case e.Op == history.OpRead:
+			a.Kind, a.Detail = "nonmonotonic_read", fmt.Sprintf("leyó el %d después del %d", *e.Offset, *prev.Offset)
+			if ahead {
+				a.Kind = "skipped_records"
+			}
+		case ahead && e.Op == history.OpCommit && e.Result != history.ResultFail:
+			a.Kind, a.Detail = "commit_ahead", fmt.Sprintf("confirmó %d y solo había leído hasta el %d", *e.Offset, *prev.Offset)
+		default:
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // firstRead devuelve la primera lectura de member en es, antes de que deje la
@@ -133,8 +174,8 @@ func committedBefore(es []history.Entry, a, r history.Entry) (low, high int64, s
 	return low, high, source
 }
 
-// checkI07: ninguna partición la usan dos miembros a la vez, y no se acepta el
-// progreso de un miembro mientras la partición es de otro.
+// checkI07: ninguna partición la usan dos miembros a la vez, y mientras es de
+// uno, ningún otro la lee ni se acepta su progreso.
 func checkI07(entries []history.Entry) Property {
 	p := Property{ID: "I-07", Name: "Propiedad de consumo", Anomalies: []Anomaly{}}
 	m, keys := byShare(entries)
@@ -159,6 +200,13 @@ func checkI07(entries []history.Entry) Property {
 				owners[e.Member] = e
 			case history.OpRelease:
 				delete(owners, e.Member)
+			case history.OpRead:
+				if _, own := owners[e.Member]; own {
+					continue
+				}
+				for _, id := range members(owners) {
+					add("foreign_read", owners[id], e, fmt.Sprintf("%s leyó el %d; la partición es de %s", e.Member, *e.Offset, id))
+				}
 			case history.OpCommit:
 				if _, own := owners[e.Member]; own || e.Result != history.ResultOK {
 					continue
