@@ -1,6 +1,6 @@
 # ADR-018: ISR dinámico decidido por la líder
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-22
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, I-03, BIT-62

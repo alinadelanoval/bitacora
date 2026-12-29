@@ -1,6 +1,6 @@
 # ADR-008: creación de temas: reparto en anillo, deduplicación por request_id y reenvío al controlador
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-18
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-01, RF-11, I-08, BIT-41

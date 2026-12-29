@@ -1,6 +1,6 @@
 # ADR-013: confirmación con las réplicas sincronizadas
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-21
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, RNF-02, I-03, AI-03, AI-04, BIT-61

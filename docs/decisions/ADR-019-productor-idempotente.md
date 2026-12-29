@@ -1,6 +1,6 @@
 # ADR-019: productor idempotente con secuencias en el log de cada réplica
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-22
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-09, I-08, AI-11, BIT-80

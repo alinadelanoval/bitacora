@@ -1,6 +1,6 @@
 # ADR-004: Raft propio para el grupo de metadatos
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-02
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** AI-06, BIT-03, BIT-04, BIT-40
@@ -92,7 +92,8 @@ replicación del log y persistencia del log.
   lo que los comandos necesitan un identificador para descartar duplicados.
 - Mientras el log viva en memoria, un nodo reiniciado conserva su término y
   su voto pero pierde el log, lo que no es seguro. La persistencia del log
-  debe llegar antes de que el grupo funcione fuera de las pruebas.
+  debe llegar antes de que el grupo funcione fuera de las pruebas. La fija
+  [ADR-006](ADR-006-recuperacion-del-log-de-metadatos.md).
 - Sin cambios de configuración: el grupo es fijo y se define al arrancar.
 - Si cambiara la restricción sobre dependencias, una biblioteca madura
   reduciría el riesgo.

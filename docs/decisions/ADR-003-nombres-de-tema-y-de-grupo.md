@@ -1,6 +1,6 @@
 # ADR-003: reglas para los nombres de tema y los identificadores de grupo
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-11-11
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-01, RF-07, RNF-08

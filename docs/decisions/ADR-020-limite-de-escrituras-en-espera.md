@@ -1,6 +1,6 @@
 # ADR-020: límite de escrituras en espera por nodo
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-24
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** F16, F17, BIT-87

@@ -1,6 +1,6 @@
 # ADR-022: plazos de reconexión entre nodos
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-27
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-04, RF-05, F1, F15

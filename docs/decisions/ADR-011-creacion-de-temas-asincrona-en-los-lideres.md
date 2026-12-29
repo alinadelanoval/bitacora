@@ -1,6 +1,6 @@
 # ADR-011: crear un tema es asíncrono en los líderes
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-20
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-01, RF-02, RF-03, BIT-30, BIT-31, BIT-41, BIT-42, BIT-50

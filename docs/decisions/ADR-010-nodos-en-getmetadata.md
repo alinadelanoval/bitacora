@@ -1,6 +1,6 @@
 # ADR-010: nodos y direcciones en GetMetadata
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-18
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-01, RF-05, BIT-30, BIT-31, BIT-41, BIT-50

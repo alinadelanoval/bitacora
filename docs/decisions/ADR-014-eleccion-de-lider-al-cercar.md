@@ -1,6 +1,6 @@
 # ADR-014: elección de líder y salida del ISR al cercar un nodo
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-21
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, RNF-02, I-03, I-04, AI-01, AI-02, BIT-63

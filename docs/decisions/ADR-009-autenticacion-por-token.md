@@ -1,6 +1,6 @@
 # ADR-009: autenticación por token con roles, token de clúster y autorización en interceptores
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-19
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-10, RNF-08, I-09, BIT-86
