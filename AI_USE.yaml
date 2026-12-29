@@ -11,8 +11,12 @@ ai_use:
     - debugging
     - documentation
     - pull request descriptions and defense notes
+    - code review and review comments
+    - experiment design, execution and analysis
+    - report drafting
   verification:
     - public tests (make verify, CI)
     - repeated runs of timing-dependent tests
     - experiments with Ray
+    - fault and load experiments with the native version (Checker verdicts)
     - checks against primary sources (Kafka, Ray and course documentation)
