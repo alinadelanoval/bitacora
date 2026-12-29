@@ -220,7 +220,9 @@ func TestProducer_Idempotent_UnknownOutcomeOrOutOfOrder_NextBatchUsesNewIdentity
 			p := newTestProducer(t, fc, ProducerConfig{Idempotent: true, DeliveryTimeout: 300 * time.Millisecond,
 				RequestTimeout: 100 * time.Millisecond})
 			r := p.Produce(testCtx(t), Message{Topic: "t", Value: []byte("a")})
-			if Code(r.Err) != c.code || (c.want != nil && !errors.Is(r.Err, c.want)) {
+			// Con resultado desconocido, el último error puede ser el del plazo, si
+			// vence mientras se piden los metadatos: basta con que sea indeterminado.
+			if c.want != nil && !errors.Is(r.Err, c.want) || c.want == nil && Code(r.Err) != c.code {
 				t.Fatalf("primer lote: %v; se esperaba %v", r.Err, c.code)
 			}
 			fc.mu.Lock()

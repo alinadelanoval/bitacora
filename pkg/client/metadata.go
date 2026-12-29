@@ -107,6 +107,9 @@ func (m *metadataCache) leader(ctx context.Context, topic string, partition int3
 		return "", 0, &Error{Op: "Produce", Code: pb.ErrorCode_ERROR_CODE_UNKNOWN_TOPIC_OR_PARTITION}
 	}
 	if t.leaders[partition] == "" {
+		// Entre el cercado de una líder y el nombramiento de la siguiente. No se
+		// guarda: quien reintente debe preguntar otra vez, no esperar a maxAge.
+		m.invalidate(topic)
 		return "", 0, fmt.Errorf("%w: %s-%d", errNoLeaderAddress, topic, partition)
 	}
 	return t.leaders[partition], t.epochs[partition], nil
