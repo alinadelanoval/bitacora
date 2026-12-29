@@ -1,0 +1,11 @@
+{"time":"2026-12-28T13:01:24.894576737+01:00","level":"WARN","msg":"sin --tokens: el nodo no autentica ninguna llamada (perfil básico)","node":"n3"}
+{"time":"2026-12-28T13:01:24.895456967+01:00","level":"INFO","msg":"nodo arrancado","node":"n3","raft_addr":"127.0.0.1:22443","addr":"127.0.0.1:22448","last_index":0,"pid":491005}
+{"time":"2026-12-28T13:01:25.490364369+01:00","level":"INFO","msg":"voto concedido","node":"n3","term":1,"candidate":"n1"}
+{"time":"2026-12-28T13:01:25.490869027+01:00","level":"INFO","msg":"líder reconocido","node":"n3","term":1,"leader":"n1"}
+{"time":"2026-12-28T13:01:25.897210508+01:00","level":"INFO","msg":"nodo registrado en el controlador","event":"registered","node":"n3","controller":"n1","broker_epoch":7,"incarnation":"43d0864beb76e583b18dadb9a9471c6e"}
+{"time":"2026-12-28T13:01:26.89802129+01:00","level":"INFO","msg":"nodo disponible","event":"available","node":"n3","broker_epoch":7}
+{"time":"2026-12-28T13:01:26.918386992+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6rf4","partition":0,"role":"follower","leader":"n1","leader_epoch":1,"index":13}
+{"time":"2026-12-28T13:01:26.918474613+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6rf4","partition":1,"role":"follower","leader":"n2","leader_epoch":1,"index":13}
+{"time":"2026-12-28T13:01:26.918555103+01:00","level":"INFO","msg":"réplica abierta","node":"n3","event":"replica_opened","topic":"w6rf4","partition":2,"role":"líder","leader":"n3","leader_epoch":1,"index":13}
+{"time":"2026-12-28T13:02:10.920464597+01:00","level":"INFO","msg":"rpc","request_id":"8180ff58db0e3e9b","node":"n3","method":"/bitacora.v1.Log/Fetch","topic":"w6rf4","partition":2,"duration":198323156,"status":"Canceled","error":"rpc error: code = Canceled desc = context canceled"}
+{"time":"2026-12-28T13:02:13.162383545+01:00","level":"WARN","msg":"copia interrumpida","node":"n3","topic":"w6rf4","partition":0,"leader":"n1","leader_epoch":1,"err":"rpc error: code = Unavailable desc = error reading from server: EOF"}

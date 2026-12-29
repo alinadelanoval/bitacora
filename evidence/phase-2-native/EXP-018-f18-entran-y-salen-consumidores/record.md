@@ -3,7 +3,7 @@
 - **Fase / implementación:** Go (`cmd/bitacorad`)
 - **Issue y requisitos:** BIT-91 (#92); RF-06, RF-07
 - **Propiedades que pone a prueba:** `I-06`, `I-07`, `I-08`; `AI-04`
-- **Commit / versión:** el de la ejecución, que se declara al ejecutar
+- **Commit / versión:** `e4eafbd`
 - **Escenario (ID) y workload:** `F18`, W6-RF4-CHURN
 - **Afirmación bajo prueba:** mientras los miembros de un grupo entran y salen, ninguna partición tiene dos lectores a la vez y quien la recibe sigue donde lo dejó el anterior.
 
@@ -46,16 +46,41 @@ una partición que otro todavía no ha soltado.
 
 ## Evidencia
 
-<!-- Se completa al ejecutar. -->
+Cinco repeticiones en `runs/1` a `runs/5`, con el commit `e4eafbd` y sin la marca `-dirty`. Cada una contiene:
+
+- `config.json` y `scenario.txt`: el comando y los pasos;
+- `faults.ndjson`: cada paso del escenario, con su hora y los nodos elegidos;
+- `summary.json` y `loadgen.txt`: totales, ritmo y latencias;
+- `checker.json` y `checker.txt`: el veredicto de cada propiedad;
+- `nodes/nN.log` y `metrics/`: el log de cada nodo y su estado en cada paso.
+
+Los historiales (`history.ndjson.gz`) van en el Release `evidencia-EXP-018`, con su huella en `SHA256SUMS`. Las ejecuciones se escribieron en una carpeta temporal; en `runs/` se ha cambiado solo esa ruta por la del repositorio. Los tiempos se miden con `elapsed_us`, que usa un reloj monotónico.
 
 ## Resultado
 
-<!-- Se completa al ejecutar. -->
+| Predicción | Observado (5 ejecuciones) | ¿Se cumple? |
+|---|---|---|
+| 1. I-07 `verified`: los periodos de uso de una partición no se solapan | `verified`, con 20 periodos de uso en cada ejecución | Sí |
+| 2. I-06 `verified`, con al menos una reanudación por salida | `verified`; 17 o 18 reanudaciones por ejecución, con ocho salidas | Sí |
+| 3. Tantas lecturas del grupo como registros visibles | Iguales en las cinco, sin ninguna repetida | Sí |
+| 4. Una partición cambia de lector en menos de 4 s | 1,81 s como mucho; la mitad, en menos de 0,4 s | Sí |
+| 5. Ninguna escritura `indeterminate` ni `fail`; las épocas de líder no cambian; las demás propiedades, `verified` | Todas `ok`; una sola época por partición; las ocho propiedades, `verified` | Sí |
+
+| Ejecución | Escrituras `ok` | Lecturas del grupo | Relecturas | Cambio más lento (s) |
+|---|---|---|---|---|
+| 1 | 69 237 | 69 237 | 0 | 1,81 |
+| 2 | 67 591 | 67 591 | 0 | 1,41 |
+| 3 | 68 113 | 68 113 | 0 | 1,81 |
+| 4 | 70 365 | 70 365 | 0 | 1,41 |
+| 5 | 68 196 | 68 196 | 0 | 1,81 |
 
 ## Hallazgos no previstos
 
-<!-- Se completa al ejecutar. -->
+Ninguno.
 
 ## Conclusión e incertidumbre
 
-<!-- Se completa al ejecutar. -->
+- **Conclusión:** mientras los consumidores entran y salen, cada partición tiene un solo lector y quien la recibe sigue donde lo dejó el anterior. Ningún registro se salta ni se lee dos veces.
+- **Límites:** una sola máquina, tres miembros y salidas ordenadas, que confirman antes de soltar. Un miembro que muere sin confirmar sí provoca relecturas: lo mide EXP-040.
+- **Incertidumbre restante:** no se prueba que varios miembros salgan a la vez.
+- **Acciones:** ninguna.

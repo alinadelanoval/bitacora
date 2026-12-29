@@ -1,0 +1,65 @@
+{
+  "workload": {
+    "name": "W6-RF4-GRUPO",
+    "description": "Escritura y consumo: un tema de 3 particiones con RF=4, 4 escritores con el productor idempotente durante 30 s, un lector probe que relee la cola y anota el high watermark, y tres consumidores en un grupo que confirman cada 500 ms.",
+    "topic": "w6rf4",
+    "partitions": 3,
+    "replication_factor": 4,
+    "acks": "all",
+    "concurrency": 4,
+    "duration_s": 45,
+    "max_writes": 0,
+    "timeout_ms": 5000,
+    "probe_interval_ms": 1000,
+    "probe_window": 500,
+    "idempotent": true,
+    "consumers": 3
+  },
+  "endpoint": "127.0.0.1:21472,127.0.0.1:21473,127.0.0.1:21474,127.0.0.1:21475,127.0.0.1:21476",
+  "commit": "e4eafbd",
+  "started": "2026-12-28T12:04:49.460571033Z",
+  "duration_s": 45.001846975,
+  "writes": {
+    "indeterminate": 4,
+    "ok": 58434
+  },
+  "errors": {
+    "presupuesto de reintentos agotado: resultado indeterminado: el lote pudo escribirse: rpc error: code = Unavailable desc = connection error: desc = \"error reading server preface: connection reset by peer\"": 4
+  },
+  "throughput_ok_per_s": 1298.480038662902,
+  "latency_ok": {
+    "count": 58434,
+    "p50_ms": 2.322,
+    "p95_ms": 3.103,
+    "p99_ms": 3.714,
+    "max_ms": 7413.813
+  },
+  "probe_passes": 125,
+  "probe_errors": 7,
+  "consumer_reads": 58436,
+  "producer_attempts": 44035,
+  "producer_batches": 44021,
+  "final_read": [
+    {
+      "partition": 0,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 19478,
+      "records": 19478
+    },
+    {
+      "partition": 1,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 19479,
+      "records": 19479
+    },
+    {
+      "partition": 2,
+      "complete": true,
+      "start_offset": 0,
+      "high_watermark": 19479,
+      "records": 19479
+    }
+  ]
+}

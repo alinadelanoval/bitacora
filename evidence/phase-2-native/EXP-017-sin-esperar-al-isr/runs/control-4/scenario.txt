@@ -1,0 +1,12 @@
+# F15 con dos seguidoras atrasadas: la primera es la que el controlador elige
+# cuando cae la líder.
+wait 5s
+name old leader
+name a follower
+name b follower2
+delay a->old 200ms
+delay b->old 200ms
+wait 5s
+kill old
+heal
+wait 12s

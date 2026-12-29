@@ -21,7 +21,7 @@ algo falla.
 - **No confunde una duda con un rechazo.** Si una respuesta se pierde, el cliente
   sabe que no sabe, y puede reintentar sin duplicar
   ([parte 4](4-extremo-a-extremo.md)).
-- **Está medido.** En 105 ejecuciones, la mayoría con fallos provocados, una
+- **Está medido.** En 120 ejecuciones, la mayoría con fallos provocados, una
   comprobación automática no encontró ninguna escritura confirmada que faltara
   ([anexo A](anexos/a-campana.md)).
 - **Tiene límites conocidos.** Tarda más que el prototipo en recuperarse de una

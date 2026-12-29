@@ -1,0 +1,7 @@
+carga W6-RF4-CHURN contra 127.0.0.1:21407,127.0.0.1:21408,127.0.0.1:21409,127.0.0.1:21410,127.0.0.1:21411 (acks=all, 4 escritores, commit e4eafbd)
+escrituras: ok=67591 fail=0 indeterminate=0 en 43.0 s; 1571.8 ok/s
+latencia ok (ms): p50=2.37 p95=3.23 p99=4.13 max=1001.86
+probe: 126 pasadas, 0 errores
+lectura final p0: 22531 registros en [0, 22531)
+lectura final p1: 22530 registros en [0, 22530)
+lectura final p2: 22530 registros en [0, 22530)

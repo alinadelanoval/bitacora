@@ -1,0 +1,25 @@
+historial: evidence/phase-2-native/EXP-017-sin-esperar-al-isr/runs/sin-espera-3/history.ndjson (675353 entradas)
+I-01  Append-only                            violated      53592 offsets releídos por el mismo lector
+      - log_mutation w5rf4/0@39670 [w-0039673, w-0085317]: el lector probe leyó valores distintos en el mismo offset (líneas 88572, 180540)
+      - log_mutation w5rf4/0@39671 [w-0039672, w-0085316]: el lector probe leyó valores distintos en el mismo offset (líneas 88573, 180541)
+      - log_mutation w5rf4/0@39672 [w-0039671, w-0085315]: el lector probe leyó valores distintos en el mismo offset (líneas 88574, 180542)
+      … 44690 anomalías más
+I-02  Orden por partición                    violated      particiones con lectura final completa: 1
+      - value_divergence w5rf4/0@39670 [w-0039673, w-0085317]: lectores distintos ven valores distintos en el mismo offset (líneas 88572, 180540, 523122)
+      - value_divergence w5rf4/0@39671 [w-0039672, w-0085316]: lectores distintos ven valores distintos en el mismo offset (líneas 88573, 180541, 523123)
+      - value_divergence w5rf4/0@39672 [w-0039671, w-0085315]: lectores distintos ven valores distintos en el mismo offset (líneas 88574, 180542, 523124)
+      … 44690 anomalías más
+I-03  Durabilidad declarada                  violated      237041 escrituras confirmadas con acks=all comprobadas
+      - lost_write w5rf4/0@39670 [w-0039673]: escritura confirmada con acks=all su offset contiene otro valor (w-0085317) (líneas 77553, 523122)
+      - lost_write w5rf4/0@39671 [w-0039672]: escritura confirmada con acks=all su offset contiene otro valor (w-0085316) (líneas 77552, 523123)
+      - lost_write w5rf4/0@39672 [w-0039671]: escritura confirmada con acks=all su offset contiene otro valor (w-0085315) (líneas 77554, 523124)
+      … 45145 anomalías más
+I-04  Historia única bajo fallo y partición  violated      237041 escrituras confirmadas con acks=all
+      - divergent_ack w5rf4/0@39678 [w-0039679, w-0085323]: dos escrituras distintas confirmadas con acks=all en el mismo offset (líneas 77561, 179106)
+      - divergent_ack w5rf4/0@39679 [w-0039681, w-0085326]: dos escrituras distintas confirmadas con acks=all en el mismo offset (líneas 77560, 179107)
+      - divergent_ack w5rf4/0@39680 [w-0039680, w-0085325]: dos escrituras distintas confirmadas con acks=all en el mismo offset (líneas 77562, 179109)
+      … 45137 anomalías más
+I-06  Posición de consumo                    not_evaluable ningún miembro retoma una partición con progreso confirmado
+I-07  Propiedad de consumo                   not_evaluable el historial no dice qué miembro usa cada partición
+I-08  Reintento seguro                       verified      particiones con lectura final completa: 1; cada id es una sola escritura
+AI-04 Límite de visibilidad                  verified      38 muestras; 1 veces una líder nueva empezó por debajo de la anterior

@@ -1,0 +1,7 @@
+# F15 en el plano de control: cae el controlador y después vuelve.
+wait 5s
+name old controller
+kill old
+wait 12s
+restart old
+wait 5s

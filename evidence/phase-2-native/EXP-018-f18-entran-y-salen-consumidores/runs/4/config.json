@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f00-sin-fallos.txt",
+  "workload": "tools/loadgen/workloads/w6-rf4-churn.json",
+  "nodes": 5,
+  "duration": 43,
+  "commit": "e4eafbd",
+  "started": "2026-12-28T12:01:23Z"
+}

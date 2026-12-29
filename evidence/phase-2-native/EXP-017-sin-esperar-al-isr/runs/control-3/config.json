@@ -1,0 +1,8 @@
+{
+  "scenario": "scripts/experiments/scenarios/f15-lider-con-copia-atrasada.txt",
+  "workload": "tools/loadgen/workloads/w5-rf4.json",
+  "nodes": 5,
+  "duration": 45,
+  "commit": "e4eafbd",
+  "started": "2026-12-28T12:00:31Z"
+}

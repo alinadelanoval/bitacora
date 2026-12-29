@@ -1,0 +1,6 @@
+carga W5-RF4 contra 127.0.0.1:20354,127.0.0.1:20355,127.0.0.1:20356,127.0.0.1:20357,127.0.0.1:20358 (acks=all, 4 escritores, commit e4eafbd)
+escrituras: ok=149516 fail=0 indeterminate=496 en 45.0 s; 3322.5 ok/s
+latencia ok (ms): p50=0.80 p95=1.36 p99=1.79 max=805.63
+errores: {"CHANNEL":496}
+probe: 38 pasadas, 6 errores
+lectura final p0: 149517 registros en [0, 149517)

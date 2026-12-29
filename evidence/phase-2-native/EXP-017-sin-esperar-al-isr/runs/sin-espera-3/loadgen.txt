@@ -1,0 +1,6 @@
+carga W5-RF4 contra 127.0.0.1:26549,127.0.0.1:26550,127.0.0.1:26551,127.0.0.1:26552,127.0.0.1:26553 (acks=all, 4 escritores, commit e4eafbd-dirty)
+escrituras: ok=237041 fail=0 indeterminate=504 en 45.0 s; 5267.5 ok/s
+latencia ok (ms): p50=0.36 p95=0.79 p99=1.13 max=953.06
+errores: {"CHANNEL":496,"ERROR_CODE_REQUEST_TIMED_OUT":8}
+probe: 38 pasadas, 6 errores
+lectura final p0: 191901 registros en [0, 191901)

@@ -92,9 +92,9 @@ Estado de cada invariante respecto a su verificación:
 
 | Propiedad | Evaluable con el historial del cliente | Fase 1 (Ray) | Fase 2 (Go) |
 |---|---|---|---|
-| I-01, I-02, I-03, I-08 | Sí | Se mide en `EXP-001…003` | Verificado en la campaña (`EXP-010…016`, `030…038`, `040`, `041`, `050…052`); I-08 también en `EXP-039` |
+| I-01, I-02, I-03, I-08 | Sí | Se mide en `EXP-001…003` | Verificado en la campaña (`EXP-010…019`, `030…038`, `040`, `041`, `050…052`); I-08 también en `EXP-039` |
 | I-04 | Parcial (requiere logs de nodos) | Se mide en `EXP-002` | Verificado en la misma campaña |
-| I-07 | Sí, con un grupo de consumidores | No se midió con un experimento | Verificado en `EXP-030…035`, `038`, `040` y `041`; faltan `EXP-018` y `EXP-019` |
+| I-07 | Sí, con un grupo de consumidores | No se midió con un experimento | Verificado en `EXP-030…035`, `038`, `040`, `041`, `018` y `019` |
 | I-06 | Sí, con un grupo de consumidores | No se midió con un experimento | Como I-07 |
 | I-09 | No (requiere el estado y los logs de los nodos) | No aplica: el prototipo no autentica | Verificado en `EXP-006` |
 | I-05 | No (prueba del almacenamiento) | No aplica a la Fase 1 | Verificado con pruebas de `internal/storage`: 100 terminaciones con `kill -9` y un lote cortado en cada byte |
