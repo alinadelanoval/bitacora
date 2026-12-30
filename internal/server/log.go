@@ -151,8 +151,13 @@ func produceError(ctx context.Context, err error) (*pb.ProduceResponse, error) {
 	return nil, statusOf(err)
 }
 
+// maxFetchBytes acota max_bytes: por encima de 4 MiB, el máximo de un mensaje
+// gRPC, el cliente no podría recibir la respuesta y no avanzaría nunca. El
+// margen es para los demás campos.
+const maxFetchBytes = 4<<20 - 1<<10
+
 // Fetch devuelve lotes completos desde el que contiene offset, hasta
-// max_bytes y por debajo del high watermark. Si no hay registros visibles,
+// max_bytes (o maxFetchBytes, si es menor) y por debajo del high watermark. Si no hay registros visibles,
 // espera hasta max_wait_ms y responde en cuanto el high watermark avanza, sin
 // sondear: la espera es sobre el canal HighWatermarkAdvanced del log.
 func (s *LogService) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.FetchResponse, error) {
@@ -183,7 +188,7 @@ func (s *LogService) Fetch(ctx context.Context, req *pb.FetchRequest) (*pb.Fetch
 		// El canal antes de leer: si el HW avanza justo después de la
 		// lectura, el canal ya está cerrado y la espera no se lo pierde.
 		advanced := log.HighWatermarkAdvanced()
-		res, err := log.Read(ctx, req.GetOffset(), int(req.GetMaxBytes()), storage.ReadCommitted)
+		res, err := log.Read(ctx, req.GetOffset(), min(int(req.GetMaxBytes()), maxFetchBytes), storage.ReadCommitted)
 		if err != nil {
 			return fetchError(err)
 		}

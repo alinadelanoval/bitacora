@@ -241,6 +241,8 @@ identidad no tiene protección contra duplicados.
 - Si `offset` es igual al LEO o está entre el high watermark y el LEO, el
   servidor espera hasta `max_wait_ms` a que haya registros visibles y, si no
   los hay, responde vacío. Con `max_wait_ms = 0` responde sin esperar.
+- El servidor puede devolver menos de `max_bytes`: lo acota para que la
+  respuesta quepa en un mensaje gRPC de 4 MiB.
 - La respuesta contiene lotes completos. El primero puede incluir registros
   anteriores a `offset`, que el cliente debe descartar.
 
