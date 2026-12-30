@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = ROOT / "data" / "dev" / "cluster"
 STATE_FILE = STATE_DIR / "processes.json"
+BINARY = ROOT / "data" / "dev" / "bitacorad"
 NODES = ("n1", "n2", "n3", "n4", "n5")
 CLUSTER_ID = "dev"
 FIRST_RAFT_PORT = 7101
@@ -88,7 +89,7 @@ def available_since(log_path: Path, offset: int, node_id: str) -> bool:
 
 def wait_until_available(offsets: dict[str, int], processes: list[subprocess.Popen[bytes]]) -> None:
     deadline = time.monotonic() + READY_TIMEOUT_S
-    pending = set(NODES)
+    pending = set(offsets)
     while pending:
         if any(process.poll() is not None for process in processes):
             raise RuntimeError("a test process exited while the cluster was starting")
@@ -143,12 +144,102 @@ def write_entries(entries: list[dict[str, str]]) -> None:
     os.replace(temporary, STATE_FILE)
 
 
+def launch(index: int, run_id: str) -> tuple[subprocess.Popen[bytes], int]:
+    """Start one node; returns its process and the size its log had before."""
+    node_id = NODES[index]
+    data_dir = STATE_DIR / node_id
+    peers = ",".join(f"{other}={raft_addr(i)}" for i, other in enumerate(NODES) if other != node_id)
+    command = [
+        str(BINARY),
+        "--node-id",
+        node_id,
+        "--cluster-id",
+        CLUSTER_ID,
+        "--raft-addr",
+        raft_addr(index),
+        "--addr",
+        client_addr(index),
+        "--peers",
+        peers,
+        "--data-dir",
+        str(data_dir),
+        "--run-id",
+        run_id,
+        "--tokens",
+        str(TOKENS_FILE),
+        "--cluster-token-file",
+        str(CLUSTER_TOKEN_FILE),
+    ]
+    # The identity is created only the first time; a node whose data
+    # directory exists without it refuses to start.
+    if not data_dir.exists():
+        command.append("--init")
+    log_path = STATE_DIR / f"{node_id}.log"
+    offset = log_path.stat().st_size if log_path.exists() else 0
+    with log_path.open("ab") as log_file:
+        process = subprocess.Popen(
+            command,
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    return process, offset
+
+
+def entry_of(process: subprocess.Popen[bytes], node_id: str, run_id: str) -> dict[str, str]:
+    return {"pid": str(process.pid), "binary": str(BINARY), "node_id": node_id, "run_id": run_id}
+
+
+def node_states() -> dict[str, str]:
+    """State of the process of each node: "running", "paused" or "down"."""
+    states = dict.fromkeys(NODES, "down")
+    for entry in load_entries():
+        if not matches_process(entry):
+            continue
+        stat = Path(f"/proc/{entry['pid']}/stat").read_text()
+        # The state is the first field after the name, which is in parentheses.
+        states[entry["node_id"]] = "paused" if stat.rpartition(")")[2].split()[0] == "T" else "running"
+    return states
+
+
+def signal_node(node_id: str, number: signal.Signals) -> None:
+    """Send a signal to one node, only if its saved PID is still that node."""
+    entry = next((e for e in load_entries() if e["node_id"] == node_id and matches_process(e)), None)
+    if entry is None:
+        raise RuntimeError(f"{node_id} is not running")
+    os.kill(int(entry["pid"]), number)
+    if number == signal.SIGKILL:
+        deadline = time.monotonic() + 5
+        while matches_process(entry) and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+
+def restart_nodes(node_ids: list[str]) -> None:
+    """Start again nodes that are down, with the data they left, and wait
+    until they are available. They start together: with three down, one alone
+    could not register."""
+    entries = load_entries()
+    running = [e["node_id"] for e in entries if e["node_id"] in node_ids and matches_process(e)]
+    if running:
+        raise RuntimeError(f"already running: {', '.join(running)}")
+    entries = [e for e in entries if e["node_id"] not in node_ids]
+    offsets, processes = {}, []
+    for node_id in node_ids:
+        run_id = uuid.uuid4().hex
+        process, offsets[node_id] = launch(NODES.index(node_id), run_id)
+        processes.append(process)
+        entries.append(entry_of(process, node_id, run_id))
+        write_entries(entries)
+    wait_until_available(offsets, processes)
+
+
 def start_cluster() -> None:
     if not Path("/proc").is_dir():
         raise RuntimeError("the local process runner is supported on Linux only")
 
-    binary = ROOT / "data" / "dev" / "bitacorad"
-    if not binary.is_file():
+    if not BINARY.is_file():
         raise RuntimeError("missing data/dev/bitacorad; run `make cluster` from the repository root")
 
     existing = load_entries()
@@ -171,62 +262,13 @@ def start_cluster() -> None:
     run_id = uuid.uuid4().hex
     processes: list[subprocess.Popen[bytes]] = []
     entries: list[dict[str, str]] = []
-    log_files = []
     offsets: dict[str, int] = {}
 
     try:
         for index, node_id in enumerate(NODES):
-            data_dir = STATE_DIR / node_id
-            # The identity is created only the first time; a node whose data
-            # directory exists without it refuses to start.
-            first_start = not data_dir.exists()
-            peers = ",".join(
-                f"{other}={raft_addr(i)}" for i, other in enumerate(NODES) if other != node_id
-            )
-            command = [
-                str(binary),
-                "--node-id",
-                node_id,
-                "--cluster-id",
-                CLUSTER_ID,
-                "--raft-addr",
-                raft_addr(index),
-                "--addr",
-                client_addr(index),
-                "--peers",
-                peers,
-                "--data-dir",
-                str(data_dir),
-                "--run-id",
-                run_id,
-                "--tokens",
-                str(TOKENS_FILE),
-                "--cluster-token-file",
-                str(CLUSTER_TOKEN_FILE),
-            ]
-            if first_start:
-                command.append("--init")
-            log_path = STATE_DIR / f"{node_id}.log"
-            offsets[node_id] = log_path.stat().st_size if log_path.exists() else 0
-            log_file = log_path.open("ab")
-            log_files.append(log_file)
-            process = subprocess.Popen(
-                command,
-                cwd=ROOT,
-                stdin=subprocess.DEVNULL,
-                stdout=log_file,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+            process, offsets[node_id] = launch(index, run_id)
             processes.append(process)
-            entries.append(
-                {
-                    "pid": str(process.pid),
-                    "binary": str(binary),
-                    "node_id": node_id,
-                    "run_id": run_id,
-                }
-            )
+            entries.append(entry_of(process, node_id, run_id))
             write_entries(entries)
 
         time.sleep(0.2)
@@ -246,9 +288,6 @@ def start_cluster() -> None:
             process.wait(timeout=5)
         STATE_FILE.unlink(missing_ok=True)
         raise
-    finally:
-        for log_file in log_files:
-            log_file.close()
 
     for entry in entries:
         print(f"started {entry['node_id']} (pid {entry['pid']})")

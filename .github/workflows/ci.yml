@@ -50,6 +50,16 @@ jobs:
       - name: Run contract tests against the native version with authentication
         run: make contract-native-auth
 
+      - name: Walk through the manual commands
+        run: |
+          ./bit up
+          echo "ana: antes" | ./bit write
+          ./bit kill leader
+          printf 'a: 1\nb: 2\nc: 3\nd: 4\n' | ./bit write
+          ./bit back
+          ./bit status
+          ./bit down
+
       - name: Start five local processes
         run: make cluster
 
