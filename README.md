@@ -18,6 +18,16 @@ Python 3.11 o superior para el prototipo Ray. La CI fija Go 1.26.10 y Python
 3.11; utilizad esas mismas versiones para reproducir sus resultados. También
 se necesitan GNU Make y Buf 1.75.0 para los comandos del proyecto.
 
+El repositorio guarda los historiales completos de los experimentos. Para
+probar el sistema no hacen falta, y sin ellos se descarga en unos segundos:
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/alinadelanoval/bitacora.git
+cd bitacora
+git sparse-checkout set --no-cone '/*' '!/evidence/**/runs/'
+git checkout main
+```
+
 Desde la raíz del repositorio, instalad las dependencias Python fijadas:
 
 ```sh
@@ -51,7 +61,7 @@ Todo se lanza desde la raíz del repositorio, con el entorno virtual activado.
 **Comprobarlo todo** (lo mismo que la CI):
 
 ```sh
-make verify      # compilación, go vet, pruebas Go con -race y pruebas del prototipo (~2–3 min)
+make verify      # compilación, go vet, pruebas Go con -race y pruebas del prototipo (~7–10 min)
 make contract    # arranca el gateway en un puerto libre y le pasa la suite contracttest/ (~1 min)
 ```
 
@@ -93,7 +103,19 @@ python scripts/experiments/leader_loss.py --out evidence/local/EXP-002/prueba --
 ## Cómo ejecutar la versión Go (Fases 2 y 3)
 
 No necesita Ray ni Python para funcionar; los scripts que la arrancan sí usan
-Python 3. Arranca cinco nodos en esta máquina, crea un tema y consulta el estado:
+Python 3. **Para probarla a mano,** en tres terminales:
+
+```sh
+./bit up            # cinco nodos y el tema «pedidos»
+./bit read          # terminal 2: muestra lo que llega
+./bit write         # terminal 3: cada línea es un mensaje
+./bit kill leader   # terminal 1: mata a la líder y todo sigue
+./bit help          # el resto de las órdenes
+```
+
+Las [pruebas manuales](docs/pruebas-manuales.md) guían paso a paso por los
+fallos, con lo que debe verse en cada uno. `./bit` es una capa sobre el clúster
+local y la CLI; sin ella, lo mismo se hace así:
 
 ```sh
 make cluster                                   # cinco procesos bitacorad, con autenticación

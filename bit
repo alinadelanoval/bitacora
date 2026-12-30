@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Órdenes cortas para probar Bitácora a mano. `./bit help` las explica.
+
+Es una capa sobre el clúster local (scripts/dev/cluster.py) y la CLI
+(cmd/bitacora): pone las direcciones, el token y los nombres por defecto. La
+usa quien prueba; nada del sistema depende de ella.
+"""
+
+import contextlib
+import io
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "scripts" / "dev"))
+sys.dont_write_bytecode = True
+
+import cluster  # noqa: E402
+
+CLI = ROOT / "data" / "dev" / "bitacora"
+TOPIC = "pedidos"
+GROUP = "demo"
+PARTITIONS = 3
+
+# orden: (argumentos, resumen, explicación)
+HELP = {
+    "up": (
+        "",
+        "arranca los cinco nodos y crea el tema «pedidos»",
+        "Compila el código, arranca n1 a n5 y crea el tema, con 3 particiones y 4 copias\n"
+        "de cada una. Si ya hay datos de otra vez, los conserva.",
+    ),
+    "down": ("", "para los cinco nodos; los datos se conservan", "Para volver con los mismos datos: ./bit up"),
+    "fresh": (
+        "",
+        "borra los datos y arranca de cero",
+        "Para los nodos, borra data/dev/cluster/ y hace ./bit up. No toca nada más.",
+    ),
+    "status": (
+        "",
+        "muestra nodos, líderes y retraso del grupo",
+        "Tres tablas: los nodos, con su proceso; las particiones, con su líder, su época y\n"
+        "sus réplicas sincronizadas (ISR); y el grupo «demo», con lo que le falta por leer.\n"
+        "Tras matar un nodo, tarda unos 6 s en salir como «cercado».",
+    ),
+    "write": (
+        "[tema]",
+        "escribe mensajes: una línea, un mensaje",
+        "Cada línea se envía al pulsar Intro y se muestra dónde quedó confirmada. Con\n"
+        "«clave: mensaje», los mensajes de una clave van siempre a la misma partición y\n"
+        "conservan su orden. Se termina con Ctrl+D o Ctrl+C.\n\n"
+        "  ./bit write\n"
+        "  ana: primer pedido",
+    ),
+    "read": (
+        "[grupo]",
+        "lee mensajes; en varias terminales, se reparten",
+        "Entra en el grupo «demo», o en el que se diga, y muestra lo que llega. Dos\n"
+        "terminales con el mismo grupo se reparten las particiones; un grupo nuevo lo lee\n"
+        "todo desde el principio. Se termina con Ctrl+C.\n\n"
+        "  ./bit read          grupo demo\n"
+        "  ./bit read otro     otro grupo: lo lee todo otra vez",
+    ),
+    "kill": (
+        "NODO",
+        "mata un nodo de golpe (kill -9)",
+        "NODO es un número del 1 al 5, «leader» (el líder de la partición 0 de pedidos) o\n"
+        "«controller» (el controlador).\n\n"
+        "  ./bit kill 2\n"
+        "  ./bit kill leader",
+    ),
+    "pause": (
+        "NODO",
+        "congela un nodo: sigue vivo, pero no responde",
+        "Como kill, pero el proceso queda detenido (SIGSTOP). Es el fallo más difícil de\n"
+        "detectar: acepta conexiones y no contesta.\n\n"
+        "  ./bit pause leader",
+    ),
+    "back": (
+        "[NODO]",
+        "devuelve un nodo parado o congelado; sin NODO, todos",
+        "Vuelve a arrancar el que se mató y reanuda el que se congeló, con los datos que\n"
+        "tenía.\n\n"
+        "  ./bit back 2\n"
+        "  ./bit back",
+    ),
+    "help": ("[orden]", "esta ayuda, o la de una orden", "  ./bit help kill"),
+}
+
+
+class Failure(Exception):
+    """Un error que se explica en una línea."""
+
+
+def usage(name: str = "") -> None:
+    if name and name not in HELP:
+        raise Failure(f"no existe la orden «{name}»; ./bit help las muestra todas")
+    if name:
+        args, summary, detail = HELP[name]
+        print(f"./bit {name} {args}".rstrip() + f"\n{summary}\n\n{detail}")
+        return
+    print("Uso: ./bit ORDEN\n")
+    sections = (
+        ("Clúster", ("up", "status", "down", "fresh")),
+        ("Mensajes", ("write", "read")),
+        ("Fallos", ("kill", "pause", "back")),
+        ("Ayuda", ("help",)),
+    )
+    for title, names in sections:
+        print(title)
+        for n in names:
+            print(f"  {n + ' ' + HELP[n][0]:<14}{HELP[n][1]}")
+        print()
+    print("Para empezar: ./bit up, y en dos terminales, ./bit read y ./bit write.")
+    print("NODO es 1 a 5, leader o controller. Pruebas paso a paso: docs/pruebas-manuales.md")
+
+
+def answering() -> list[int]:
+    """Índices de los nodos cuyo proceso responde."""
+    states = cluster.node_states()
+    return [i for i, n in enumerate(cluster.NODES) if states[n] == "running"]
+
+
+def require_up() -> list[int]:
+    live = answering()
+    if not live:
+        raise Failure("no hay ningún nodo en marcha; arráncalos con ./bit up")
+    return live
+
+
+def environment(role: str) -> dict[str, str]:
+    """El entorno de la CLI con el token de role: cada rol solo puede hacer lo suyo."""
+    return os.environ | {"BITACORA_TOKEN": (cluster.AUTH_DIR / f"{role}.token").read_text().strip()}
+
+
+def ask(*args: str, internal: bool = False) -> str:
+    """Salida de una orden de la CLI, preguntando a un nodo tras otro hasta que uno contesta."""
+    error = ""
+    for i in require_up():
+        addr = cluster.raft_addr(i) if internal else cluster.client_addr(i)
+        done = subprocess.run([CLI, *args, "--addr", addr], env=environment("admin"), capture_output=True, text=True)
+        if done.returncode == 0:
+            return done.stdout
+        error = done.stderr.strip()
+    raise Failure(error)
+
+
+def partitions(topic: str) -> str:
+    """La tabla de particiones de topics describe, sin la de réplicas."""
+    return ask("topics", "describe", topic).split("\n\n")[0]
+
+
+def build() -> None:
+    if not shutil.which("go"):
+        raise Failure("falta Go; la preparación está en el README, «Entorno local»")
+    if not (ROOT / "gen" / "go").is_dir():
+        raise Failure("falta el código generado: make buf-install y make proto (README, «Entorno local»)")
+    CLI.parent.mkdir(parents=True, exist_ok=True)
+    print("compilando…")
+    if subprocess.run(["go", "build", "-o", f"{CLI.parent}/", "./cmd/bitacorad", "./cmd/bitacora"], cwd=ROOT).returncode:
+        raise Failure("no compila")
+
+
+def up() -> None:
+    if any(state != "down" for state in cluster.node_states().values()):
+        raise Failure("ya está en marcha; ./bit back devuelve los nodos que falten y ./bit down los para")
+    build()
+    print("arrancando n1 a n5…")
+    with contextlib.redirect_stdout(io.StringIO()):
+        cluster.start_cluster()
+    # Los metadatos de un nodo recién arrancado pueden ir atrasados: que el tema
+    # ya exista no es un error.
+    try:
+        ask("topics", "create", TOPIC, "--partitions", str(PARTITIONS))
+    except Failure as failure:
+        if "TOPIC_ALREADY_EXISTS" not in str(failure):
+            raise
+    print(f"listo: cinco nodos y el tema «{TOPIC}». Ahora, en dos terminales: ./bit read y ./bit write")
+
+
+def down() -> None:
+    with contextlib.redirect_stdout(io.StringIO()):
+        cluster.stop_cluster()
+    print("nodos parados; los datos se conservan")
+
+
+def fresh() -> None:
+    with contextlib.redirect_stdout(io.StringIO()):
+        cluster.stop_cluster()
+    shutil.rmtree(cluster.STATE_DIR, ignore_errors=True)
+    print("datos borrados")
+    up()
+
+
+def status() -> None:
+    names = {"running": "en marcha", "paused": "congelado", "down": "parado"}
+    states = cluster.node_states()
+    require_up()
+    print("PROCESOS  " + "  ".join(f"{n}: {names[s]}" for n, s in states.items()) + "\n")
+    print(ask("cluster", "status", internal=True))
+    print(partitions(TOPIC) + "\n")
+    print(f"GRUPO {GROUP}\n" + ask("group", "describe", GROUP, internal=True).strip())
+
+
+def client(role: str, *args: str) -> int:
+    """Una orden interactiva de la CLI, con todos los nodos que responden por delante."""
+    live = require_up()
+    order = live + [i for i in range(len(cluster.NODES)) if i not in live]
+    addrs = ",".join(cluster.client_addr(i) for i in order)
+    process = subprocess.Popen([CLI, *args, "--addr", addrs], env=environment(role))
+    # Ctrl+C llega también a la CLI, que sale del grupo antes de terminar.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    return process.wait()
+
+
+def write(topic: str = TOPIC) -> int:
+    require_up()
+    print(f"escribe en «{topic}»: una línea, un mensaje; «clave: mensaje» para fijar la partición. Ctrl+D termina.")
+    return client("producer", "produce", topic, "--key-separator", ":")
+
+
+def read(group: str = GROUP) -> int:
+    require_up()
+    print(f"leyendo «{TOPIC}» en el grupo «{group}». Ctrl+C termina.")
+    return client("consumer", "consume", TOPIC, "--group", group)
+
+
+def resolve(name: str) -> str:
+    """El nodo que nombra name: 1 a 5, n1 a n5, leader o controller."""
+    if name == "leader":
+        return partitions(TOPIC).splitlines()[1].split()[2]
+    if name == "controller":
+        node = ask("cluster", "status", internal=True).split("controlador: ")[1].split()[0]
+        if node not in cluster.NODES:
+            raise Failure("ahora no hay controlador; repítelo en unos segundos")
+        return node
+    node = name if name.startswith("n") else f"n{name}"
+    if node not in cluster.NODES:
+        raise Failure(f"no existe el nodo «{name}»: 1 a 5, leader o controller")
+    return node
+
+
+def kill(name: str) -> None:
+    node = resolve(name)
+    cluster.signal_node(node, signal.SIGKILL)
+    print(f"{node} muerto. Los demás tardan unos 6 s en darlo por caído; vuelve con ./bit back {node[1:]}")
+
+
+def pause(name: str) -> None:
+    node = resolve(name)
+    cluster.signal_node(node, signal.SIGSTOP)
+    print(f"{node} congelado. Los demás tardan unos 6 s en darlo por caído; vuelve con ./bit back {node[1:]}")
+
+
+def back(name: str = "") -> None:
+    states = cluster.node_states()
+    if name:
+        nodes = [resolve(name)]
+    else:
+        nodes = [n for n, state in states.items() if state != "running"]
+    if not nodes or all(states[n] == "running" for n in nodes):
+        print("no hay nada que devolver: está en marcha")
+        return
+    if not cluster.load_entries():
+        raise Failure("el clúster no está arrancado; usa ./bit up")
+    # Primero los congelados: con ellos puede haber mayoría para que los que
+    # arrancan se registren.
+    for node in nodes:
+        if states[node] == "paused":
+            cluster.signal_node(node, signal.SIGCONT)
+    down_nodes = [n for n in nodes if states[n] == "down"]
+    if down_nodes:
+        cluster.restart_nodes(down_nodes)
+    print(f"de vuelta: {', '.join(nodes)}")
+
+
+COMMANDS = {
+    "up": up, "down": down, "fresh": fresh, "status": status, "write": write, "read": read,
+    "kill": kill, "pause": pause, "back": back, "help": usage,
+}
+
+
+def main(args: list[str]) -> int:
+    if not args or args[0] in ("-h", "--help"):
+        usage()
+        return 0
+    # Lo que escribe este programa sale antes que lo de la CLI, también por una tubería.
+    sys.stdout.reconfigure(line_buffering=True)
+    name, rest = args[0], args[1:]
+    try:
+        if name not in COMMANDS:
+            raise Failure(f"no existe la orden «{name}»; ./bit help las muestra todas")
+        if rest and rest[0] in ("-h", "--help"):
+            usage(name)
+            return 0
+        spec = HELP[name][0]
+        if len(rest) > (1 if spec else 0) or (spec and not spec.startswith("[") and not rest):
+            raise Failure(f"uso: ./bit {name} {spec}".rstrip() + f"   (./bit help {name})")
+        return COMMANDS[name](*rest) or 0
+    except (Failure, RuntimeError, OSError, ValueError) as error:
+        print(f"bit: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

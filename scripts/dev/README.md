@@ -29,6 +29,10 @@ make cluster
 make stop
 ```
 
+Para probar a mano, [`./bit`](../../bit), en la raíz, usa este script y la CLI
+con órdenes cortas, y además mata, congela y devuelve nodos sueltos
+([pruebas manuales](../../docs/pruebas-manuales.md)).
+
 Requiere Linux, Python 3, Go 1.26.x y GNU Make. Los datos de cada nodo, sus
 logs y los identificadores de proceso se guardan bajo `data/dev/cluster/`,
 ruta ignorada por Git. Para empezar de cero, se detiene el grupo y se borra
