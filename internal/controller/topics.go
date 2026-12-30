@@ -23,6 +23,11 @@ var ErrTopicExists = errors.New("controller: el tema ya existe")
 // «Nombres»).
 const topicNameMax = 249
 
+// partitionsMax es el máximo de particiones de un tema. Cada réplica abre sus
+// propios archivos, y todo el reparto viaja en una sola entrada del log de
+// metadatos, que no puede pasar del tamaño de un mensaje entre nodos.
+const partitionsMax = 1000
+
 // topicName son los caracteres admitidos en un nombre de tema: ninguno tiene
 // significado especial en una ruta de archivo.
 var topicName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -45,12 +50,13 @@ func ValidTopicName(name string) bool {
 // escribir nada: es un reintento. Con otros parámetros, el identificador se
 // está reutilizando para otra petición y se rechaza con ErrTopicExists.
 //
-// Devuelve ErrInvalidRequest (nombre no válido o partitions < 1),
+// Devuelve ErrInvalidRequest (nombre no válido, o partitions fuera de
+// [1, partitionsMax], o requestID demasiado largo),
 // ErrInvalidReplicationFactor, ErrTopicExists, *metadata.NotControllerError
 // o metadata.ErrResultUnknown; en este último caso, reintentar con el mismo
 // requestID es seguro.
 func (c *Controller) CreateTopic(ctx context.Context, requestID, topic string, partitions, rf int32) (metadata.Topic, uint64, error) {
-	if !ValidTopicName(topic) || partitions < 1 {
+	if !ValidTopicName(topic) || partitions < 1 || partitions > partitionsMax {
 		return metadata.Topic{}, 0, ErrInvalidRequest
 	}
 	if rf < 1 {
@@ -91,6 +97,9 @@ func (c *Controller) CreateTopic(ctx context.Context, requestID, topic string, p
 		// imagen y la aplicación: con otra imagen, la petición puede
 		// funcionar.
 		return metadata.Topic{}, 0, fmt.Errorf("%w: %v", ErrInvalidReplicationFactor, err)
+	case errors.Is(err, metadata.ErrCommandTooLarge):
+		// Con las particiones acotadas, solo un requestID enorme llega aquí.
+		return metadata.Topic{}, 0, ErrInvalidRequest
 	case err != nil:
 		return metadata.Topic{}, 0, err
 	}

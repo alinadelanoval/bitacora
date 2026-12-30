@@ -48,6 +48,9 @@ con un desfase aleatorio, latido del líder cada 50 ms y 100 ms por petición.
 - **Confirmar:** el líder confirma una entrada cuando la tiene una mayoría y es
   de su término actual. Al empezar un término añade una entrada vacía para
   poder confirmar las anteriores.
+- **Limitar el tamaño:** un envío lleva como mucho 64 entradas y 1 MiB, porque
+  gRPC rechaza un mensaje de más de 4 MiB. Un comando que no cabe se rechaza
+  antes de escribirlo.
 - **Retirarse:** un líder que pasa un plazo de elección sin respuesta de una
   mayoría deja de serlo.
 

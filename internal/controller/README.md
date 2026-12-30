@@ -32,7 +32,7 @@ actúa el controlador activo (`metadata.MetadataLog.IsController`).
   Lo atiende cualquier nodo con su imagen, como `ClusterStatus`; lo usa
   `bitacora group describe`.
 - `topics.go`: `CreateTopic`. Valida el nombre (reglas de
-  `docs/contract.md`) y el número de particiones, reparte las réplicas en
+  `docs/contract.md`) y el número de particiones (de 1 a 1000), reparte las réplicas en
   anillo entre los nodos disponibles (`internal/assign`), empezando tras las
   particiones que ya existen, y propone el comando `CreateTopic` con el
   `request_id` del cliente. El factor de replicación debe estar entre 1 y el

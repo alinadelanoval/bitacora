@@ -54,6 +54,11 @@ nodos y el requisito de seguir funcionando tras dos fallos simultáneos.
    cada partición, que bastan para seguir admitiendo escrituras con
    `min.insync.replicas = 2`. El contrato no cambia: `replication_factor`
    sigue siendo obligatorio en la petición.
+6. **Máximo de 1000 particiones por tema**; por encima,
+   `ERROR_CODE_INVALID_REQUEST`. El reparto entero viaja en una sola entrada
+   del log de metadatos, que no puede pasar del tamaño de un mensaje entre
+   nodos ([ADR-004](ADR-004-raft-propio-para-los-metadatos.md)), y cada réplica
+   abre sus propios archivos. Quien necesite más puede usar varios temas.
 
 ## Alternativas consideradas
 
@@ -88,6 +93,8 @@ nodos y el requisito de seguir funcionando tras dos fallos simultáneos.
   caduque, puede recibir réplicas en ese nodo: aún cuenta como disponible.
 - Dos peticiones simultáneas para temas distintos calculan el mismo `start`;
   el reparto sigue siendo válido, aunque menos equilibrado.
+- El máximo es por tema, no por clúster: el número total de particiones no
+  está acotado.
 - Sin `request_id`, un fallo del canal deja el resultado indeterminado y el
   nodo no reintenta.
 - El factor 4 multiplica por cuatro el almacenamiento y el tráfico de

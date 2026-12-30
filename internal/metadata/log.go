@@ -32,6 +32,10 @@ type MetadataLog interface {
 // error que devuelve raft.Node.Propose.
 var ErrResultUnknown = raft.ErrResultUnknown
 
+// ErrCommandTooLarge indica que un comando no cabe en un mensaje entre nodos.
+// No se ha escrito nada, y repetirlo daría lo mismo.
+var ErrCommandTooLarge = raft.ErrCommandTooLarge
+
 // NotControllerError indica que este nodo no es el controlador activo y no
 // ha escrito el comando. Reintentar en el controlador es seguro.
 type NotControllerError struct {
@@ -99,6 +103,7 @@ func (l *Log) IsController() bool {
 //     haber escrito nada;
 //   - el error con el que la máquina de estados lo rechazó, como
 //     ErrUnknownBroker o ErrStaleEpoch;
+//   - ErrCommandTooLarge si el comando no cabe en un mensaje entre nodos;
 //   - ErrResultUnknown si el comando llegó al log y no se sabe si se
 //     aplicará; reintentarlo sin más podría aplicarlo dos veces.
 //
