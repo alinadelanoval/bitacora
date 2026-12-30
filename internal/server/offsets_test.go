@@ -2,11 +2,15 @@ package server
 
 import (
 	"context"
+	"encoding/binary"
+	"hash/crc32"
 	"testing"
 
 	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/internal/record"
 	"github.com/alinadelanoval/bitacora/internal/storage"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // writeAt añade un lote con las marcas de tiempo dadas, sin mover el HW.
@@ -141,5 +145,25 @@ func TestListOffsets_Earliest_IsTheLogStartOffsetNotZero(t *testing.T) {
 	s := NewLogService(catalog{startsAt{openPartition(t), 7}})
 	if r := listOffsets(t, s, pb.OffsetPosition_OFFSET_POSITION_EARLIEST, 0); r.GetOffset() != 7 {
 		t.Fatalf("EARLIEST: %d; se esperaba 7", r.GetOffset())
+	}
+}
+
+// Un lote con el CRC correcto y los registros mal formados está en el log: la
+// búsqueda por fecha falla con un error, sin tumbar el nodo.
+func TestListOffsets_MalformedRecordsInTheLog_ReturnsAnError(t *testing.T) {
+	l := openPartition(t)
+	b := encode(t, "un valor")
+	b[record.HeaderSize] = 0 // longitud del primer registro
+	binary.BigEndian.PutUint32(b[17:], crc32.Checksum(b[21:], crc32.MakeTable(crc32.Castagnoli)))
+	if _, err := l.AppendAsLeader(context.Background(), b, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetHighWatermark(l.LogEndOffset()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewLogService(catalog{l}).ListOffsets(context.Background(), &pb.ListOffsetsRequest{
+		TopicPartition: &pb.TopicPartition{Topic: topic}, Position: pb.OffsetPosition_OFFSET_POSITION_TIMESTAMP})
+	if status.Code(err) != codes.Internal {
+		t.Fatalf("%v; se esperaba Internal", err)
 	}
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -371,5 +373,22 @@ func TestFetch_LogClosedDuringWait_ReturnsUnavailable(t *testing.T) {
 	var ce *client.Error
 	if errors.As(err, &ce) {
 		t.Fatalf("un cierre no es un error de dominio: %v", err)
+	}
+}
+
+// Pedir más de lo que cabe en un mensaje gRPC no deja al consumidor parado: la
+// respuesta trae los lotes que caben y se sigue leyendo desde ahí.
+func TestFetch_MaxBytesAboveTheMessageLimit_StillAdvances(t *testing.T) {
+	l := openPartition(t)
+	for range 6 {
+		produce(t, l, strings.Repeat("x", 1<<20))
+	}
+	c := serve(t, catalog{l})
+	for offset := int64(0); offset < 6; {
+		recs, _, err := c.Fetch(ctx(t), topic, 0, offset, math.MaxInt32, 0)
+		if err != nil || len(recs) == 0 {
+			t.Fatalf("desde %d: %d registros, %v", offset, len(recs), err)
+		}
+		offset = recs[len(recs)-1].Offset + 1
 	}
 }

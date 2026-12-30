@@ -84,7 +84,7 @@ Reglas que aplica:
 | `dual_owner` | Dos miembros de un grupo usan la misma partición a la vez | I-07 |
 | `stale_commit` | Progreso aceptado a un miembro cuando la partición ya es de otro | I-07 |
 | `foreign_read` | Un miembro lee una partición que es de otro | I-07 |
-| `hw_regression` | El high watermark retrocede con la misma líder | AI-04 |
+| `hw_regression` | El high watermark retrocede con la misma líder y no vuelve a su valor. Si lo recupera, se cuenta en el detalle sin ser una violación: es una líder que se reinició ([ADR-013](../../docs/decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md)) | AI-04 |
 | `duplicate` | Identificador lógico con más de un registro bajo identidad vigente | I-08 |
 | `rejected_write_present` | Escritura con resultado `fail` (el sistema dijo que no tuvo efecto) presente en la lectura final; un reintento del cliente la duplicaría | I-08 |
 | `unknown_record` | Registro de la lectura final que ninguna escritura del historial envió | I-08 |

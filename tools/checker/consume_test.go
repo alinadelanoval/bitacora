@@ -104,6 +104,12 @@ func TestCheckI07_PeriodsOfUse_NeverOverlap(t *testing.T) {
 func TestCheckAI04_Watermark_OnlyGoesBackWithANewLeader(t *testing.T) {
 	expect(t, prop(t, (&hist{}).watermark(1, 0, 5).watermark(2, 0, 9).watermark(3, 1, 7).watermark(4, 1, 12), "AI-04"), Verified)
 	expect(t, prop(t, (&hist{}).watermark(1, 0, 5).watermark(2, 0, 9).watermark(3, 0, 7), "AI-04"), Violated, "hw_regression")
+	// Una líder que se reinicia y conserva la época: baja y se recupera, en esa época o en otra.
+	restarted := func() *hist { return (&hist{}).watermark(1, 0, 9).watermark(2, 0, 3).watermark(3, 0, 6) }
+	expect(t, prop(t, restarted(), "AI-04"), Violated, "hw_regression", "hw_regression")
+	expect(t, prop(t, restarted().watermark(4, 0, 9), "AI-04"), Verified)
+	expect(t, prop(t, restarted().watermark(4, 1, 12), "AI-04"), Verified)
+	expect(t, prop(t, restarted().watermark(4, 0, 9).watermark(5, 0, 8), "AI-04"), Violated, "hw_regression")
 	expect(t, prop(t, clean(), "AI-04"), NotEvaluable)
 }
 

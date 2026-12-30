@@ -75,6 +75,9 @@ Hay que decidir cuándo queda confirmado un lote, quién lo decide, cómo espera
   offset que corresponde a otros registros.
 - Tras un reinicio, el high watermark puede ser hasta 5 s más antiguo. Nunca
   supera el real y se recupera al llegar las peticiones de las seguidoras.
+  Si la líder vuelve antes de que el controlador la retire, conserva la época
+  y el retroceso se ve dentro de ella: el checker lo cuenta aparte, y solo es
+  una violación si el valor no se recupera.
 - `HWCheckpointInterval` hace un `fsync` por partición y vuelta, solo si el
   valor ha cambiado.
 

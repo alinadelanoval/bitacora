@@ -15,7 +15,7 @@ var ErrInvalid = errors.New("lote inválido")
 // Validate comprueba un lote completo antes de escribirlo, con las dos
 // familias de reglas del contrato. Primero las de integridad (ErrCorrupt):
 // versión, longitud y CRC. Después las de forma (ErrInvalid): al menos un
-// registro, lastOffsetDelta = recordCount - 1, attributes = 0 e identidad de
+// registro y no más de los que caben, lastOffsetDelta = recordCount - 1, attributes = 0 e identidad de
 // productor completa o ausente. No decodifica los registros.
 func Validate(data []byte) (Header, error) {
 	h, err := ParseHeader(data)
@@ -34,6 +34,8 @@ func Validate(data []byte) (Header, error) {
 	switch {
 	case h.RecordCount < 1:
 		return h, fmt.Errorf("%w: recordCount %d", ErrInvalid, h.RecordCount)
+	case !fits(h.RecordCount, len(data)-HeaderSize):
+		return h, fmt.Errorf("%w: recordCount %d en %d bytes", ErrInvalid, h.RecordCount, len(data)-HeaderSize)
 	case h.LastOffsetDelta != h.RecordCount-1:
 		return h, fmt.Errorf("%w: lastOffsetDelta %d con recordCount %d", ErrInvalid, h.LastOffsetDelta, h.RecordCount)
 	case h.Attributes != 0:

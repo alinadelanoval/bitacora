@@ -239,7 +239,13 @@ func members(owners map[string]history.Entry) []string {
 }
 
 // checkAI04: mientras una partición tiene la misma líder, su high watermark no
-// retrocede.
+// retrocede sin recuperarse.
+//
+// Una líder que se reinicia y conserva la época vuelve con el valor que tenía
+// en disco, hasta 5 s más antiguo, y lo recupera con las peticiones de sus
+// seguidoras (ADR-013). El historial no dice quién se reinició: se cuenta, y
+// solo es una violación si ninguna muestra posterior alcanza el valor anterior.
+// Que no desaparezca lo ya leído lo comprueban I-01 e I-04.
 //
 // Una líder nueva puede declarar al principio un valor menor que el de la
 // anterior: conoce el avance con un mensaje de retraso. Se cuenta, pero no es
@@ -262,16 +268,24 @@ func checkAI04(entries []history.Entry) Property {
 	}
 	sort.SliceStable(marks, func(i, j int) bool { return marks[i].ElapsedUs < marks[j].ElapsedUs })
 	highest, last := map[reign]history.Entry{}, map[tp]history.Entry{}
-	behind := 0
+	behind, recovered := 0, 0
+	pending := map[tp][]Anomaly{} // retrocesos todavía sin recuperar
+	above := map[tp]int64{}       // el valor que hay que alcanzar
 	for _, e := range marks {
 		k := tp{e.Topic, e.Partition}
 		r := reign{k, *e.LeaderEpoch}
 		if h, ok := highest[r]; ok && *e.HighWatermark < *h.HighWatermark {
-			p.Anomalies = append(p.Anomalies, Anomaly{Kind: "hw_regression", Topic: k.topic, Partition: k.partition,
+			above[k] = max(above[k], *h.HighWatermark)
+			pending[k] = append(pending[k], Anomaly{Kind: "hw_regression", Topic: k.topic, Partition: k.partition,
 				Offset: e.HighWatermark, Lines: []int{h.Line, e.Line},
 				Detail: fmt.Sprintf("en la época %d bajó de %d a %d", r.epoch, *h.HighWatermark, *e.HighWatermark)})
 		} else {
 			highest[r] = e
+		}
+		if len(pending[k]) > 0 && *e.HighWatermark >= above[k] {
+			recovered++
+			delete(pending, k)
+			delete(above, k)
 		}
 		if l, ok := last[k]; ok && *l.LeaderEpoch < r.epoch && *e.HighWatermark < *l.HighWatermark {
 			behind++
@@ -280,8 +294,14 @@ func checkAI04(entries []history.Entry) Property {
 			last[k] = e
 		}
 	}
+	for _, a := range pending {
+		p.Anomalies = append(p.Anomalies, a...)
+	}
 	sortAnomalies(p.Anomalies)
 	p.Status = status(p.Anomalies)
 	p.Detail = fmt.Sprintf("%d muestras; %d veces una líder nueva empezó por debajo de la anterior", len(marks), behind)
+	if recovered > 0 {
+		p.Detail += fmt.Sprintf("; %d veces retrocedió sin cambiar de época y se recuperó", recovered)
+	}
 	return p
 }

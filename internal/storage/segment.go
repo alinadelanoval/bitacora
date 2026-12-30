@@ -62,7 +62,7 @@ func createSegment(dir string, base, indexInterval int64) (*Segment, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix, err := createIndex(dir, base, indexInterval)
+	ix, err := newIndex(dir, base, indexInterval)
 	if err != nil {
 		// Un .log sin índice ocuparía el nombre del segmento, y al abrir
 		// parecería un segmento que no sigue al anterior.
@@ -95,7 +95,7 @@ func openSegment(dir string, base, indexInterval int64, verify bool, producers *
 	if err != nil {
 		return nil, recovered{}, err
 	}
-	ix, err := rebuildIndex(dir, base, indexInterval)
+	ix, err := newIndex(dir, base, indexInterval)
 	if err != nil {
 		f.Close()
 		return nil, recovered{}, err

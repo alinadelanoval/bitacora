@@ -320,3 +320,30 @@ func TestRecovery_Kill9WithFrequentRotation_NoCorruptionAndAckedRecordsKept(t *t
 		t.Fatalf("%d segmentos: la prueba no ejercitó la rotación", n)
 	}
 }
+
+// Al truncar se borran el segmento y después su índice. Si el proceso muere
+// entre los dos, queda un índice sin segmento: el log tiene que poder crear
+// otro segmento en ese mismo offset.
+func TestRoll_IndexLeftWithoutItsSegment_WritesContinue(t *testing.T) {
+	dir := t.TempDir()
+	opts := Options{Dir: dir, SegmentBytes: 1} // un lote por segmento
+	l, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendLeader(t, l, 1, "a")
+	appendLeader(t, l, 1, "b")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, segmentFileName(1))); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = Open(opts); err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if base := appendLeader(t, l, 2, "c"); base != 1 {
+		t.Fatalf("offset %d; se esperaba 1", base)
+	}
+}
