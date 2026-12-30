@@ -44,7 +44,13 @@ jobs:
       - name: Run contract tests against the Ray prototype
         run: make contract
 
-      - name: Start three local processes
+      - name: Run contract tests against the native version
+        run: make contract-native
+
+      - name: Run contract tests against the native version with authentication
+        run: make contract-native-auth
+
+      - name: Start five local processes
         run: make cluster
 
       - name: Stop local processes

@@ -114,12 +114,12 @@ make contract-native-auth   # lo mismo con autenticación, perfil completo
 go test ./tests/faults      # caídas, pausas y cortes de red con procesos reales (~4 min)
 ```
 
-**Repetir un experimento,** por ejemplo la caída simultánea del controlador y la
-líder:
+**Repetir un experimento,** por ejemplo la caída simultánea de la líder y una
+seguidora (cerca de un minuto). El veredicto queda en `checker.txt`:
 
 ```sh
 go run ./scripts/experiments/scenario \
-  -scenario scripts/experiments/scenarios/dos-fallos-controlador-y-lider.txt \
+  -scenario scripts/experiments/scenarios/dos-fallos-lider-y-seguidora.txt \
   -workload tools/loadgen/workloads/w5-rf4.json -out evidence/local/prueba
 ```
 

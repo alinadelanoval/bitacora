@@ -132,13 +132,35 @@ considera resultado hasta que se acompaña de evidencia.
 
 ## Trazabilidad
 
-Cada requisito debe enlazarse con la regla de contrato o decisión que lo
-concreta, la historia `BIT-*`, su prueba y, cuando corresponda, el experimento
-que aporta evidencia.
+Cada fila lleva de un requisito a la regla o decisión que lo concreta, a las
+pruebas que lo comprueban y a los experimentos que aportan evidencia. Las historias
+de cada requisito funcional están en su tabla, más arriba. Lo que va entre comillas
+es un apartado del [contrato](contract.md), y las «comprobaciones» son las de
+[`contracttest/`](../contracttest/README.md). Las otras pruebas pueden cubrir más de
+un requisito.
 
-| Requisito | Contrato / decisión | Historia / Issue | Prueba | Experimento / evidencia |
-|---|---|---|---|---|
-| RF-xx / RNF-xx / I-xx | Sección o ADR | BIT-xx / #N | Caso de prueba | EXP-xx / `evidence/...` |
+| Requisito | Contrato / decisión | Prueba | Experimento / evidencia |
+|---|---|---|---|
+| RF-01 | «Operaciones» y «Nombres»; [ADR-003](decisions/ADR-003-nombres-de-tema-y-de-grupo.md), [ADR-008](decisions/ADR-008-creacion-de-temas.md) | Comprobación de `CreateTopic` y `GetMetadata`; `internal/controller/topics_test.go` | — |
+| RF-02 | «Escritura»; [ADR-001](decisions/ADR-001-formato-de-lote-en-el-contrato.md), [ADR-012](decisions/ADR-012-replicacion-por-pull-con-lotes.md) | Comprobación 1; `internal/storage/partition_log_test.go` | I-02 en las 150 ejecuciones de la [campaña](informe/anexos/a-campana.md) |
+| RF-03 | «Lectura»; [ADR-010](decisions/ADR-010-nodos-en-getmetadata.md) | Comprobaciones 2 y 3 | EXP-030 |
+| RF-04 | «Formato del lote»; [ADR-001](decisions/ADR-001-formato-de-lote-en-el-contrato.md), [ADR-006](decisions/ADR-006-recuperacion-del-log-de-metadatos.md), [ADR-021](decisions/ADR-021-truncamiento-por-epoca.md) | `internal/storage/recovery_test.go`: 100 terminaciones con `kill -9`; `tests/faults/raft_test.go` | EXP-005, EXP-031 |
+| RF-05 | «Época de líder»; [ADR-012](decisions/ADR-012-replicacion-por-pull-con-lotes.md), [ADR-013](decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md), [ADR-014](decisions/ADR-014-eleccion-de-lider-al-cercar.md), [ADR-017](decisions/ADR-017-epoca-de-lider-en-produce-y-fetch.md), [ADR-018](decisions/ADR-018-isr-dinamico.md), [ADR-021](decisions/ADR-021-truncamiento-por-epoca.md) | `tests/faults/failover_test.go`, `tests/faults/isr_test.go`, `tests/faults/epoch_test.go`, `tests/faults/truncation_test.go` | EXP-010 a 017, 031 a 033 y 050 a 057. Con tres copias, EXP-054: 6,9 s de mediana |
+| RF-06 | «Grupos de consumidores»; [ADR-016](decisions/ADR-016-coordinador-en-el-controlador.md) | Comprobación 4; `tests/faults/group_consumer_test.go` | EXP-040 |
+| RF-07 | «Grupos de consumidores»; [ADR-002](decisions/ADR-002-reconciliacion-incremental-de-grupos.md), [ADR-016](decisions/ADR-016-coordinador-en-el-controlador.md) | Comprobación 5; `tests/faults/groups_test.go` | EXP-018 (una partición cambia de lector en 1,8 s como mucho), EXP-019 |
+| RF-08 | `ListOffsets` y `ResetGroupOffsets` | Comprobación 3; `cmd/bitacora/reset_test.go` | — |
+| RF-09 | «Identidad de productor» y «Resultado indeterminado»; [ADR-019](decisions/ADR-019-productor-idempotente.md) | Comprobación 7; `internal/storage/producers_test.go`; `tests/faults/idempotence_test.go` | EXP-034, EXP-039 |
+| RF-10 | «Administración y autenticación»; [ADR-009](decisions/ADR-009-autenticacion-por-token.md) | Comprobación 10; `internal/auth/policy_test.go`; `tests/faults/auth_test.go` | EXP-006 |
+| RF-11 | «Errores»; [ADR-020](decisions/ADR-020-limite-de-escrituras-en-espera.md) | Comprobaciones 2, 5, 6 y 10 | EXP-037 |
+| RNF-01 | [ADR-013](decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md) | `internal/storage/recovery_test.go`; `tests/faults/failover_test.go` | I-03 en las ejecuciones con `acks=all`; EXP-017 muestra la pérdida sin el mecanismo |
+| RNF-02 | [ADR-014](decisions/ADR-014-eleccion-de-lider-al-cercar.md) | `tests/faults/failover_test.go` | EXP-054 (tres copias, 6,9 s de mediana), EXP-015 |
+| RNF-03 | — | — | EXP-021: más de 54 000 registros de 1 KiB por segundo con `acks=1`; p99 de 8 a 10 ms con `acks=all` |
+| RNF-04 | [ADR-013](decisions/ADR-013-confirmacion-con-las-replicas-sincronizadas.md), [ADR-021](decisions/ADR-021-truncamiento-por-epoca.md) | `tests/faults/truncation_test.go`, `tests/faults/partition_test.go` | EXP-012, 014 y 033 |
+| RNF-05 | [Registro de decisiones](decisions/README.md), «Observabilidad» | `tests/faults/transitions_test.go`, `tests/faults/status_test.go` | `nodes/` y `metrics/` de cada ejecución |
+| RNF-06 | [Estructura de paquetes](architecture.md) | `make verify` en la integración continua | — |
+| RNF-07 | [Arquitectura sin Ray](informe/2-arquitectura-sin-ray.md) | `go.mod`, sin Ray; `make contract-native` | EXP-053 |
+| RNF-08 | [ADR-009](decisions/ADR-009-autenticacion-por-token.md); [modelo de confianza](confianza.md) | `internal/auth/interceptor_test.go`; `make contract-native-auth` busca tokens en los logs | EXP-006 |
+| RNF-09 | [Normas de evidencia](../evidence/README.md) | `SHA256SUMS` de cada experimento | Todos los experimentos |
 
 ```text
 Requisito → contrato o decisión → Issue → prueba → PR revisado → evidencia
