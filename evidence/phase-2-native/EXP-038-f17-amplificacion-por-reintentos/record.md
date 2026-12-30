@@ -91,6 +91,6 @@ Ninguno nuevo. Como en EXP-031, algunas indeterminadas se agotan en menos de 0,3
 ## Conclusión e incertidumbre
 
 - **Conclusión:** el presupuesto de reintentos acota la amplificación. Durante una caída de casi 6 s, el productor hace como mucho 15 intentos de más en toda la ejecución, frente a unos 38 000 lotes. El coste es convertir en indeterminadas de 1 a 4 escrituras que un reintento sin límite habría podido confirmar.
-- **Límites:** una sola máquina; `RetryBudget: 1` y un máximo de 10 testigos, la configuración de la carga. Con otro presupuesto cambian las cifras, no el mecanismo.
+- **Límites:** una sola máquina; `RetryBudget: 1` y un máximo de 10 testigos, la configuración de la carga. Con otro presupuesto cambian las cifras, no el mecanismo. Añadido el 2026-12-29: no hay ejecuciones sin presupuesto, así que no se sabe cuántos reintentos evita; y la amplificación se calcula sobre todos los lotes de la ejecución, casi todos fuera de la caída.
 - **Incertidumbre restante:** ninguna sobre lo predicho.
 - **Acciones:** ninguna sobre el código.

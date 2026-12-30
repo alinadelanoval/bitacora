@@ -77,6 +77,8 @@ Los tiempos se cuentan desde el comienzo del escenario. Los reintentos son `prod
 | 4 | 57 500 | 1437 | 4,31 | 975 | 57 500 |
 | 5 | 57 400 | 1435 | 4,29 | 956 | 57 400 |
 
+**Nota del 2026-12-29.** El p99 de las ejecuciones 2 a 5 no coincide con `latency_ok.p99_ms` de su `summary.json`, que da 4,17, 4,32, 4,28 y 4,33 ms. Esos son los valores correctos: salen también al recalcularlos con `history.ndjson`. El intervalo del resultado, de 4,2 a 4,3 ms, no cambia.
+
 Los cinco periodos de uso son los del reparto inicial. El primer miembro que entra recibe las tres particiones, suelta dos cuando entran los otros dos, y cada uno acaba con una.
 
 ## Hallazgos no previstos
