@@ -42,18 +42,12 @@ type offsetIndex struct {
 	fileErr  error        // primer fallo al escribir el archivo
 }
 
-func createIndex(dir string, base, interval int64) (*offsetIndex, error) {
-	return newIndex(dir, base, interval, os.O_EXCL)
-}
-
-// rebuildIndex abre el índice de un segmento existente vacío, para
-// reconstruirlo desde el segmento: lo que hubiera en el archivo se descarta.
-func rebuildIndex(dir string, base, interval int64) (*offsetIndex, error) {
-	return newIndex(dir, base, interval, os.O_TRUNC)
-}
-
-func newIndex(dir string, base, interval int64, flag int) (*offsetIndex, error) {
-	f, err := os.OpenFile(filepath.Join(dir, indexFileName(base)), os.O_RDWR|os.O_CREATE|flag, 0o644)
+// newIndex abre vacío el índice de un segmento, nuevo o existente: siempre se
+// reconstruye desde el segmento, así que lo que hubiera en el archivo se
+// descarta. Puede haber uno sin segmento, si el proceso murió mientras borraba
+// los dos (Segment.remove).
+func newIndex(dir string, base, interval int64) (*offsetIndex, error) {
+	f, err := os.OpenFile(filepath.Join(dir, indexFileName(base)), os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return nil, err
 	}
