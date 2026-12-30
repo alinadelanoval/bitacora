@@ -67,7 +67,7 @@ Numeración de la tabla «Conformidad» de [`docs/contract.md`](../docs/contract
 | — | `TestInitProducerID_BasicProfile_IsUnimplemented` | Básico |
 | — | `TestInitProducerID_CompleteProfile_UniquePerRequestAndRepeatable` | Completo |
 | 7 | `TestProduce_RetriedBatchWithProducerID_WrittenOnce` | Completo |
-| 8–9 | Pendientes: llegan con la versión nativa (BIT-61, BIT-63) | Completo |
+| 8–9 | Fuera de esta suite: hay que parar nodos o cambiar de líder, y un cliente no puede hacerlo. Están en `internal/replica/isr_test.go`, `tests/faults/isr_test.go`, `epoch_test.go` y `failover_test.go` | Completo |
 | 10 | `TestAuth_LogOperationsWithoutTheirRole_DeniedWithoutWritingOrReading`, `TestAuth_AdminOperationsWithoutTheirRole_DeniedWithoutCreating`, `TestAuth_GroupOperationsWithoutTheirRole_DeniedWithoutChangingTheGroup`; sin credenciales en los logs: `make contract-native-auth` | Completo |
 
 En la comprobación 10, cada operación pública se llama sin token, con otro
