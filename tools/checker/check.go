@@ -67,13 +67,15 @@ type obs struct {
 // state agrupa el historial por partición.
 type state struct {
 	produces []history.Entry
-	reads    map[tp]map[int64][]obs // todas las lecturas, por offset
-	final    map[tp]map[int64][]obs // solo la lectura final
-	done     map[tp]history.Entry   // final_read_done
+	reads    map[tp]map[int64][]obs  // todas las lecturas, por offset
+	final    map[tp]map[int64][]obs  // solo la lectura final
+	done     map[tp]history.Entry    // final_read_done
+	at       map[tp]map[string][]loc // dónde está cada id en las lecturas finales completas
 }
 
 func index(entries []history.Entry) *state {
-	s := &state{reads: map[tp]map[int64][]obs{}, final: map[tp]map[int64][]obs{}, done: map[tp]history.Entry{}}
+	s := &state{reads: map[tp]map[int64][]obs{}, final: map[tp]map[int64][]obs{}, done: map[tp]history.Entry{},
+		at: map[tp]map[string][]loc{}}
 	add := func(m map[tp]map[int64][]obs, k tp, off int64, o obs) {
 		if m[k] == nil {
 			m[k] = map[int64][]obs{}
@@ -94,6 +96,9 @@ func index(entries []history.Entry) *state {
 		case history.OpFinalReadDone:
 			s.done[k] = e
 		}
+	}
+	for k := range s.done {
+		s.at[k] = s.locations(k)
 	}
 	return s
 }
@@ -281,16 +286,12 @@ func checkI02(s *state) Property {
 			}
 		}
 	}
-	where := map[tp]map[string][]loc{}
-	for k := range s.done {
-		where[k] = s.locations(k)
-	}
 	for _, e := range s.produces {
 		k := tp{e.Topic, e.Partition}
 		if e.Result != history.ResultOK || e.Offset == nil || *e.Offset < 0 || !s.finalComplete(k) {
 			continue
 		}
-		for _, at := range where[k][e.ID] {
+		for _, at := range s.at[k][e.ID] {
 			if at.off != *e.Offset {
 				p.Anomalies = append(p.Anomalies, Anomaly{Kind: "offset_mismatch", Topic: k.topic,
 					Partition: k.partition, Offset: history.Int64(*e.Offset), IDs: []string{e.ID},
@@ -395,28 +396,35 @@ func checkI04(s *state) Property {
 	return p
 }
 
-// checkI08: ningún id aparece más de una vez en la lectura final, y ninguna
-// escritura rechazada (fail) aparece en ella. El generador mínimo envía cada
+// checkI08: cada registro de la lectura final es el efecto de una sola
+// escritura. Ningún id aparece más de una vez, ninguna escritura rechazada
+// (fail) aparece y no hay valores que nadie envió: sería un registro inventado
+// o alterado. El generador mínimo envía cada
 // id una sola vez, y un productor con identidad reintenta sin duplicar: en los
-// dos casos, una repetición es un segundo efecto producido por el sistema. Una escritura rechazada que sí tuvo efecto engaña
-// al cliente: si la reintenta, la duplica (docs/contract.md, «Resultado
-// indeterminado»).
+// dos casos, una repetición es un segundo efecto producido por el sistema. Una
+// escritura rechazada que sí tuvo efecto engaña al cliente: si la reintenta, la
+// duplica (docs/contract.md, «Resultado indeterminado»).
 func checkI08(s *state) Property {
 	p := Property{ID: "I-08", Name: "Reintento seguro", Anomalies: []Anomaly{}}
 	if len(s.done) == 0 {
 		p.Status, p.Detail = NotEvaluable, "no hay lectura final completa"
 		return p
 	}
-	sent := map[string]bool{}
+	type write struct {
+		tp
+		id string
+	}
+	sent, written := map[write]bool{}, map[tp]bool{}
 	for _, e := range s.produces {
-		sent[e.ID] = true
+		k := tp{e.Topic, e.Partition}
+		sent[write{k, e.ID}], written[k] = true, true
 	}
 	for _, e := range s.produces {
 		k := tp{e.Topic, e.Partition}
 		if e.Result != history.ResultFail || !s.finalComplete(k) {
 			continue
 		}
-		if at := s.locations(k)[e.ID]; len(at) > 0 {
+		if at := s.at[k][e.ID]; len(at) > 0 {
 			ls := []int{e.Line}
 			for _, l := range at {
 				ls = append(ls, l.line)
@@ -427,7 +435,7 @@ func checkI08(s *state) Property {
 		}
 	}
 	for _, k := range sortedKeys(s.done) {
-		at := s.locations(k)
+		at := s.at[k]
 		ids := make([]string, 0, len(at))
 		for id := range at {
 			ids = append(ids, id)
@@ -444,7 +452,13 @@ func checkI08(s *state) Property {
 				}
 				ls = append(ls, l.line)
 			}
-			if sent[id] && len(offs) > 1 {
+			// Sin escrituras en la partición, el historial no dice qué se envió.
+			if written[k] && !sent[write{k, id}] {
+				p.Anomalies = append(p.Anomalies, Anomaly{Kind: "unknown_record", Topic: k.topic, Partition: k.partition,
+					Offset: history.Int64(at[id][0].off), IDs: []string{id}, Lines: ls,
+					Detail: "ninguna escritura del historial envió este valor a la partición"})
+			}
+			if sent[write{k, id}] && len(offs) > 1 {
 				p.Anomalies = append(p.Anomalies, Anomaly{Kind: "duplicate", Topic: k.topic, Partition: k.partition,
 					IDs: []string{id}, Lines: ls,
 					Detail: "el mismo id aparece en los offsets " + strings.Join(where, ", ")})

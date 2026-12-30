@@ -213,3 +213,11 @@ func TestCheckI08_FailedWriteAbsent_Verified(t *testing.T) {
 	h := (&hist{}).produce("a", 0, all, ok).produce("b", -1, all, fail).final("a")
 	expect(t, prop(t, h, "I-08"), Verified)
 }
+
+func TestCheckI08_ValueNobodySent_UnknownRecord(t *testing.T) {
+	h := (&hist{}).produce("a", 0, all, ok).final("a", "x")
+	expect(t, prop(t, h, "I-08"), Violated, "unknown_record")
+	// Enviado, pero a otra partición.
+	h.produce("x", 0, all, indet).es[len(h.es)-1].Partition = 1
+	expect(t, prop(t, h, "I-08"), Violated, "unknown_record")
+}
