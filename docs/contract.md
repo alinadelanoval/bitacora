@@ -190,7 +190,8 @@ El servidor debe rechazar el lote sin escribir ningún registro cuando:
 
 - `magic ≠ 2`, la longitud no coincide con los bytes recibidos o el CRC no
   coincide: `ERROR_CODE_CORRUPT_MESSAGE`;
-- `recordCount < 1`, `lastOffsetDelta ≠ recordCount - 1`, `attributes ≠ 0`, o
+- `recordCount < 1` o mayor que los registros que caben en el lote (cada uno
+  ocupa al menos 7 bytes), `lastOffsetDelta ≠ recordCount - 1`, `attributes ≠ 0`, o
   la identidad de productor es parcial (unos campos a `-1` y otros no):
   `ERROR_CODE_INVALID_REQUEST`.
 

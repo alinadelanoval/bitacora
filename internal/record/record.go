@@ -19,6 +19,10 @@ const (
 	HeaderSize = 61
 	// lengthPrefixSize: baseOffset (8) + batchLength (4), lo mínimo para saber cuánto mide un lote.
 	lengthPrefixSize = 12
+	// minRecordSize es lo que ocupa el registro más corto: length, attributes,
+	// timestampDelta, offsetDelta, sin clave, sin valor y sin cabeceras, a un
+	// byte cada uno.
+	minRecordSize = 7
 	// Magic es la versión del formato.
 	Magic = 2
 	// crcStart: el CRC cubre desde attributes hasta el final del lote.
@@ -136,7 +140,13 @@ func ParseHeader(data []byte) (Header, error) {
 	}, nil
 }
 
+// fits indica si en n bytes caben count registros. Se comprueba antes de
+// reservar memoria para ellos: el CRC no protege de un lote que se construyó mal.
+func fits(count int32, n int) bool { return count >= 0 && int(count) <= n/minRecordSize }
+
 // Decode valida versión, longitud y CRC de un lote y devuelve sus registros.
+// Un lote con el CRC correcto puede traer los registros mal formados, porque
+// el servidor no los decodifica al aceptarlo: devuelve ErrCorrupt.
 func Decode(data []byte) (Header, []Record, error) {
 	h, err := ParseHeader(data)
 	if err != nil {
@@ -152,11 +162,14 @@ func Decode(data []byte) (Header, []Record, error) {
 		return h, nil, fmt.Errorf("%w: CRC guardado %08x y calculado %08x", ErrCorrupt, h.CRC, got)
 	}
 
+	if !fits(h.RecordCount, len(data)-HeaderSize) {
+		return h, nil, fmt.Errorf("%w: %d registros en %d bytes", ErrCorrupt, h.RecordCount, len(data)-HeaderSize)
+	}
 	records := make([]Record, 0, h.RecordCount)
 	pos := HeaderSize
-	for range h.RecordCount {
+	for i := range h.RecordCount {
 		length, n := binary.Varint(data[pos:])
-		if n <= 0 || length < 0 || pos+n+int(length) > len(data) {
+		if n <= 0 || length < 1 || length > int64(len(data)-pos-n) {
 			return h, nil, fmt.Errorf("%w: registro fuera del lote", ErrCorrupt)
 		}
 		pos += n
@@ -165,6 +178,9 @@ func Decode(data []byte) (Header, []Record, error) {
 		r, err := decodeRecord(rec[1:], h) // rec[0]: attributes
 		if err != nil {
 			return h, nil, err
+		}
+		if r.Offset != h.BaseOffset+int64(i) {
+			return h, nil, fmt.Errorf("%w: el registro %d trae el offset %d", ErrCorrupt, i, r.Offset)
 		}
 		records = append(records, r)
 		pos = end
@@ -209,7 +225,7 @@ func readField(b []byte) ([]byte, []byte, error) {
 	if length == -1 {
 		return nil, b, nil
 	}
-	if length < 0 || int(length) > len(b) {
+	if length < 0 || length > int64(len(b)) {
 		return nil, nil, fmt.Errorf("%w: campo de %d bytes fuera del registro", ErrCorrupt, length)
 	}
 	return b[:length:length], b[length:], nil
