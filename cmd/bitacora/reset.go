@@ -83,8 +83,11 @@ func resetTarget(fs *flag.FlagSet) (target, error) {
 	return out, nil
 }
 
+// unknownReset avisa de que el cambio pudo hacerse o no.
+const unknownReset = "no se sabe si se fijó: compruébalo con group describe %s\n"
+
 // runGroupReset ejecuta group reset con los flags de args: calcula la posición
-// nueva de cada partición, muestra la tabla y, salvo con --dry-run, la fija.
+// nueva de cada partición, muestra la tabla y, con --execute, la fija.
 func runGroupReset(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		fmt.Fprintln(stderr, "falta el nombre del grupo\n"+usage)
@@ -94,21 +97,28 @@ func runGroupReset(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("bitacora group reset", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	topic := fs.String("topic", "", "tema cuya posición cambia")
-	partition := fs.Int("partition", -1, "una sola partición; por defecto, todas")
+	partition := int32Flag(fs, "partition", -1, 0, "una sola partición; por defecto, todas")
 	fs.Bool("to-earliest", false, "al primer registro que conserva la partición")
 	fs.Bool("to-latest", false, "al high watermark: solo lo que llegue después")
 	fs.Int64("to-offset", 0, "a ese offset")
 	fs.String("to-datetime", "", "al primer registro desde esa fecha, en RFC 3339")
 	fs.Int64("shift-by", 0, "tantos registros después de la posición actual, o antes si es negativo")
 	dryRun := fs.Bool("dry-run", false, "mostrar la posición de antes y de después sin cambiarla")
+	execute := fs.Bool("execute", false, "cambiar la posición")
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del nodo al que preguntar")
 	timeout := fs.Duration("timeout", 10*time.Second, "plazo de la orden")
 	token := tokenFlag(fs)
-	if err := fs.Parse(args); err != nil {
+	if !parseFlags(fs, args, stderr) {
 		return 2
 	}
 	if *topic == "" || *addr == "" {
 		fmt.Fprintln(stderr, "falta --topic o --addr\n"+usage)
+		return 2
+	}
+	// Sin valor por defecto: olvidar la opción no cambia la posición ni hace
+	// creer que se ha cambiado.
+	if *dryRun == *execute {
+		fmt.Fprintln(stderr, "bitacora: hace falta --dry-run, para ver el cambio, o --execute, para hacerlo")
 		return 2
 	}
 	tgt, err := resetTarget(fs)
@@ -118,7 +128,7 @@ func runGroupReset(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	plan, err := planReset(ctx, *addr, *token, group, *topic, int32(*partition), tgt)
+	plan, err := planReset(ctx, *addr, *token, group, *topic, *partition, tgt)
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %v\n", err)
 		return 1
@@ -134,7 +144,9 @@ func runGroupReset(args []string, stdout, stderr io.Writer) int {
 	code, err := applyReset(ctx, plan, *token, group)
 	switch {
 	case err != nil:
-		fmt.Fprintf(stderr, "bitacora: %s: %v\nno se sabe si se fijó: compruébalo con group describe %s\n", group, err, group)
+		fmt.Fprintf(stderr, "bitacora: %s: %v\n"+unknownReset, group, err, group)
+	case code == pb.ErrorCode_ERROR_CODE_REQUEST_TIMED_OUT:
+		fmt.Fprintf(stderr, "bitacora: %s: %s\n"+unknownReset, group, code, group)
 	case code == pb.ErrorCode_ERROR_CODE_NONE:
 		fmt.Fprintf(stdout, "\nposición de %s fijada; el log no cambia\n", group)
 		return 0

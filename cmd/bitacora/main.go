@@ -33,8 +33,8 @@
 // watermark menos lo confirmado.
 //
 // group reset cambia desde dónde volverá a leer un grupo sin consumidores
-// activos. Muestra la posición de cada partición antes y después; con --dry-run,
-// sin cambiarla.
+// activos. Muestra la posición de cada partición antes y después: con --dry-run,
+// sin cambiarla; con --execute, la cambia. Hay que elegir una de las dos.
 //
 // Si el clúster exige autenticación, cada orden envía el token de --token o,
 // si no se da, el de la variable de entorno BITACORA_TOKEN: un token con el
@@ -72,7 +72,7 @@ const usage = `uso:
   bitacora group describe GRUPO --addr host:puerto [--token T]
   bitacora group reset GRUPO --topic TEMA [--partition N]
       --to-earliest | --to-latest | --to-offset N | --to-datetime FECHA | --shift-by N
-      [--dry-run] --addr host:puerto [--token T]
+      --dry-run | --execute --addr host:puerto [--token T]
 
 --token, o la variable BITACORA_TOKEN, es el token si el clúster exige autenticación.`
 
@@ -114,7 +114,7 @@ func runClusterStatus(args []string, stdout, stderr io.Writer) int {
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del nodo al que preguntar")
 	timeout := fs.Duration("timeout", 3*time.Second, "plazo de la consulta")
 	token := tokenFlag(fs)
-	if err := fs.Parse(args); err != nil {
+	if !parseFlags(fs, args, stderr) {
 		return 2
 	}
 	if *addr == "" {

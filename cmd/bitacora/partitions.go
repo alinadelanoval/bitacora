@@ -21,7 +21,7 @@ import (
 func runElect(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("bitacora partitions elect", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	partition := fs.Int("partition", 0, "número de la partición")
+	partition := int32Flag(fs, "partition", 0, 0, "número de la partición")
 	leader := fs.String("leader", "", "nodo que pasa a ser el líder; debe estar en el ISR")
 	addr := fs.String("addr", "", "dirección host:puerto interna (--raft-addr) del controlador")
 	timeout := fs.Duration("timeout", 5*time.Second, "plazo de la orden")
@@ -30,7 +30,7 @@ func runElect(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		topic, args = args[0], args[1:]
 	}
-	if err := fs.Parse(args); err != nil {
+	if !parseFlags(fs, args, stderr) {
 		return 2
 	}
 	if topic == "" || *leader == "" || *addr == "" {
@@ -51,7 +51,7 @@ func runElect(args []string, stdout, stderr io.Writer) int {
 	}
 	defer conn.Close()
 	resp, err := controllerv1.NewControllerClient(conn).ElectLeader(ctx, &controllerv1.ElectLeaderRequest{
-		Topic: topic, Partition: int32(*partition), LeaderId: *leader,
+		Topic: topic, Partition: *partition, LeaderId: *leader,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %s no respondió: %v\n", *addr, err)
