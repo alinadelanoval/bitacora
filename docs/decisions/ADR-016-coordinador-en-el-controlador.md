@@ -1,6 +1,6 @@
 # ADR-016: los grupos los coordina el controlador activo
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-21
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-06, RF-07; I-06, I-07; BIT-70

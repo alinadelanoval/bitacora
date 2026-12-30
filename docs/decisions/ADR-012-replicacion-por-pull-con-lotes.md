@@ -1,6 +1,6 @@
 # ADR-012: replicación de datos por *pull* con los lotes tal como están en disco
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-21
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, RNF-01, AI-03, BIT-60
@@ -79,6 +79,10 @@ productor.
   truncamiento por época, que compara dónde termina cada época en las dos.
 - `lastCaughtUp` se calcula, pero todavía no se usa para sacar réplicas del
   conjunto de sincronizadas.
+
+Los dos límites anteriores los resuelven decisiones posteriores: el
+truncamiento por época, [ADR-021](ADR-021-truncamiento-por-epoca.md), y el ISR
+dinámico, [ADR-018](ADR-018-isr-dinamico.md).
 
 ## Verificación
 

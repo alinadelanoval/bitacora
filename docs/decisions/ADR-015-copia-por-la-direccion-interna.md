@@ -1,6 +1,6 @@
 # ADR-015: la copia entre réplicas usa la dirección interna
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-21
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, RNF-08, BIT-60, BIT-94

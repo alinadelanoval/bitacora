@@ -1,6 +1,6 @@
 # ADR-017: época de líder en `Produce` y `Fetch`
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-22
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, I-03, I-04, AI-05, BIT-63

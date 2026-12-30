@@ -1,6 +1,6 @@
 # ADR-005: cinco nodos en el grupo de metadatos
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-02
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** AI-06, BIT-03, BIT-40

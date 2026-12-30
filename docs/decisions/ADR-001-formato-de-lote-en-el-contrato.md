@@ -1,6 +1,6 @@
 # ADR-001: formato de lote binario para los registros
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-11-07
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-02, RF-04, RF-11; I-05

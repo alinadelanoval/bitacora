@@ -1,6 +1,6 @@
 # ADR-006: recuperación del log de metadatos y arranque sin estado
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-14
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** I-03, I-05, AI-06, BIT-05

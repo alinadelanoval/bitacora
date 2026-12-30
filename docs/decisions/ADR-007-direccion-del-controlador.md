@@ -1,6 +1,6 @@
 # ADR-007: dirección del controlador en NOT_CONTROLLER y estado del controlador
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-18
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, RNF-02, AI-06, BIT-40

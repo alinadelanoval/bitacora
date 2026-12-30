@@ -1,6 +1,6 @@
 # ADR-021: una seguidora trunca por época antes de copiar
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-12-27
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-05, I-01, I-04, AI-05, BIT-64

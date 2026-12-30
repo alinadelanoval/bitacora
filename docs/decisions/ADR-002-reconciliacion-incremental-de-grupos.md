@@ -1,6 +1,6 @@
 # ADR-002: reconciliación incremental de las asignaciones de grupo
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 2026-11-11
 - **Responsables:** equipo de Bitácora
 - **Requisitos / historias relacionados:** RF-06, RF-07; I-06, I-07
