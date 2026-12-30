@@ -94,6 +94,8 @@ El ritmo cuenta registros de 1 KiB. Las latencias son de peticiones, cada una co
 
 **Por qué fallan las predicciones 1 y 2.** Los rangos salían de tres ensayos por nivel que dieron la mitad del ritmo. No se sabe por qué: los ensayos no declaran su máquina ni su disco, y no se han repetido aquí. La lección es que un rango de rendimiento solo vale para la máquina en la que se midió.
 
+**Añadido el 2026-12-29:** los ensayos se hicieron en un Intel Core i7-9750H, 12 hilos, 7,5 GiB de memoria y Linux. Es otra máquina, lo que puede explicar la diferencia; no se ha comprobado repitiéndolos.
+
 ## Hallazgos no previstos
 
 - **Cambiar de segmento detiene la partición unos 200 ms con `acks=all`.** Todas las peticiones lentas que no son del arranque caen cerca de los offsets 64 100, 128 200, 192 300 y siguientes, que es donde se llenan 64 MB. Antes de empezar otro segmento, cada réplica fuerza el anterior al disco (`fsync`), y la confirmación espera a la más lenta. Con `acks=1` no pasa de 187 ms. A este ritmo ocurre cada 5 s en cada partición.

@@ -2,7 +2,7 @@
 
 Reglas de los grupos de consumidores, acordes con
 [`docs/contract.md`](../../docs/contract.md#grupos-de-consumidores) y
-[ADR-002](../../docs/decisions/ADR-002-reconciliacion-incremental.md):
+[ADR-002](../../docs/decisions/ADR-002-reconciliacion-incremental-de-grupos.md):
 
 - `assign.go`: el reparto `range`. Los casos de `testdata/range_cases.json` son
   los mismos que comprueba el prototipo.
