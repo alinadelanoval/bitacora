@@ -42,6 +42,24 @@ puede ir algo atrasada; la tabla de réplicas, con el estado de cada nodo en el
 momento en que responde.
 
 ```sh
+bitacora produce pedidos --addr 127.0.0.1:9101,127.0.0.1:9102
+bitacora consume pedidos --group facturacion --addr 127.0.0.1:9101,127.0.0.1:9102
+```
+
+- `produce` publica cada línea de la entrada, espera a que la confirmen todas las
+  réplicas sincronizadas y muestra su partición y su offset. `--key` pone la
+  misma clave a todos los mensajes; con `--key-separator :`, la línea
+  `ana: hola` tiene la clave `ana`. Si algún mensaje queda sin confirmar, sigue
+  con los demás y termina con el código 1. Necesita un token del rol `producer`.
+- `consume` entra en el grupo y muestra lo que recibe, y qué particiones toma y
+  deja, hasta Ctrl+C o hasta `--max N` mensajes. Un grupo nuevo empieza por el
+  principio. Al salir confirma su posición. Necesita un token del rol `consumer`.
+
+Con varias direcciones en `--addr`, las dos funcionan aunque alguno de esos nodos
+esté caído. Para probar en local, [`./bit write` y
+`./bit read`](../../docs/pruebas-manuales.md) ponen las direcciones y el token.
+
+```sh
 bitacora group describe facturacion --addr 127.0.0.1:7101
 ```
 

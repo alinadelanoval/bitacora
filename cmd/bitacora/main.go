@@ -21,6 +21,10 @@
 // mismo --request-id no crea un segundo tema. list y describe muestran los
 // metadatos tal como los ve el nodo que responde.
 //
+// produce publica cada línea de la entrada y muestra dónde quedó confirmada.
+// consume entra en un grupo y muestra lo que recibe hasta Ctrl+C. Los dos
+// admiten varias direcciones en --addr y siguen funcionando si cae un nodo.
+//
 // partitions elect pide al controlador, en su puerto interno, que la
 // partición pase a tener por líder el nodo de --leader, que debe estar en su
 // ISR. El epoch de líder sube en uno y cada nodo cambia el rol de su réplica
@@ -68,6 +72,8 @@ const usage = `uso:
   bitacora topics create TEMA [--partitions N] [--replication-factor N] [--request-id ID] --addr host:puerto [--token T]
   bitacora topics list --addr host:puerto [--token T]
   bitacora topics describe TEMA --addr host:puerto [--token T]
+  bitacora produce TEMA [--key CLAVE | --key-separator S] --addr host:puerto[,…] [--token T]
+  bitacora consume TEMA --group GRUPO [--max N] --addr host:puerto[,…] [--token T]
   bitacora partitions elect TEMA --partition N --leader NODO --addr host:puerto [--token T]
   bitacora group describe GRUPO --addr host:puerto [--token T]
   bitacora group reset GRUPO --topic TEMA [--partition N]
@@ -93,6 +99,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		case "create", "list", "describe":
 			return runTopics(args[1], args[2:], stdout, stderr)
 		}
+	}
+	if len(args) >= 1 && (args[0] == "produce" || args[0] == "consume") {
+		ctx, stop := untilInterrupted()
+		defer stop()
+		if args[0] == "produce" {
+			return runProduce(ctx, args[1:], os.Stdin, stdout, stderr)
+		}
+		return runConsume(ctx, args[1:], stdout, stderr)
 	}
 	if len(args) >= 2 && args[0] == "partitions" && args[1] == "elect" {
 		return runElect(args[2:], stdout, stderr)
