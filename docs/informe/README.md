@@ -75,3 +75,9 @@ sirven para consultar un detalle.
   los `EXP-NNN`, los experimentos de [`../../evidence/`](../../evidence/README.md), y
   los `ADR-NNN`, las decisiones de [`../decisions/`](../decisions/README.md).
 - Los nombres de operaciones y errores son los del [contrato](../contract.md).
+
+## Uso de inteligencia artificial
+
+El proyecto se hizo con ayuda de inteligencia artificial. La
+[declaración](../../AI_USE.yaml) dice qué herramienta se usó, en qué actividades y
+cómo se comprobó el resultado.

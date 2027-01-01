@@ -7,8 +7,12 @@ usa quien prueba; nada del sistema depende de ella.
 """
 
 import contextlib
+import datetime
+import inspect
 import io
+import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -22,10 +26,15 @@ sys.dont_write_bytecode = True
 
 import cluster  # noqa: E402
 
-CLI = ROOT / "data" / "dev" / "bitacora"
+BIN = ROOT / "data" / "dev"
+CLI = BIN / "bitacora"
+SCENARIOS = ROOT / "scripts" / "experiments" / "scenarios"
+WORKLOADS = ROOT / "tools" / "loadgen" / "workloads"
+RESULTS = ROOT / "evidence" / "local"
 TOPIC = "pedidos"
 GROUP = "demo"
 PARTITIONS = 3
+COPIES = 4
 
 # orden: (argumentos, resumen, explicación)
 HELP = {
@@ -44,9 +53,43 @@ HELP = {
     "status": (
         "",
         "muestra nodos, líderes y retraso del grupo",
+        "Para tenerlo siempre a la vista, ./bit watch.\n\n"
         "Tres tablas: los nodos, con su proceso; las particiones, con su líder, su época y\n"
         "sus réplicas sincronizadas (ISR); y el grupo «demo», con lo que le falta por leer.\n"
         "Tras matar un nodo, tarda unos 6 s en salir como «cercado».",
+    ),
+    "watch": ("", "lo mismo, actualizado cada segundo", "Se termina con Ctrl+C. Déjalo en una terminal mientras provocas fallos en otra."),
+    "log": (
+        "[NODO]",
+        "cuenta en directo lo que decide el clúster",
+        "Cambios de líder y de ISR, nodos cercados, controlador nuevo, entradas y salidas\n"
+        "de los grupos: lo importante del registro de los cinco nodos, en orden. Con NODO,\n"
+        "solo lo de ese. Se termina con Ctrl+C.\n\n"
+        "  ./bit log\n"
+        "  ./bit log 2\n\n"
+        "El registro completo de cada nodo está en data/dev/cluster/n1.log.",
+    ),
+    "topics": ("", "lista los temas", "Con sus particiones y sus copias."),
+    "new": (
+        "TEMA [particiones]",
+        "crea un tema, con 3 particiones si no se dice otra cosa",
+        "Cada partición tiene 4 copias, para aguantar dos nodos caídos.\n\n"
+        "  ./bit new ventas\n"
+        "  ./bit new ventas 6",
+    ),
+    "show": (
+        "[tema]",
+        "detalle de un tema: cada copia, en cada nodo",
+        "Por cada copia, su papel, su época, hasta dónde llega su log (LEO) y hasta dónde\n"
+        "está confirmado (HW). Sirve para ver que las copias se igualan tras un fallo.",
+    ),
+    "move": (
+        "NODO [partición]",
+        "pasa el liderazgo de una partición de pedidos a otro nodo",
+        "Sin partición, la 0. El nodo debe estar en su ISR. La época sube en uno y los\n"
+        "clientes encuentran a la líder nueva solos.\n\n"
+        "  ./bit move 3\n"
+        "  ./bit move 3 1",
     ),
     "write": (
         "[tema]",
@@ -55,41 +98,143 @@ HELP = {
         "«clave: mensaje», los mensajes de una clave van siempre a la misma partición y\n"
         "conservan su orden. Se termina con Ctrl+D o Ctrl+C.\n\n"
         "  ./bit write\n"
+        "  ./bit write --count 100\n"
+        "  ./bit write ventas --key ana --message hola\n"
         "  ana: primer pedido",
     ),
     "read": (
-        "[grupo]",
+        "[grupo] [tema]",
         "lee mensajes; en varias terminales, se reparten",
         "Entra en el grupo «demo», o en el que se diga, y muestra lo que llega. Dos\n"
         "terminales con el mismo grupo se reparten las particiones; un grupo nuevo lo lee\n"
         "todo desde el principio. Se termina con Ctrl+C.\n\n"
         "  ./bit read          grupo demo\n"
-        "  ./bit read otro     otro grupo: lo lee todo otra vez",
+        "  ./bit read otro     otro grupo: lo lee todo otra vez\n"
+        "  ./bit read demo ventas",
+    ),
+    "group": ("[grupo]", "miembros, reparto y retraso de un grupo", "Sin grupo, «demo»."),
+    "rewind": (
+        "[desde] [grupo]",
+        "hace que un grupo vuelva a leer",
+        "Cierra antes los ./bit read de ese grupo. «desde» puede ser:\n\n"
+        "  ./bit rewind         desde el principio\n"
+        "  ./bit rewind 5m      lo de los últimos 5 minutos (también 30s, 2h)\n"
+        "  ./bit rewind 10:30   desde esa hora de hoy\n"
+        "  ./bit rewind end     se salta todo lo pendiente\n"
+        "  ./bit rewind --shift -2 --dry-run\n\n"
+        "Muestra la posición de antes y la de después. Los mensajes no cambian: solo\n"
+        "desde dónde se leen.",
     ),
     "kill": (
-        "NODO",
+        "NODO...",
         "mata un nodo de golpe (kill -9)",
         "NODO es un número del 1 al 5, «leader» (el líder de la partición 0 de pedidos) o\n"
         "«controller» (el controlador).\n\n"
         "  ./bit kill 2\n"
-        "  ./bit kill leader",
+        "  ./bit kill 2 3\n"
+        "  ./bit kill leader\n"
+        "  ./bit kill leader --partition 2",
     ),
     "pause": (
-        "NODO",
+        "NODO...",
         "congela un nodo: sigue vivo, pero no responde",
         "Como kill, pero el proceso queda detenido (SIGSTOP). Es el fallo más difícil de\n"
         "detectar: acepta conexiones y no contesta.\n\n"
         "  ./bit pause leader",
     ),
     "back": (
-        "[NODO]",
+        "[NODO...]",
         "devuelve un nodo parado o congelado; sin NODO, todos",
         "Vuelve a arrancar el que se mató y reanuda el que se congeló, con los datos que\n"
         "tenía.\n\n"
         "  ./bit back 2\n"
         "  ./bit back",
     ),
+    "load": (
+        "[segundos]",
+        "carga de verdad y veredicto: ¿se perdió algo?",
+        "Cuatro escritores y tres lectores durante 20 s, o los que digas, sobre el clúster\n"
+        "en marcha. Anota cada operación y al final comprueba las garantías una a una.\n"
+        "Mientras corre, provoca fallos en otra terminal:\n\n"
+        "  ./bit load 40\n"
+        "  ./bit load 60 --writers 8 --partitions 6 --acks leader\n"
+        "  ./bit kill leader     (en otra terminal)\n\n"
+        "«verified» es que la garantía se cumplió; «violated», que no; «not_evaluable»,\n"
+        "que esta carga no permite comprobarla.",
+    ),
+    "scenario": (
+        "[número]",
+        "fallos preparados, también de red; sin número, la lista",
+        "Arranca un clúster aparte, con su propia carga, provoca los fallos del escenario y\n"
+        "da el veredicto. Dura cerca de un minuto y no toca el clúster de ./bit up. Es la\n"
+        "forma de probar cortes de red, que a mano no se pueden provocar.\n\n"
+        "  ./bit scenario        la lista\n"
+        "  ./bit scenario 5\n"
+        "  ./bit scenario mio.txt    uno propio; los pasos, en scripts/experiments/README.md",
+    ),
+    "auth": (
+        "",
+        "comprueba que cada rol solo puede hacer lo suyo",
+        "Intenta crear temas y escribir sin token, con uno falso y con el de otro rol, y\n"
+        "muestra que se rechaza.",
+    ),
+    "check": (
+        "[all]",
+        "pasa las pruebas del contrato (1 min); all, todas (10 min)",
+        "  ./bit check       la suite del contrato contra cinco nodos nuevos\n"
+        "  ./bit check all   lo mismo que la CI: compilación, todas las pruebas y el prototipo\n\n"
+        "No toca el clúster de ./bit up.",
+    ),
+    "cli": (
+        "...",
+        "la CLI completa, con la dirección y el token puestos",
+        "Para lo que no cubran las órdenes cortas. Sin nada más, muestra su uso.\n\n"
+        "  ./bit cli topics describe pedidos\n"
+        "  ./bit cli group reset demo --topic pedidos --to-offset 3 --dry-run",
+    ),
     "help": ("[orden]", "esta ayuda, o la de una orden", "  ./bit help kill"),
+}
+
+
+# Opciones de cada orden: todas son opcionales. El valor por defecto es el de la
+# función que la atiende.
+OPTIONS = {
+    "up": {"partitions": "particiones del tema pedidos, si se crea ahora", "copies": "copias de cada partición"},
+    "fresh": {"partitions": "particiones del tema pedidos", "copies": "copias de cada partición"},
+    "status": {"topic": "tema que se muestra", "group": "grupo que se muestra"},
+    "watch": {"topic": "tema que se muestra", "group": "grupo que se muestra", "every": "segundos entre vistas"},
+    "new": {"copies": "copias de cada partición"},
+    "move": {"topic": "tema de la partición"},
+    "write": {
+        "key": "clave de todos los mensajes",
+        "acks": "confirmación: all (todas las copias sincronizadas), leader o none",
+        "message": "envía solo este mensaje, sin abrir el modo interactivo",
+        "count": "envía N mensajes de prueba numerados",
+    },
+    "read": {"max": "termina tras N mensajes", "latest": "un grupo nuevo lee solo lo que llegue después"},
+    "rewind": {
+        "topic": "tema cuya posición cambia",
+        "partition": "solo esa partición; por defecto, todas",
+        "offset": "a ese offset, en vez de «desde»",
+        "shift": "N mensajes adelante, o atrás si es negativo, en vez de «desde»",
+        "dry-run": "enseña el cambio sin hacerlo",
+    },
+    "kill": {"topic": "tema en el que se busca a leader", "partition": "partición en la que se busca a leader"},
+    "pause": {"topic": "tema en el que se busca a leader", "partition": "partición en la que se busca a leader"},
+    "load": {
+        "writers": "escritores a la vez",
+        "readers": "lectores del grupo; 0, ninguno",
+        "partitions": "particiones del tema",
+        "copies": "copias de cada partición",
+        "acks": "confirmación: all, leader o none",
+        "size": "bytes de cada mensaje; 0, solo su identificador",
+    },
+    "scenario": {
+        "seconds": "duración de la carga; debe cubrir los fallos",
+        "acks": "confirmación: all, leader o none",
+        "workload": "carga: un nombre de tools/loadgen/workloads/",
+        "node-args": "opciones de bitacorad para todos los nodos, entre comillas",
+    },
 }
 
 
@@ -102,21 +247,32 @@ def usage(name: str = "") -> None:
         raise Failure(f"no existe la orden «{name}»; ./bit help las muestra todas")
     if name:
         args, summary, detail = HELP[name]
-        print(f"./bit {name} {args}".rstrip() + f"\n{summary}\n\n{detail}")
+        options = OPTIONS.get(name, {})
+        print(f"./bit {name} {args}".rstrip() + (" [opciones]" if options else "") + f"\n{summary}\n\n{detail}")
+        if options:
+            print("\nOpciones:")
+        for option, text in options.items():
+            default = option_defaults(name)[option]
+            value = "" if default is False else " " + ("N" if isinstance(default, int) or default is None else "X")
+            shown = f" (por defecto, {default})" if default not in (None, False, "") else ""
+            print(f"  {'--' + option + value:<18}{text}{shown}")
         return
     print("Uso: ./bit ORDEN\n")
     sections = (
-        ("Clúster", ("up", "status", "down", "fresh")),
-        ("Mensajes", ("write", "read")),
-        ("Fallos", ("kill", "pause", "back")),
-        ("Ayuda", ("help",)),
+        ("Clúster", ("up", "status", "watch", "log", "down", "fresh")),
+        ("Mensajes", ("write", "read", "group", "rewind")),
+        ("Temas", ("topics", "new", "show", "move")),
+        ("Fallos", ("kill", "pause", "back", "scenario")),
+        ("Comprobar", ("load", "auth", "check")),
+        ("Y además", ("cli", "help")),
     )
     for title, names in sections:
         print(title)
         for n in names:
-            print(f"  {n + ' ' + HELP[n][0]:<14}{HELP[n][1]}")
+            print(f"  {n + ' ' + HELP[n][0]:<24}{HELP[n][1]}")
         print()
     print("Para empezar: ./bit up, y en dos terminales, ./bit read y ./bit write.")
+    print("Casi todas admiten opciones, que nunca hacen falta: ./bit help load")
     print("NODO es 1 a 5, leader o controller. Pruebas paso a paso: docs/pruebas-manuales.md")
 
 
@@ -150,33 +306,37 @@ def ask(*args: str, internal: bool = False) -> str:
     raise Failure(error)
 
 
-def partitions(topic: str) -> str:
+def create_topic(topic: str, count: int, copies: int) -> None:
+    ask("topics", "create", topic, "--partitions", str(count), "--replication-factor", str(copies))
+
+
+def partition_table(topic: str) -> str:
     """La tabla de particiones de topics describe, sin la de réplicas."""
     return ask("topics", "describe", topic).split("\n\n")[0]
 
 
-def build() -> None:
+def build(*tools: str) -> None:
     if not shutil.which("go"):
         raise Failure("falta Go; la preparación está en el README, «Entorno local»")
     if not (ROOT / "gen" / "go").is_dir():
         raise Failure("falta el código generado: make buf-install y make proto (README, «Entorno local»)")
-    CLI.parent.mkdir(parents=True, exist_ok=True)
+    BIN.mkdir(parents=True, exist_ok=True)
     print("compilando…")
-    if subprocess.run(["go", "build", "-o", f"{CLI.parent}/", "./cmd/bitacorad", "./cmd/bitacora"], cwd=ROOT).returncode:
+    if subprocess.run(["go", "build", "-o", f"{BIN}/", *tools], cwd=ROOT).returncode:
         raise Failure("no compila")
 
 
-def up() -> None:
+def up(*, partitions: int = PARTITIONS, copies: int = COPIES) -> None:
     if any(state != "down" for state in cluster.node_states().values()):
         raise Failure("ya está en marcha; ./bit back devuelve los nodos que falten y ./bit down los para")
-    build()
+    build("./cmd/bitacorad", "./cmd/bitacora")
     print("arrancando n1 a n5…")
     with contextlib.redirect_stdout(io.StringIO()):
         cluster.start_cluster()
     # Los metadatos de un nodo recién arrancado pueden ir atrasados: que el tema
     # ya exista no es un error.
     try:
-        ask("topics", "create", TOPIC, "--partitions", str(PARTITIONS))
+        create_topic(TOPIC, partitions, copies)
     except Failure as failure:
         if "TOPIC_ALREADY_EXISTS" not in str(failure):
             raise
@@ -189,51 +349,232 @@ def down() -> None:
     print("nodos parados; los datos se conservan")
 
 
-def fresh() -> None:
+def fresh(*, partitions: int = PARTITIONS, copies: int = COPIES) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         cluster.stop_cluster()
     shutil.rmtree(cluster.STATE_DIR, ignore_errors=True)
     print("datos borrados")
-    up()
+    up(partitions=partitions, copies=copies)
 
 
-def status() -> None:
+def status(*, topic: str = TOPIC, group: str = GROUP) -> None:
     names = {"running": "en marcha", "paused": "congelado", "down": "parado"}
     states = cluster.node_states()
     require_up()
     print("PROCESOS  " + "  ".join(f"{n}: {names[s]}" for n, s in states.items()) + "\n")
     print(ask("cluster", "status", internal=True))
-    print(partitions(TOPIC) + "\n")
-    print(f"GRUPO {GROUP}\n" + ask("group", "describe", GROUP, internal=True).strip())
+    print(partition_table(topic) + "\n")
+    show_group(group)
 
 
-def client(role: str, *args: str) -> int:
+def watch(*, topic: str = TOPIC, group: str = GROUP, every: int = 1) -> None:
+    require_up()
+    with contextlib.suppress(KeyboardInterrupt):
+        while True:
+            text = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(text):
+                    status(topic=topic, group=group)
+            except Failure as failure:
+                text.write(f"\n{failure}\n")
+            # Se pinta de una vez, para que no parpadee.
+            print("\033[H\033[2J" + f"{time.strftime('%H:%M:%S')}   Ctrl+C termina\n\n" + text.getvalue(), flush=True)
+            time.sleep(every)
+    print()
+
+
+# Sucesos que cuenta ./bit log. Varios nodos anotan el mismo; se toma el del
+# nodo que lo decide.
+def parts(e: dict) -> str:
+    return ", ".join(f"{p['topic']}-{p['partition']}" for p in e.get("partitions") or []) or "ninguna"
+
+
+EVENTS = {
+    "controller_started": lambda e: f"{e['node']} es el controlador (término {e['term']})",
+    "controller_stopped": lambda e: f"{e['node']} deja de ser el controlador",
+    "broker_fenced": lambda e: f"{e['broker']} cercado: {e['silent_ms'] / 1000:.0f} s sin dar señales",
+    "broker_unfenced": lambda e: f"{e['broker']} disponible",
+    "leader_changed": lambda e: f"{e['topic']}-{e['partition']}: líder {e['from'] or 'ninguna'} → {e['leader'] or 'ninguna'}"
+    f" (época {e['leader_epoch']})",
+    "leader_elected": lambda e: f"{e['topic']}-{e['partition']}: líder {e['leader']}, elegida a mano (época {e['leader_epoch']})",
+    "denied": lambda e: f"rechazado {e['method'].rsplit('/', 1)[1]}: {e.get('principal') or 'sin identificar'}",
+    "overload_started": lambda e: f"{e['node']} sobrecargado: rechaza escrituras",
+    "overload_ended": lambda e: f"{e['node']} vuelve a aceptar escrituras",
+    "isr_shrunk": lambda e: f"{e['topic']}-{e['partition']}: el ISR baja a {','.join(e['isr'])}",
+    "isr_changed": lambda e: f"{e['topic']}-{e['partition']}: el ISR pasa a {','.join(e['isr'])}",
+    "log_truncated": lambda e: f"{e['topic']}-{e['partition']}: {e['node']} descarta de su copia lo no confirmado,"
+    f" del offset {e['to']} al {e['from']}",
+    "topic_created": lambda e: f"tema {e['topic']} creado: {e['partitions']} particiones, {e['replication_factor']} copias",
+    "member_joined": lambda e: f"grupo {e['group']}: entra {e['member']}",
+    "member_left": lambda e: f"grupo {e['group']}: sale {e['member']}",
+    "member_expelled": lambda e: f"grupo {e['group']}: expulsado {e['member']}, sin dar señales",
+    "assignment_changed": lambda e: f"grupo {e['group']}: {e['member']} lee {parts(e)}",
+}
+
+
+def event_line(raw: bytes) -> tuple[str, str] | None:
+    """La hora y el texto de una línea del registro, o None si no se cuenta."""
+    try:
+        e = json.loads(raw)
+        text = EVENTS[e["event"]](e)
+    except (ValueError, KeyError, TypeError):
+        return None
+    return e["time"], f"{e['time'][11:19]}  {e['node']}  {text}"
+
+
+def log(name: str = "") -> None:
+    nodes = [resolve(name)] if name else list(cluster.NODES)
+    files = [path.open("rb") for n in nodes if (path := cluster.STATE_DIR / f"{n}.log").exists()]
+    if not files:
+        raise Failure("todavía no hay registros; arranca los nodos con ./bit up")
+
+    def new_events() -> list[str]:
+        events = []
+        for f in files:
+            while line := f.readline():
+                if not line.endswith(b"\n"):  # a medio escribir: se lee entera la próxima vez
+                    f.seek(-len(line), os.SEEK_CUR)
+                    break
+                if event := event_line(line):
+                    events.append(event)
+        return [text for _, text in sorted(events)]
+
+    print("HORA      NODO  SUCESO   (Ctrl+C termina)")
+    print("\n".join(new_events()[-15:]))
+    with contextlib.suppress(KeyboardInterrupt):
+        while True:
+            time.sleep(0.3)
+            for text in new_events():
+                print(text)
+    print()
+
+
+def topics() -> None:
+    print(ask("topics", "list").rstrip())
+
+
+def new(topic: str, count: str = str(PARTITIONS), *, copies: int = COPIES) -> None:
+    if not count.isdecimal() or not 1 <= int(count) <= 1000:
+        raise Failure("las particiones son un número de 1 a 1000")
+    try:
+        create_topic(topic, int(count), copies)
+    except Failure as failure:
+        if "TOPIC_ALREADY_EXISTS" in str(failure):
+            raise Failure(f"el tema «{topic}» ya existe; ./bit show {topic}") from None
+        if "INVALID_REQUEST" in str(failure):
+            raise Failure("nombre no válido: letras sin tilde, números, punto, guion y guion bajo") from None
+        raise
+    print(f"tema «{topic}» creado. Ahora: ./bit write {topic} y ./bit read {GROUP} {topic}")
+
+
+def show(topic: str = TOPIC) -> None:
+    print(ask("topics", "describe", topic).rstrip())
+
+
+def move(name: str, partition: str = "0", *, topic: str = TOPIC) -> None:
+    node = resolve(name)
+    controller = resolve("controller")
+    addr = cluster.raft_addr(cluster.NODES.index(controller))
+    done = subprocess.run(
+        [CLI, "partitions", "elect", topic, "--partition", partition, "--leader", node, "--addr", addr],
+        env=environment("admin"), capture_output=True, text=True,
+    )
+    if done.returncode:
+        raise Failure(f"{done.stderr.strip()}\n{node} tiene que estar en el ISR de la partición: ./bit status")
+    print(done.stdout.strip())
+
+
+def show_group(name: str = GROUP) -> None:
+    print(f"GRUPO {name}\n" + ask("group", "describe", name, internal=True).strip())
+
+
+def is_moment(text: str) -> bool:
+    return text in ("start", "end") or text[:1].isdigit()
+
+
+def rewind_target(since: str) -> list[str]:
+    """La opción de group reset que corresponde a start, end, 5m o 10:30."""
+    if since in ("start", "end"):
+        return ["--to-earliest" if since == "start" else "--to-latest"]
+    now = datetime.datetime.now().astimezone()
+    if match := re.fullmatch(r"(\d{1,6})([smh])", since):
+        when = now - datetime.timedelta(seconds=int(match[1]) * {"s": 1, "m": 60, "h": 3600}[match[2]])
+    elif match := re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", since):
+        when = now.replace(hour=int(match[1]), minute=int(match[2]), second=0)
+    else:
+        raise Failure(f"no entiendo «{since}»: start, end, 5m o 10:30 (./bit help rewind)")
+    return ["--to-datetime", when.isoformat(timespec="seconds")]
+
+
+def rewind(
+    since: str = "", name: str = "", *, topic: str = TOPIC, partition: int | None = None,
+    offset: int | None = None, shift: int | None = None, dry_run: bool = False,
+) -> None:
+    # «./bit rewind otro»: con una sola palabra que no es un momento, es el grupo.
+    targets = [["--to-offset", str(offset)]] * (offset is not None) + [["--shift-by", str(shift)]] * (shift is not None)
+    if since and not name and not is_moment(since):
+        since, name = "", since
+    name = name or GROUP
+    if since or not targets:
+        targets.append(rewind_target(since or "start"))
+    if len(targets) > 1:
+        raise Failure("elige una sola forma: «desde», --offset o --shift")
+    extra = targets[0] + (["--partition", str(partition)] if partition is not None else [])
+    try:
+        print(ask("group", "reset", name, "--topic", topic, *extra,
+                  "--dry-run" if dry_run else "--execute", internal=True).rstrip())
+    except Failure as failure:
+        if "GROUP_NOT_EMPTY" in str(failure):
+            raise Failure(f"el grupo «{name}» tiene lectores: cierra sus ./bit read con Ctrl+C y repite") from None
+        raise
+    if not dry_run:
+        print(f"\nAhora: ./bit read {name}" + (f" {topic}" if topic != TOPIC else ""))
+
+
+def client(role: str, *args: str, text: str | None = None) -> int:
     """Una orden interactiva de la CLI, con todos los nodos que responden por delante."""
     live = require_up()
     order = live + [i for i in range(len(cluster.NODES)) if i not in live]
     addrs = ",".join(cluster.client_addr(i) for i in order)
-    process = subprocess.Popen([CLI, *args, "--addr", addrs], env=environment(role))
+    process = subprocess.Popen(
+        [CLI, *args, "--addr", addrs], env=environment(role), stdin=None if text is None else subprocess.PIPE, text=True
+    )
     # Ctrl+C llega también a la CLI, que sale del grupo antes de terminar.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    if text is not None:
+        process.communicate(text)
     return process.wait()
 
 
-def write(topic: str = TOPIC) -> int:
+def write(topic: str = TOPIC, *, key: str = "", acks: str = "all", message: str = "", count: int = 0) -> int:
     require_up()
+    args = ["produce", topic, "--acks", acks] + (["--key", key] if key else ["--key-separator", ":"])
+    if message or count:
+        text = f"{message}\n" if message else "".join(f"mensaje {i}\n" for i in range(1, count + 1))
+        return client("producer", *args, text=text)
     print(f"escribe en «{topic}»: una línea, un mensaje; «clave: mensaje» para fijar la partición. Ctrl+D termina.")
-    return client("producer", "produce", topic, "--key-separator", ":")
+    return client("producer", *args)
 
 
-def read(group: str = GROUP) -> int:
+def read(name: str = GROUP, topic: str = TOPIC, *, max: int = 0, latest: bool = False) -> int:
     require_up()
-    print(f"leyendo «{TOPIC}» en el grupo «{group}». Ctrl+C termina.")
-    return client("consumer", "consume", TOPIC, "--group", group)
+    extra = (["--max", str(max)] if max else []) + (["--latest"] if latest else [])
+    print(f"leyendo «{topic}» en el grupo «{name}». Ctrl+C termina.")
+    return client("consumer", "consume", topic, "--group", name, *extra)
 
 
-def resolve(name: str) -> str:
+def leader_of(topic: str, partition: int) -> str:
+    rows = [line.split() for line in partition_table(topic).splitlines()[1:]]
+    leader = next((row[2] for row in rows if row[1] == str(partition)), None)
+    if leader not in cluster.NODES:
+        raise Failure(f"{topic}-{partition} no existe o ahora no tiene líder")
+    return leader
+
+
+def resolve(name: str, topic: str = TOPIC, partition: int = 0) -> str:
     """El nodo que nombra name: 1 a 5, n1 a n5, leader o controller."""
     if name == "leader":
-        return partitions(TOPIC).splitlines()[1].split()[2]
+        return leader_of(topic, partition)
     if name == "controller":
         node = ask("cluster", "status", internal=True).split("controlador: ")[1].split()[0]
         if node not in cluster.NODES:
@@ -245,25 +586,31 @@ def resolve(name: str) -> str:
     return node
 
 
-def kill(name: str) -> None:
-    node = resolve(name)
-    cluster.signal_node(node, signal.SIGKILL)
-    print(f"{node} muerto. Los demás tardan unos 6 s en darlo por caído; vuelve con ./bit back {node[1:]}")
+def strike(names: tuple[str, ...], number: signal.Signals, result: str, topic: str, partition: int) -> None:
+    # Se resuelven todos antes: matar a la líder cambiaría quién es «leader».
+    nodes = list(dict.fromkeys(resolve(n, topic, partition) for n in names))
+    for node in nodes:
+        cluster.signal_node(node, number)
+    print(f"{', '.join(nodes)}: {result}. Los demás tardan unos 6 s en darlo por caído; vuelve con ./bit back")
+    if len(answering()) < 3:
+        print("quedan menos de tres nodos: sin mayoría, nada se confirma hasta que vuelva alguno")
 
 
-def pause(name: str) -> None:
-    node = resolve(name)
-    cluster.signal_node(node, signal.SIGSTOP)
-    print(f"{node} congelado. Los demás tardan unos 6 s en darlo por caído; vuelve con ./bit back {node[1:]}")
+def kill(*names: str, topic: str = TOPIC, partition: int = 0) -> None:
+    strike(names, signal.SIGKILL, "muerto", topic, partition)
 
 
-def back(name: str = "") -> None:
+def pause(*names: str, topic: str = TOPIC, partition: int = 0) -> None:
+    strike(names, signal.SIGSTOP, "congelado", topic, partition)
+
+
+def back(*names: str) -> None:
     states = cluster.node_states()
-    if name:
-        nodes = [resolve(name)]
+    if names:
+        nodes = [n for n in dict.fromkeys(resolve(n) for n in names) if states[n] != "running"]
     else:
         nodes = [n for n, state in states.items() if state != "running"]
-    if not nodes or all(states[n] == "running" for n in nodes):
+    if not nodes:
         print("no hay nada que devolver: está en marcha")
         return
     if not cluster.load_entries():
@@ -279,10 +626,192 @@ def back(name: str = "") -> None:
     print(f"de vuelta: {', '.join(nodes)}")
 
 
+def result_dir(name: str) -> Path:
+    path = RESULTS / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def load(
+    seconds: str = "20", *, writers: int = 4, readers: int = 3, partitions: int = PARTITIONS, copies: int = COPIES,
+    acks: str = "all", size: int = 0,
+) -> int:
+    if not seconds.isdecimal() or not 1 <= int(seconds) <= 3600:
+        raise Failure("los segundos son un número de 1 a 3600")
+    live = require_up()
+    build("./tools/loadgen", "./tools/checker")
+    out = result_dir("carga")
+    out.mkdir()
+    # Un tema nuevo cada vez: el checker compara lo leído con lo que escribió esta carga.
+    topic = out.name
+    create_topic(topic, partitions, copies)
+    workload = json.loads((WORKLOADS / "w6-rf4-grupo.json").read_text()) | {
+        "name": "BIT-LOAD", "description": "./bit load", "topic": topic, "partitions": partitions,
+        "replication_factor": copies, "acks": acks, "concurrency": writers, "consumers": readers,
+        "duration_s": int(seconds), "value_bytes": size,
+    }
+    (out / "workload.json").write_text(json.dumps(workload, indent=2) + "\n")
+    tokens = {f"BITACORA_TOKEN_{r.upper()}": environment(r)["BITACORA_TOKEN"] for r in cluster.CLIENT_ROLES}
+    order = live + [i for i in range(len(cluster.NODES)) if i not in live]
+    print(f"cargando {seconds} s sobre el tema {topic}; prueba ./bit kill leader en otra terminal")
+    subprocess.run(
+        [BIN / "loadgen", "-endpoint", ",".join(cluster.client_addr(i) for i in order), "-workload",
+         out / "workload.json", "-no-create",
+         "-history", out / "history.ndjson"],
+        cwd=ROOT, env=os.environ | tokens,
+    )
+    print("\nVEREDICTO")
+    code = subprocess.run([BIN / "checker", "-history", out / "history.ndjson"], cwd=ROOT).returncode
+    print(f"\nhistorial: {out.relative_to(ROOT)}/")
+    return code
+
+
+def scenario(
+    number: str = "", *, seconds: int = 0, acks: str = "", workload: str = "w5-rf4", node_args: str = ""
+) -> int:
+    files = sorted(SCENARIOS.glob("*.txt"))
+    if not number:
+        for i, path in enumerate(files, 1):
+            comment = []
+            for line in path.read_text().splitlines():
+                if not line.startswith("#"):
+                    break
+                comment.append(line.lstrip("# "))
+            text = re.split(r"(?<=\.)\s", " ".join(comment))[0]
+            print(f"{i:>3}  {re.sub(r'^F[0-9].*?: ', '', text)}")
+        print("\nPara ejecutar uno: ./bit scenario 5")
+        return 0
+    if Path(number).is_file():
+        path = Path(number).resolve()
+    elif number.isdecimal() and 1 <= int(number) <= len(files):
+        path = files[int(number) - 1]
+    else:
+        raise Failure(f"es un número de 1 a {len(files)} o un archivo; ./bit scenario da la lista")
+    definition = WORKLOADS / f"{workload}.json"
+    if not definition.is_file():
+        raise Failure(f"no existe la carga «{workload}»: {', '.join(sorted(p.stem for p in WORKLOADS.glob('*.json')))}")
+    extra = (["-duration", str(seconds)] if seconds else []) + (["-acks", acks] if acks else [])
+    extra += ["-node-args", node_args] if node_args else []
+    out = result_dir("escenario")
+    build("./scripts/experiments/scenario")
+    print(path.read_text())
+    return subprocess.run(
+        [BIN / "scenario", "-scenario", path, "-workload", definition, "-out", out, *extra], cwd=ROOT
+    ).returncode
+
+
+def auth() -> int:
+    addr = ",".join(cluster.client_addr(i) for i in require_up())
+    first = addr.split(",")[0]
+    create = ["topics", "create", TOPIC, "--addr", first]
+    produce = ["produce", TOPIC, "--addr", addr]
+    tokens = {r: environment(r)["BITACORA_TOKEN"] for r in cluster.CLIENT_ROLES}
+    denied = "PERMISSION_DENIED"
+    cases = (
+        ("crear un tema sin token", create, "", denied),
+        ("crear un tema con un token falso", create, "falso", denied),
+        ("crear un tema con el rol producer", create, tokens["producer"], denied),
+        ("crear un tema con el rol consumer", create, tokens["consumer"], denied),
+        ("escribir con el rol consumer", produce, tokens["consumer"], denied),
+        ("escribir con el rol admin", produce, tokens["admin"], denied),
+        ("escribir con el rol producer", produce, tokens["producer"], ""),
+    )
+    failed = 0
+    for text, args, token, want in cases:
+        done = subprocess.run(
+            [CLI, *args], env=os.environ | {"BITACORA_TOKEN": token}, input="prueba de permisos\n",
+            capture_output=True, text=True,
+        )
+        ok = want in done.stderr and done.returncode != 0 if want else done.returncode == 0
+        failed += not ok
+        result = "rechazado" if done.returncode else "aceptado"
+        print(f"{'bien' if ok else 'MAL '}  {text}: {result}" + ("" if ok else f"\n      {done.stderr.strip()}"))
+    return 1 if failed else 0
+
+
+def check(what: str = "") -> int:
+    if what not in ("", "all"):
+        raise Failure("uso: ./bit check, o ./bit check all")
+    python = ROOT / ".venv" / "bin" / "python"
+    variable = f"PYTHON={python if python.exists() else sys.executable}"
+    path = os.environ["PATH"] + os.pathsep + subprocess.run(
+        ["go", "env", "GOPATH"], capture_output=True, text=True, check=True
+    ).stdout.strip() + "/bin"
+    targets = ["verify", "contract", "contract-native"] if what else []
+    return subprocess.run(
+        ["make", variable, *targets, "contract-native-auth"], cwd=ROOT, env=os.environ | {"PATH": path}
+    ).returncode
+
+
+def cli(*args: str) -> int:
+    """La CLI tal cual, con --addr y el token si no se dan."""
+    if not CLI.is_file():
+        build("./cmd/bitacora")
+    words = [a for a in args if not a.startswith("-")]
+    env = dict(os.environ)
+    extra = []
+    if words and "--addr" not in args:
+        i = require_up()[0]
+        kind = words[0]
+        internal = kind in ("cluster", "partitions", "group")
+        if kind == "partitions":  # solo la atiende el controlador
+            i = cluster.NODES.index(resolve("controller"))
+        extra = ["--addr", cluster.raft_addr(i) if internal else cluster.client_addr(i)]
+        env = environment({"produce": "producer", "consume": "consumer"}.get(kind, "admin"))
+    return subprocess.run([CLI, *args, *extra], env=env).returncode
+
+
 COMMANDS = {
-    "up": up, "down": down, "fresh": fresh, "status": status, "write": write, "read": read,
-    "kill": kill, "pause": pause, "back": back, "help": usage,
+    "up": up, "status": status, "watch": watch, "log": log, "down": down, "fresh": fresh,
+    "write": write, "read": read, "group": show_group, "rewind": rewind,
+    "topics": topics, "new": new, "show": show, "move": move,
+    "kill": kill, "pause": pause, "back": back, "scenario": scenario,
+    "load": load, "auth": auth, "check": check, "cli": cli, "help": usage,
 }
+
+
+def option_defaults(name: str) -> dict[str, object]:
+    """Las opciones de una orden y su valor por defecto: los parámetros con nombre de su función."""
+    params = inspect.signature(COMMANDS[name]).parameters.values()
+    return {p.name.replace("_", "-"): p.default for p in params if p.kind is p.KEYWORD_ONLY}
+
+
+def accepts(name: str, count: int) -> bool:
+    """Si la orden admite ese número de argumentos sin nombre."""
+    params = [p for p in inspect.signature(COMMANDS[name]).parameters.values() if p.kind is not p.KEYWORD_ONLY]
+    variadic = any(p.kind is p.VAR_POSITIONAL for p in params)
+    required = 1 if name in ("kill", "pause") else sum(p.default is p.empty and p.kind is not p.VAR_POSITIONAL for p in params)
+    return count >= required and (variadic or count <= len(params))
+
+
+def parse(name: str, args: list[str]) -> tuple[list[str], dict[str, object]]:
+    """Separa los argumentos de una orden de sus opciones, --x valor o --x=valor."""
+    defaults, plain, options = option_defaults(name), [], {}
+    rest = iter(args)
+    for arg in rest:
+        if not arg.startswith("--"):
+            plain.append(arg)
+            continue
+        option, equals, value = arg[2:].partition("=")
+        if option not in defaults:
+            known = ", ".join("--" + o for o in defaults) or "ninguna"
+            raise Failure(f"{name} no tiene la opción --{option}; tiene: {known}   (./bit help {name})")
+        default = defaults[option]
+        if default is False:
+            if equals:
+                raise Failure(f"--{option} no lleva valor")
+            options[option.replace("-", "_")] = True
+            continue
+        if not equals:
+            value = next(rest, None)
+        if value is None:
+            raise Failure(f"a --{option} le falta el valor")
+        if isinstance(default, int) or default is None:
+            if not re.fullmatch(r"-?\d+", value) or (int(value) < 0 and option != "shift"):
+                raise Failure(f"--{option} {value}: se esperaba un número")
+            value = int(value)
+        options[option.replace("-", "_")] = value
+    return plain, options
 
 
 def main(args: list[str]) -> int:
@@ -295,13 +824,19 @@ def main(args: list[str]) -> int:
     try:
         if name not in COMMANDS:
             raise Failure(f"no existe la orden «{name}»; ./bit help las muestra todas")
+        if name == "cli":
+            return cli(*rest)
         if rest and rest[0] in ("-h", "--help"):
             usage(name)
             return 0
-        spec = HELP[name][0]
-        if len(rest) > (1 if spec else 0) or (spec and not spec.startswith("[") and not rest):
-            raise Failure(f"uso: ./bit {name} {spec}".rstrip() + f"   (./bit help {name})")
-        return COMMANDS[name](*rest) or 0
+        plain, options = parse(name, rest)
+        if not accepts(name, len(plain)):
+            raise Failure(f"uso: ./bit {name} {HELP[name][0]}".rstrip() + f"   (./bit help {name})")
+        if options.get("acks", "all") not in ("all", "leader", "none"):
+            raise Failure("--acks puede ser all, leader o none")
+        return COMMANDS[name](*plain, **options) or 0
+    except KeyboardInterrupt:
+        return 130
     except (Failure, RuntimeError, OSError, ValueError) as error:
         print(f"bit: {error}", file=sys.stderr)
         return 1
