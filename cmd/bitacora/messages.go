@@ -16,6 +16,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	pb "github.com/alinadelanoval/bitacora/gen/go/bitacora/v1"
 	"github.com/alinadelanoval/bitacora/pkg/client"
 )
 
@@ -53,8 +54,14 @@ func runProduce(ctx context.Context, args []string, in io.Reader, stdout, stderr
 	fs.SetOutput(stderr)
 	key := fs.String("key", "", "clave de todos los mensajes; los de una misma clave van a la misma partición")
 	separator := fs.String("key-separator", "", "si aparece en la línea, lo de delante es la clave y lo de detrás el mensaje")
+	acksName := fs.String("acks", "all", "qué confirmación se espera: all, leader o none")
 	addr, token := seedsFlag(fs), tokenFlag(fs)
 	if !parseFlags(fs, args, stderr) {
+		return 2
+	}
+	acks, ok := map[string]pb.Acks{"all": pb.Acks_ACKS_ALL, "leader": pb.Acks_ACKS_LEADER, "none": pb.Acks_ACKS_NONE}[*acksName]
+	if !ok {
+		fmt.Fprintf(stderr, "--acks %q: se esperaba all, leader o none\n", *acksName)
 		return 2
 	}
 	if *addr == "" {
@@ -65,8 +72,8 @@ func runProduce(ctx context.Context, args []string, in io.Reader, stdout, stderr
 	// cambio de líder. El presupuesto de reintentos se recupera entero con cada
 	// lote, y las esperas son más largas: sus diez reintentos cubren los
 	// segundos que tarda en haber otra líder.
-	p, err := client.NewProducer(client.ProducerConfig{Seeds: strings.Split(*addr, ","), Idempotent: true,
-		RetryBudget: 10, RetryBackoff: 500 * time.Millisecond, MaxRetryBackoff: 2 * time.Second,
+	p, err := client.NewProducer(client.ProducerConfig{Seeds: strings.Split(*addr, ","), Acks: acks,
+		Idempotent: acks == pb.Acks_ACKS_ALL, RetryBudget: 10, RetryBackoff: 500 * time.Millisecond, MaxRetryBackoff: 2 * time.Second,
 		DialOptions: dialOptions(*token)})
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %v\n", err)
@@ -110,6 +117,10 @@ func runProduce(ctx context.Context, args []string, in io.Reader, stdout, stderr
 		if r.Err != nil {
 			fmt.Fprintf(stderr, "sin confirmar: %v\n", r.Err)
 			code = 1
+			continue
+		}
+		if acks == pb.Acks_ACKS_NONE {
+			fmt.Fprintf(stdout, "enviado a %s-%d, sin esperar confirmación\n", r.Topic, r.Partition)
 			continue
 		}
 		fmt.Fprintf(stdout, "confirmado en %s-%d, offset %d (%d ms)\n", r.Topic, r.Partition, r.Offset,
@@ -165,6 +176,7 @@ func runConsume(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	fs := flag.NewFlagSet("bitacora consume", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	group := fs.String("group", "", "grupo de consumidores; sus miembros se reparten las particiones")
+	latest := fs.Bool("latest", false, "un grupo nuevo empieza por lo que llegue después, no por el principio")
 	limit := int32Flag(fs, "max", 0, 1, "termina tras recibir N mensajes; por defecto, no termina")
 	addr, token := seedsFlag(fs), tokenFlag(fs)
 	if !parseFlags(fs, args, stderr) {
@@ -174,10 +186,15 @@ func runConsume(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, "faltan --group o --addr\n"+usage)
 		return 2
 	}
+	reset := client.ResetEarliest
+	if *latest {
+		reset = client.ResetLatest
+	}
 	g, err := client.NewGroupConsumer(client.GroupConsumerConfig{
 		ConsumerConfig: client.ConsumerConfig{Seeds: strings.Split(*addr, ","), DialOptions: dialOptions(*token)},
 		Group:          *group, Topics: []string{topic}, AutoCommitInterval: time.Second,
-		Observer: &assignmentPrinter{w: stderr},
+		OffsetReset: reset,
+		Observer:    &assignmentPrinter{w: stderr},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "bitacora: %v\n", err)
