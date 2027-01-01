@@ -89,7 +89,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail("%v", err)
 	}
-	r := newRouter(strings.Split(*endpoint, ","), w.Topic, dial)
+	r := newRouter(strings.Split(*endpoint, ","), w.Topic, dial, tokensFromEnv())
 	defer r.close()
 
 	sum, err := Run(ctx, r, *endpoint, w, Options{CreateTopic: !*noCreate, FinalDelay: *finalDelay,

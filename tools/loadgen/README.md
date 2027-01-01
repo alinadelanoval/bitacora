@@ -36,6 +36,9 @@ go run ./tools/checker -history history.ndjson -json checker.json
 - **`-via anunciada=real,…`** conecta con la dirección `real` cuando un nodo
   anuncia la otra. Sirve para poner intermediarios de red entre la carga y los
   nodos.
+- **Autenticación.** Con `BITACORA_TOKEN_PRODUCER`, `BITACORA_TOKEN_CONSUMER` y
+  `BITACORA_TOKEN_ADMIN`, las mismas variables que `contracttest/`, cada llamada
+  lleva el token del rol que puede hacerla. `./bit load` las pone solo.
 - **Lector `probe`.** Cada `probe_interval_ms` lee lo escrito desde su pasada
   anterior y vuelve a leer los `probe_window` offsets anteriores. Los registros
   cercanos a un fallo se leen antes y después de él (I-01).
