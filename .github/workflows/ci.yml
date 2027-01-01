@@ -58,6 +58,12 @@ jobs:
           printf 'a: 1\nb: 2\nc: 3\nd: 4\n' | ./bit write
           ./bit back
           ./bit status
+          ./bit new ventas 6 --copies 3
+          ./bit move 2
+          ./bit read --max 5
+          ./bit rewind
+          ./bit auth
+          ./bit load 10 --partitions 2
           ./bit down
 
       - name: Start five local processes

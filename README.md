@@ -110,8 +110,12 @@ Python 3. **Para probarla a mano,** en tres terminales:
 ./bit read          # terminal 2: muestra lo que llega
 ./bit write         # terminal 3: cada línea es un mensaje
 ./bit kill leader   # terminal 1: mata a la líder y todo sigue
+./bit load          # miles de escrituras y el veredicto de cada garantía
 ./bit help          # el resto de las órdenes
 ```
+
+Todas funcionan sin opciones y casi todas las admiten: `./bit load 60 --writers 8
+--partitions 6 --acks leader`. `./bit help load` las explica.
 
 Las [pruebas manuales](docs/pruebas-manuales.md) guían paso a paso por los
 fallos, con lo que debe verse en cada uno. `./bit` es una capa sobre el clúster

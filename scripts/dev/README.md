@@ -30,7 +30,8 @@ make stop
 ```
 
 Para probar a mano, [`./bit`](../../bit), en la raíz, usa este script y la CLI
-con órdenes cortas, y además mata, congela y devuelve nodos sueltos
+con órdenes cortas: mata, congela y devuelve nodos, lanza cargas y escenarios
+y comprueba las garantías
 ([pruebas manuales](../../docs/pruebas-manuales.md)).
 
 Requiere Linux, Python 3, Go 1.26.x y GNU Make. Los datos de cada nodo, sus
